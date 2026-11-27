@@ -4,8 +4,11 @@ const User = require("../models/user.js");
 const connectDB = require("../utils/db.js");
 const {
   videoObjectKey,
-  getObjectBuffer,
+  getPlaylistBuffer,
   getObjectStream,
+  isNotFoundError,
+  isTransientError,
+  isTimeoutError,
 } = require("../utils/videoDelivery.js");
 
 const QUALITY_LABEL_RE = /^[a-zA-Z0-9_-]+$/;
@@ -13,19 +16,87 @@ const SEGMENT_NAME_RE = /^[a-zA-Z0-9_.-]+\.ts$/;
 
 const QUERY_TIMEOUT_MS = 8000;
 
+// "Does this user own this video?" is asked for every playlist, key and
+// segment request. Positive answers are remembered briefly so a single
+// viewer doesn't cost 2 database queries per segment. Session validation
+// (isAuthApi) still runs on every request, so a signed-out or blocked
+// session loses access immediately; only removing a course from a user can
+// lag by up to this long. Set to 0 to disable.
+const OWNERSHIP_CACHE_TTL_MS = 30 * 1000;
+const OWNERSHIP_CACHE_MAX_ENTRIES = 5000;
+const ownershipCache = new Map(); // "email|videoId" -> { value, expiresAt }
+
+const readOwnershipCache = (cacheKey) => {
+  const entry = ownershipCache.get(cacheKey);
+  if (!entry) return null;
+  if (entry.expiresAt <= Date.now()) {
+    ownershipCache.delete(cacheKey);
+    return null;
+  }
+  return entry.value;
+};
+
+const writeOwnershipCache = (cacheKey, value) => {
+  if (OWNERSHIP_CACHE_TTL_MS <= 0) return;
+  ownershipCache.delete(cacheKey);
+  if (ownershipCache.size >= OWNERSHIP_CACHE_MAX_ENTRIES) {
+    const oldest = ownershipCache.keys().next().value;
+    ownershipCache.delete(oldest);
+  }
+  ownershipCache.set(cacheKey, {
+    value,
+    expiresAt: Date.now() + OWNERSHIP_CACHE_TTL_MS,
+  });
+};
+
 const stripConditionalHeaders = (req) => {
   delete req.headers["if-none-match"];
   delete req.headers["if-modified-since"];
 };
 
+const isDatabaseError = (error) =>
+  !!error &&
+  (error.code === "DB_UNAVAILABLE" ||
+    (typeof error.name === "string" && error.name.startsWith("Mongo")));
+
+// Maps what actually went wrong to an honest status code, instead of
+// answering 404 ("file does not exist") for every kind of failure.
 const failStream = (res, label, error) => {
-  console.error(`${label} error:`, error);
+  let status = 500;
+  let reason = "internal error";
+
+  if (isDatabaseError(error)) {
+    status = 503;
+    reason = "database unavailable";
+  } else if (isNotFoundError(error)) {
+    status = 404;
+    reason = "object not found in R2";
+  } else if (isTransientError(error)) {
+    status = isTimeoutError(error) ? 504 : 502;
+    reason = "R2 unreachable or temporarily failing";
+  }
+
+  if (status === 500) {
+    console.error(`${label} error:`, error);
+  } else {
+    console.error(
+      `${label}: ${reason} -> ${status} (${(error && (error.name || error.code)) || "unknown"}: ${(error && error.message) || ""})`,
+    );
+  }
+
   if (res.headersSent) return res.end();
-  return res.sendStatus(error && error.code === "DB_UNAVAILABLE" ? 503 : 404);
+  if (status >= 502) res.set("Retry-After", "2");
+  return res.sendStatus(status);
 };
 
+// Returns { qualities: [label, ...], keyHex } when the signed-in user owns
+// the course containing this video, otherwise null.
 const loadOwnedVideo = async (req, videoId) => {
   if (!req.user) return null;
+
+  const cacheKey = `${req.user.data}|${videoId}`;
+  const cached = readOwnershipCache(cacheKey);
+  if (cached) return cached;
 
   const connect = await connectDB();
   if (!connect) {
@@ -54,12 +125,30 @@ const loadOwnedVideo = async (req, videoId) => {
 
   for (const chapter of course.chapters) {
     const video = chapter.videos.find((v) => v.videoId === videoId);
-    if (video) return { course, video };
+    if (video) {
+      const owned = {
+        qualities: video.qualities.map((q) => q.label),
+        keyHex: video.keyHex,
+      };
+      writeOwnershipCache(cacheKey, owned);
+      return owned;
+    }
   }
   return null;
 };
 
 const noStore = (res) => res.set("Cache-Control", "no-store, private");
+
+const rewritePlaylist = (buf, prefix) =>
+  buf
+    .toString("utf8")
+    .split("\n")
+    .map((line) => {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#")) return line;
+      return `${prefix}${trimmed}`;
+    })
+    .join("\n");
 
 const masterPlaylistGET = async (req, res) => {
   try {
@@ -68,17 +157,8 @@ const masterPlaylistGET = async (req, res) => {
     const owned = await loadOwnedVideo(req, videoId);
     if (!owned) return res.sendStatus(403);
 
-    const buf = await getObjectBuffer(videoObjectKey(videoId, "master.m3u8"));
-
-    const rewritten = buf
-      .toString("utf8")
-      .split("\n")
-      .map((line) => {
-        const trimmed = line.trim();
-        if (!trimmed || trimmed.startsWith("#")) return line;
-        return `/stream/${videoId}/${trimmed}`;
-      })
-      .join("\n");
+    const buf = await getPlaylistBuffer(videoObjectKey(videoId, "master.m3u8"));
+    const rewritten = rewritePlaylist(buf, `/stream/${videoId}/`);
 
     noStore(res).type("application/vnd.apple.mpegurl").send(rewritten);
   } catch (error) {
@@ -95,22 +175,12 @@ const qualityPlaylistGET = async (req, res) => {
     const owned = await loadOwnedVideo(req, videoId);
     if (!owned) return res.sendStatus(403);
 
-    const knownQuality = owned.video.qualities.some((q) => q.label === quality);
-    if (!knownQuality) return res.sendStatus(404);
+    if (!owned.qualities.includes(quality)) return res.sendStatus(404);
 
-    const buf = await getObjectBuffer(
+    const buf = await getPlaylistBuffer(
       videoObjectKey(videoId, `${quality}/playlist.m3u8`),
     );
-
-    const rewritten = buf
-      .toString("utf8")
-      .split("\n")
-      .map((line) => {
-        const trimmed = line.trim();
-        if (!trimmed || trimmed.startsWith("#")) return line;
-        return `/stream/${videoId}/${quality}/${trimmed}`;
-      })
-      .join("\n");
+    const rewritten = rewritePlaylist(buf, `/stream/${videoId}/${quality}/`);
 
     noStore(res).type("application/vnd.apple.mpegurl").send(rewritten);
   } catch (error) {
@@ -128,8 +198,7 @@ const segmentGET = async (req, res) => {
     const owned = await loadOwnedVideo(req, videoId);
     if (!owned) return res.sendStatus(403);
 
-    const knownQuality = owned.video.qualities.some((q) => q.label === quality);
-    if (!knownQuality) return res.sendStatus(404);
+    if (!owned.qualities.includes(quality)) return res.sendStatus(404);
 
     const { stream, contentLength } = await getObjectStream(
       videoObjectKey(videoId, `${quality}/${segment}`),
@@ -157,7 +226,7 @@ const keyGET = async (req, res) => {
 
     noStore(res)
       .type("application/octet-stream")
-      .send(Buffer.from(owned.video.keyHex, "hex"));
+      .send(Buffer.from(owned.keyHex, "hex"));
   } catch (error) {
     return failStream(res, "keyGET", error);
   }
