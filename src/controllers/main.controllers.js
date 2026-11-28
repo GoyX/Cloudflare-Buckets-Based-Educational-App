@@ -1,7 +1,6 @@
 const connectDB = require("../utils/db.js");
 const Course = require("../models/course.js");
 const User = require("../models/user.js");
-const Counter = require("../models/counter.js");
 
 const homeGET = async (req, res) => {
   try {
@@ -15,17 +14,20 @@ const homeGET = async (req, res) => {
       });
     }
 
+    // The home page only features the newest course, so fetch just that one
+    // (it used to load the whole catalogue) and skip the visitor counter,
+    // which the page never displayed.
     const courses = await Course.find(
       {},
       "_id title description price thumbnail lang hours students",
-    );
-    const counterDoc = await Counter.findOne({});
-    const visitorCount = counterDoc ? counterDoc.count : 0;
+    )
+      .sort({ _id: -1 })
+      .limit(1)
+      .lean();
 
     return res.render("home", {
       css: "home.css",
       courses,
-      visitorCount,
       user: req.user,
     });
   } catch (error) {
@@ -43,6 +45,7 @@ const offlineGET = async (req, res) => {
   try {
     return res.render("offline", {
       css: "home.css",
+      user: req.user || null,
     });
   } catch (error) {
     console.error("offlineGET error:", error);
@@ -67,7 +70,7 @@ const userProfileGET = async (req, res) => {
       });
     }
 
-    const userDoc = await User.findOne({ email: req.user.data });
+    const userDoc = await User.findOne({ email: req.user.data }).lean();
     if (!userDoc) {
       return res.render("error", {
         css: "error.css",
@@ -79,8 +82,8 @@ const userProfileGET = async (req, res) => {
 
     const ownedCourses = await Course.find(
       { _id: { $in: userDoc.courses } },
-      "title thumbnail chapters",
-    );
+      "title thumbnail chapters.videos._id",
+    ).lean();
     const validCourses = ownedCourses.filter(Boolean);
 
     return res.render("userProfile", {

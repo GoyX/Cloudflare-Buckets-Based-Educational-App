@@ -21,7 +21,7 @@ const courseShopGET = async (req, res) => {
     const courses = await Course.find(
       {},
       "title description price thumbnail lang hours lecturesNumber students",
-    );
+    ).lean();
     return res.render("courseShop", {
       css: "courseShop.css",
       courses,
@@ -60,7 +60,14 @@ const courseGET = async (req, res) => {
       });
     }
 
-    const course = await Course.findById(courseId);
+    // The public course page never shows the lesson list, so don't load it,
+    // and look the course and the viewer's purchases up at the same time.
+    const [course, userDoc] = await Promise.all([
+      Course.findById(courseId).select("-chapters").lean(),
+      req.user
+        ? User.findOne({ email: req.user.data }, "courses").lean()
+        : Promise.resolve(null),
+    ]);
     if (!course) {
       return res.render("error", {
         css: "error.css",
@@ -70,13 +77,9 @@ const courseGET = async (req, res) => {
       });
     }
 
-    let userOwns = false;
-    if (req.user) {
-      const userDoc = await User.findOne({ email: req.user.data }, "courses");
-      userOwns = userDoc
-        ? userDoc.courses.some((id) => id.toString() === courseId)
-        : false;
-    }
+    const userOwns = userDoc
+      ? userDoc.courses.some((id) => id.toString() === courseId)
+      : false;
 
     return res.render("course", {
       css: "course.css",
@@ -117,7 +120,12 @@ const coursePayment = async (req, res) => {
       });
     }
 
-    const course = await Course.findById(courseId, "title price thumbnail");
+    const [course, userDoc] = await Promise.all([
+      Course.findById(courseId, "title price thumbnail").lean(),
+      req.user
+        ? User.findOne({ email: req.user.data }, "courses").lean()
+        : Promise.resolve(null),
+    ]);
     if (!course) {
       return res.render("error", {
         css: "error.css",
@@ -127,15 +135,11 @@ const coursePayment = async (req, res) => {
       });
     }
 
-    if (req.user) {
-      const userDoc = await User.findOne({ email: req.user.data }, "courses");
-      const alreadyOwns = userDoc
-        ? userDoc.courses.some((id) => id.toString() === courseId)
-        : false;
-
-      if (alreadyOwns) {
-        return res.redirect(`/watch/${courseId}`);
-      }
+    const alreadyOwns = userDoc
+      ? userDoc.courses.some((id) => id.toString() === courseId)
+      : false;
+    if (alreadyOwns) {
+      return res.redirect(`/watch/${courseId}`);
     }
 
     return res.render("payment", {

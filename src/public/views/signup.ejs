@@ -30,7 +30,7 @@
                               <div class="alert alert-soft alert-success text-sm" role="alert"><%= note %></div>
                          <% } %>
 
-                         <form method="POST" action="/signup" class="flex flex-col gap-4">
+                         <form method="POST" data-submit-once action="/signup" class="flex flex-col gap-4">
                               <div class="input-floating">
                                    <input type="text" name="userName" id="signupName" placeholder="اسم المستخدم"
                                           class="input" required minlength="3" maxlength="30" autocomplete="name">
@@ -45,8 +45,9 @@
 
                               <div class="input-floating">
                                    <input type="password" name="password" id="signupPassword" placeholder="••••••••"
-                                          class="input" required minlength="8" maxlength="128" autocomplete="new-password">
+                                          class="input has-pw-toggle" required minlength="8" maxlength="128" autocomplete="new-password">
                                    <label class="input-floating-label" for="signupPassword">كلمة المرور</label>
+                                   <button type="button" class="pw-toggle" data-toggle-password="#signupPassword" aria-label="إظهار كلمة المرور" aria-pressed="false"><i class="fi fi-sr-eye"></i></button>
                               </div>
 
                               <button type="submit" class="btn btn-primary w-full mt-1">

@@ -8,6 +8,25 @@ const connectDB = require("../utils/db.js");
 const User = require("../models/user.js");
 const Otp = require("../models/otp.js");
 const sessionManager = require("../utils/sessionManager.js");
+const rateLimit = require("../utils/rateLimit.js");
+const crypto = require("crypto");
+
+// Constant-time string comparison for secrets carried in links.
+const safeEqual = (a, b) => {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+};
+
+// Generous limits: they only stop scripts, not students who mistype.
+const LOGIN_MAX_FAILS = 10; // wrong passwords per account+IP ...
+const LOGIN_WINDOW_MS = 15 * 60 * 1000; // ... per 15 minutes
+const MAIL_MAX = 3; // verification / reset e-mails per target ...
+const MAIL_WINDOW_MS = 10 * 60 * 1000; // ... per 10 minutes
+const SIGNUP_MAX_PER_IP = 60; // sign-ups per IP ...
+const SIGNUP_WINDOW_MS = 60 * 60 * 1000; // ... per hour
 
 const generateOtp = () => Math.floor(100000 + Math.random() * 900000);
 
@@ -85,6 +104,12 @@ const signupPOST = async (req, res) => {
     }
 
     const { userName, email, password } = req.body;
+
+    if (rateLimit.throttle("signup-ip", rateLimit.ipOf(req), SIGNUP_MAX_PER_IP, SIGNUP_WINDOW_MS)) {
+      return renderSignup(res, req, {
+        error: "محاولات تسجيل كثيرة من هذه الشبكة، أعد المحاولة لاحقاً",
+      });
+    }
 
     const oldUser = await User.findOne({ email });
     if (oldUser) {
@@ -170,7 +195,7 @@ const verify = async (req, res) => {
     }
 
     otp = otp.replace(/slash/g, "/");
-    const isValid = checkOtp.otp === otp;
+    const isValid = safeEqual(checkOtp.otp, otp);
     if (!isValid) {
       return renderVerify(res, req, {
         error: "فشل التوثيق: الرمز غير صالح",
@@ -222,6 +247,18 @@ const newVerify = async (req, res) => {
       });
     }
 
+    const waitSeconds = rateLimit.throttle(
+      "verify-mail",
+      String(checkUser._id),
+      MAIL_MAX,
+      MAIL_WINDOW_MS,
+    );
+    if (waitSeconds) {
+      return renderVerify(res, req, {
+        error: `تم إرسال عدة رسائل مؤخراً، انتظر ${rateLimit.minutesLabel(waitSeconds)} ثم أعد المحاولة`,
+      });
+    }
+
     await Otp.findOneAndDelete({ otpUser: checkUser._id });
 
     const SALT_ROUNDS = 12;
@@ -263,8 +300,17 @@ const loginPOST = async (req, res) => {
 
     const { email, password } = req.body;
 
+    const loginKey = `${rateLimit.ipOf(req)}|${rateLimit.normalizeEmail(email)}`;
+    const lockedSeconds = rateLimit.lockedFor("login-fail", loginKey, LOGIN_MAX_FAILS);
+    if (lockedSeconds) {
+      return renderLogin(res, req, {
+        error: `محاولات دخول خاطئة كثيرة، انتظر ${rateLimit.minutesLabel(lockedSeconds)} ثم أعد المحاولة`,
+      });
+    }
+
     const user = await User.findOne({ email });
     if (!user) {
+      rateLimit.hit(`login-fail|${loginKey}`, LOGIN_WINDOW_MS);
       return renderLogin(res, req, {
         error: "البريد الالكتروني أو كلمة المرور خاطئة",
       });
@@ -277,10 +323,13 @@ const loginPOST = async (req, res) => {
 
     const checkPassword = await bcrypt.compare(password, user.password);
     if (!checkPassword) {
+      rateLimit.hit(`login-fail|${loginKey}`, LOGIN_WINDOW_MS);
       return renderLogin(res, req, {
         error: "البريد الالكتروني أو كلمة المرور خاطئة",
       });
     }
+
+    rateLimit.clear(`login-fail|${loginKey}`);
 
     const clientIp = sessionManager.getClientIp(req);
     const deviceId = sessionManager.getOrCreateDeviceId(req, res);
@@ -350,6 +399,18 @@ const forgotPasswordPOST = async (req, res) => {
       });
     }
 
+    const waitSeconds = rateLimit.throttle(
+      "reset-mail",
+      rateLimit.normalizeEmail(email),
+      MAIL_MAX,
+      MAIL_WINDOW_MS,
+    );
+    if (waitSeconds) {
+      return renderForgot(res, req, {
+        error: `تم إرسال عدة رسائل مؤخراً، انتظر ${rateLimit.minutesLabel(waitSeconds)} ثم أعد المحاولة`,
+      });
+    }
+
     await Otp.findOneAndDelete({ otpUser: user._id });
 
     const SALT_ROUNDS = 12;
@@ -404,7 +465,7 @@ const resetPasswordGET = async (req, res) => {
       });
     }
 
-    if (findOtp.otp !== decodedOtp) {
+    if (!safeEqual(findOtp.otp, decodedOtp)) {
       return renderReset(res, req, {
         error: "الجلسة غير صالحة، أعد الإرسال مرة أخرى",
       });
@@ -436,8 +497,20 @@ const resetPasswordPOST = async (req, res) => {
       });
     }
 
-    const { email } = req.params;
+    const { email, otp } = req.params;
     const { password } = req.body;
+
+    const waitSeconds = rateLimit.throttle(
+      "reset-submit",
+      `${rateLimit.ipOf(req)}|${rateLimit.normalizeEmail(email)}`,
+      10,
+      MAIL_WINDOW_MS,
+    );
+    if (waitSeconds) {
+      return renderReset(res, req, {
+        error: `محاولات كثيرة، انتظر ${rateLimit.minutesLabel(waitSeconds)} ثم أعد المحاولة`,
+      });
+    }
 
     const user = await User.findOne({ email });
     if (!user) {
@@ -450,6 +523,17 @@ const resetPasswordPOST = async (req, res) => {
     if (!otpCheck) {
       return renderReset(res, req, {
         error: "انتهت صلاحية الجلسة، أعد طلب إعادة التعيين",
+      });
+    }
+
+    // SECURITY: the reset token in the link MUST match the stored one.
+    // Previously this step only checked that *some* reset request existed
+    // for the account, so anyone who knew a student's e-mail could request a
+    // reset and then set a new password without ever seeing the e-mail link.
+    const decodedOtp = String(otp || "").replace(/slash/g, "/");
+    if (!safeEqual(otpCheck.otp, decodedOtp)) {
+      return renderReset(res, req, {
+        error: "الجلسة غير صالحة، أعد الإرسال مرة أخرى",
       });
     }
 
@@ -467,6 +551,13 @@ const resetPasswordPOST = async (req, res) => {
     }
 
     await Otp.findOneAndDelete({ otpUser: user._id });
+
+    // Anyone who held the old password (or a stolen session) is signed out.
+    try {
+      await sessionManager.revokeAllSessions(user._id);
+    } catch (revokeError) {
+      console.error("resetPasswordPOST: revoking sessions failed:", revokeError);
+    }
 
     return renderReset(res, req, {
       note: "تم إعادة تعيين كلمة المرور، سجل دخولك الآن",

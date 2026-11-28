@@ -27,7 +27,7 @@
                          <% } %>
 
                          <% if (typeof newCode !== 'undefined' && newCode) { %>
-                              <form method="POST" action="/verify/<%= newCode %>">
+                              <form method="POST" data-submit-once action="/verify/<%= newCode %>">
                                    <button type="submit" class="btn btn-soft btn-primary w-full">إعادة إرسال رمز التوثيق</button>
                               </form>
                          <% } %>

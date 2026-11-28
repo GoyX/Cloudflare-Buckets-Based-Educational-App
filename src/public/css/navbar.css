@@ -5,3 +5,15 @@
   z-index: 99999;
   font-size: 1.3rem;
 }
+
+.nav-bar a[aria-current="page"] i,
+.nav-bar a[aria-current="page"] span {
+  color: #4d9bff !important;
+}
+.nav-bar a {
+  transition: opacity 0.15s ease;
+}
+.nav-bar a:hover {
+  opacity: 0.85;
+}
+

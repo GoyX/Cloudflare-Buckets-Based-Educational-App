@@ -2,6 +2,9 @@
   <meta charset="UTF-8" />
   <meta http-equiv="X-UA-Compatible" content="IE=edge" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="description" content="كورسات طبية لكافة المراحل من Operative High Class." />
 
   <title>
     <%= typeof pageTitle !== 'undefined' ? pageTitle + ' | Operative High Class'
@@ -9,45 +12,36 @@
   </title>
 
   <link rel="manifest" href="/manifest.json" />
+
+  <!-- Icon font + fonts: open the connections early so the page paints sooner -->
+  <link rel="preconnect" href="https://cdn-uicons.flaticon.com" crossorigin />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel='stylesheet' href='https://cdn-uicons.flaticon.com/4.0.0/uicons-regular-rounded/css/uicons-regular-rounded.css'>
   <link rel='stylesheet' href='https://cdn-uicons.flaticon.com/4.0.0/uicons-solid-rounded/css/uicons-solid-rounded.css'>
-  <link rel="stylesheet" href="/css/navbar.css" />
-  <link rel="stylesheet" href="/css/home.css" />
-  <link rel="stylesheet" href="/styles/build.css" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cairo:wght@300..800&display=swap"
+    rel="stylesheet"
+  />
+
+  <link rel="stylesheet" href="<%= asset('/css/navbar.css') %>" />
+  <link rel="stylesheet" href="<%= asset('/css/home.css') %>" />
+  <link rel="stylesheet" href="<%= asset('/styles/build.css') %>" />
+
+  <%# favicon.svg (1.7 MB) is intentionally not linked; PNG/ICO icons below suffice. %>
   <link
     rel="icon"
     type="image/png"
     href="/icons/favicon-96x96.png"
     sizes="96x96"
   />
-  <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg" />
   <link rel="shortcut icon" href="/icons/favicon.ico" />
   <link
     rel="apple-touch-icon"
     sizes="180x180"
     href="/icons/apple-touch-icon.png"
   />
-  <link rel="manifest" href="/icons/site.webmanifest" />
-
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link
-    href="https://fonts.googleapis.com/css2?family=Cairo:wght@200;300;400;500;600;700;800;900;1000&family=Montserrat:ital,wght@0,100;0,400;0,700;1,400&display=swap"
-    rel="stylesheet"
-  />
-  <link
-    rel="icon"
-    type="image/png"
-    href="/icons/favicon-96x96.png"
-    sizes="96x96"
-  />
-  <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg" />
-  <link rel="shortcut icon" href="/favicon.ico" />
-  <link
-    rel="apple-touch-icon"
-    sizes="180x180"
-    href="/icons/apple-touch-icon.png"
-  />
   <meta name="apple-mobile-web-app-title" content="OHS" />
-  <link rel="manifest" href="/icons/site.webmanifest" />
+
+  <script src="<%= asset('/js/app.js') %>" defer></script>
 </head>

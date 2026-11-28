@@ -1,0 +1,227 @@
+/*
+ * Watch page: resume where you left off, per-lesson progress, "next lesson"
+ * auto-advance. Progress lives in this browser only (localStorage), so it
+ * adds no server load and nothing here can affect playback if it fails.
+ */
+(function () {
+  "use strict";
+
+  var root = document.getElementById("watch-root");
+  if (!root) return;
+  var OHS = window.OHS || {};
+  var store = OHS.store;
+  if (!store) return;
+
+  var uk = root.getAttribute("data-uk") || "";
+  var videoId = root.getAttribute("data-video-id") || "";
+  var nextUrl = root.getAttribute("data-next-url") || "";
+  var nextTitle = root.getAttribute("data-next-title") || "";
+  var courseId = root.getAttribute("data-course-id") || "";
+  var lessonUrl = window.location.pathname;
+  var progressKey = "ohs:v1:" + uk + ":progress";
+  var lastKey = "ohs:v1:" + uk + ":last";
+  var autoKey = "ohs:v1:autonext";
+  var MAX_ENTRIES = 400;
+
+  var progress = store.get(progressKey) || {};
+
+  var fmt = function (sec) {
+    sec = Math.max(0, Math.floor(sec || 0));
+    var h = Math.floor(sec / 3600);
+    var m = Math.floor((sec % 3600) / 60);
+    var s = sec % 60;
+    var mm = h ? ("0" + m).slice(-2) : String(m);
+    return (h ? h + ":" : "") + mm + ":" + ("0" + s).slice(-2);
+  };
+
+  var persist = function () {
+    var keys = Object.keys(progress);
+    if (keys.length > MAX_ENTRIES) {
+      keys
+        .sort(function (a, b) {
+          return (progress[a].u || 0) - (progress[b].u || 0);
+        })
+        .slice(0, keys.length - MAX_ENTRIES)
+        .forEach(function (k) {
+          delete progress[k];
+        });
+    }
+    store.set(progressKey, progress);
+  };
+
+  /* ----- decorate the lesson list with saved progress ----- */
+  var completedCount = 0;
+  var paintList = function () {
+    completedCount = 0;
+    var items = document.querySelectorAll("[data-lesson-vid]");
+    for (var i = 0; i < items.length; i++) {
+      var li = items[i];
+      var entry = progress[li.getAttribute("data-lesson-vid")];
+      var done = !!(entry && entry.done);
+      if (done) completedCount++;
+      li.setAttribute("data-done", done ? "true" : "false");
+      var bar = li.querySelector("[data-lesson-bar]");
+      if (bar) {
+        var pct = 0;
+        if (done) pct = 100;
+        else if (entry && entry.d > 0) pct = Math.min(100, Math.round((entry.t / entry.d) * 100));
+        bar.style.width = pct + "%";
+      }
+    }
+    var counter = document.getElementById("course-progress-text");
+    if (counter) {
+      var total = Number(counter.getAttribute("data-total")) || items.length;
+      counter.textContent = completedCount + " من " + total + " دروس مكتملة";
+    }
+    var overall = document.getElementById("course-progress-bar");
+    if (overall) {
+      var totalN = Number(overall.getAttribute("data-total")) || items.length || 1;
+      overall.style.width = Math.round((completedCount / totalN) * 100) + "%";
+    }
+  };
+  paintList();
+
+  if (!videoId) return;
+
+  /* ----- remember this lesson for the "continue watching" card ----- */
+  var touchLast = function (media) {
+    var d = media && isFinite(media.duration) ? media.duration : 0;
+    var t = media && media.currentTime ? media.currentTime : 0;
+    store.set(lastKey, {
+      url: lessonUrl,
+      title: root.getAttribute("data-title") || "",
+      courseTitle: root.getAttribute("data-course-title") || "",
+      courseId: courseId,
+      t: t,
+      d: d,
+      u: Date.now(),
+    });
+  };
+
+  customElements.whenDefined("hlsjs-video").then(function () {
+    var media = document.querySelector("hlsjs-video");
+    if (!media) return;
+
+    var resumed = false;
+    var lastSaved = 0;
+    var finished = false;
+
+    var save = function (force) {
+      var now = Date.now();
+      if (!force && now - lastSaved < 5000) return;
+      var t = media.currentTime || 0;
+      var d = isFinite(media.duration) ? media.duration : 0;
+      if (!d || t <= 0) return;
+      lastSaved = now;
+      var prev = progress[videoId] || {};
+      var done = !!prev.done || t / d >= 0.92;
+      progress[videoId] = { t: finished ? 0 : t, d: d, done: done, u: now };
+      persist();
+      touchLast(media);
+      paintList();
+    };
+
+    /* ----- resume ----- */
+    var toast = document.getElementById("resume-toast");
+    var tryResume = function () {
+      if (resumed) return;
+      var d = isFinite(media.duration) ? media.duration : 0;
+      if (!d) return; // metadata not ready yet; a later event will retry
+      resumed = true;
+      var entry = progress[videoId];
+      if (!entry || !(entry.t > 5) || entry.t > d - 10) return;
+      try {
+        media.currentTime = entry.t;
+      } catch (e) {
+        return;
+      }
+      if (toast) {
+        var label = toast.querySelector("[data-resume-time]");
+        if (label) label.textContent = fmt(entry.t);
+        toast.hidden = false;
+        setTimeout(function () {
+          toast.hidden = true;
+        }, 8000);
+        var restart = toast.querySelector("[data-resume-restart]");
+        if (restart) {
+          restart.onclick = function () {
+            try {
+              media.currentTime = 0;
+            } catch (e) {}
+            toast.hidden = true;
+          };
+        }
+      }
+    };
+    ["loadedmetadata", "durationchange", "canplay"].forEach(function (evt) {
+      media.addEventListener(evt, tryResume);
+    });
+    tryResume();
+
+    /* ----- save progress ----- */
+    media.addEventListener("timeupdate", function () {
+      finished = false;
+      save(false);
+    });
+    media.addEventListener("pause", function () {
+      save(true);
+    });
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "hidden") save(true);
+    });
+    window.addEventListener("pagehide", function () {
+      save(true);
+    });
+
+    /* ----- auto-advance to the next lesson ----- */
+    var autoBox = document.getElementById("autonext");
+    var enabled = store.get(autoKey);
+    enabled = enabled === null ? true : !!enabled;
+    if (autoBox) {
+      autoBox.checked = enabled;
+      autoBox.addEventListener("change", function () {
+        store.set(autoKey, autoBox.checked);
+      });
+    }
+
+    var overlay = document.getElementById("next-overlay");
+    var countdownTimer = null;
+    var cancelCountdown = function () {
+      clearInterval(countdownTimer);
+      countdownTimer = null;
+      if (overlay) overlay.hidden = true;
+    };
+
+    media.addEventListener("ended", function () {
+      finished = true;
+      var d = isFinite(media.duration) ? media.duration : 0;
+      progress[videoId] = { t: 0, d: d, done: true, u: Date.now() };
+      persist();
+      paintList();
+      if (!nextUrl) return;
+      var box = document.getElementById("autonext");
+      if (box && !box.checked) return;
+      if (!overlay) return;
+
+      var left = 5;
+      var num = overlay.querySelector("[data-next-count]");
+      var name = overlay.querySelector("[data-next-name]");
+      if (name) name.textContent = nextTitle;
+      if (num) num.textContent = String(left);
+      overlay.hidden = false;
+      clearInterval(countdownTimer);
+      countdownTimer = setInterval(function () {
+        left--;
+        if (num) num.textContent = String(Math.max(left, 0));
+        if (left <= 0) {
+          clearInterval(countdownTimer);
+          window.location.href = nextUrl;
+        }
+      }, 1000);
+    });
+    media.addEventListener("play", cancelCountdown);
+    media.addEventListener("seeking", cancelCountdown);
+    var cancelBtn = document.querySelector("[data-next-cancel]");
+    if (cancelBtn) cancelBtn.addEventListener("click", cancelCountdown);
+  });
+})();

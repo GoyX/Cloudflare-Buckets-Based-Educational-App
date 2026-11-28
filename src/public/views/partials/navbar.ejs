@@ -1,9 +1,9 @@
-<navbar>
+<nav aria-label="التنقل الرئيسي">
      <div class="nav-bar bg-blur radial-border h-21 md:h-15 flex justify-center items-center w-full md:top-0 md:border-b border-t md:border-t-0">
                <ul class="flex justify-between items-center mb-3! md:mb-0! px-8! w-90">
                     <div class="tooltip">
                          <li class="list-none m-0!">
-                              <a id="home-link" class="no-underline! tooltip-toggle flex justify-center items-center flex-col" href="/" aria-label="Tooltip">
+                              <a id="home-link" aria-current="<%= typeof currentPath !== 'undefined' && (currentPath === '/') ? 'page' : 'false' %>" class="no-underline! tooltip-toggle flex justify-center items-center flex-col" href="/" aria-label="الرئيسية">
                                    <i class="fi fi-sr-home text-neutral-300"></i>
                                    <span class="md:hidden text-white text-xs">الرئيسية</span>
                               </a>
@@ -14,7 +14,7 @@
                     </div>
                     <div class="tooltip">
                          <li class="list-none m-0!">
-                              <a id="courses-link" class="no-underline! flex justify-center items-center flex-col" href="/courses">
+                              <a id="courses-link" aria-current="<%= typeof currentPath !== 'undefined' && (currentPath === '/courses' || currentPath.indexOf('/courses/') === 0 || currentPath.indexOf('/course/') === 0) ? 'page' : 'false' %>" class="no-underline! flex justify-center items-center flex-col" href="/courses">
                               <i class="fi fi-sr-e-learning text-neutral-300"></i>
                               <span class="text-white text-xs md:hidden">الدورات</span>
                               </a>
@@ -26,7 +26,7 @@
                     <% if (user) { %>
                          <div class="tooltip">
                          <li class="list-none m-0!">
-                              <a id="profile-link" class="no-underline! flex justify-center items-center flex-col" href="/profile">
+                              <a id="profile-link" aria-current="<%= typeof currentPath !== 'undefined' && (currentPath === '/profile' || currentPath.indexOf('/profile/') === 0) ? 'page' : 'false' %>" class="no-underline! flex justify-center items-center flex-col" href="/profile">
                                    <i class="fi fi-sr-user text-neutral-300"></i>
                                    <span class="text-white text-xs md:hidden">حسابي</span>
                               </a>
@@ -38,7 +38,7 @@
                          <% if (user.admin) { %>
                               <div class="tooltip">
                          <li class="list-none m-0!">
-                              <a id="dashboard-link" class="no-underline! flex justify-center items-center flex-col" href="/dashboard">
+                              <a id="dashboard-link" aria-current="<%= typeof currentPath !== 'undefined' && (currentPath === '/dashboard' || currentPath.indexOf('/dashboard/') === 0) ? 'page' : 'false' %>" class="no-underline! flex justify-center items-center flex-col" href="/dashboard">
                                         <i class="fi fi-sr-dashboard-monitor text-neutral-300"></i>
                                         <span class="text-white text-xs md:hidden">اللوحة</span>
                                    </a>
@@ -51,7 +51,7 @@
                     <% } else { %>
                          <div class="tooltip">
                          <li class="list-none m-0!">
-                              <a id="signup-link" class="no-underline! flex justify-center items-center flex-col" href="/signup">
+                              <a id="signup-link" aria-current="<%= typeof currentPath !== 'undefined' && (currentPath === '/signup' || currentPath.indexOf('/signup/') === 0) ? 'page' : 'false' %>" class="no-underline! flex justify-center items-center flex-col" href="/signup">
                                         <i class="fi fi-sr-person-circle-plus text-neutral-300"></i>
                                         <span class="text-white text-xs md:hidden">التسجيل</span>
                                    </a>
@@ -63,5 +63,4 @@
                     <% } %>
                </ul>
      </div>
-</navbar>
-<script src="/js/navbar.js"></script>
+</nav>

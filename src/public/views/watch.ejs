@@ -6,70 +6,136 @@
 <body class="min-h-screen bg-black pb-24 md:pb-10 md:pt-15">
      <%- include("./partials/navbar.ejs") %>
 
-     <div class="max-w-4xl mx-auto px-4 pt-4">
-          <div class="video-embed">
-               <% if (currentVideo) { %>
-                    <div>
-                         <video-player>
-                              <video-skin>
-                                   <hlsjs-video src="/stream/<%= currentVideo.videoId %>/master.m3u8" playsinline></hlsjs-video>
-                              </video-skin>
-                         </video-player>
-                    </div>
-                    <div class="py-4">
-                         <p class="text-white font-medium">
-                              <%= currentVideo.title %>
-                              <span class="text-white/30 mx-2">|</span>
-                              <span class="text-white/50 text-sm"><%= course.title %></span>
-                         </p>
-                    </div>
-               <% } else { %>
-                    <div class="text-center py-16 text-white/50">لا توجد فيديوهات في هذه الدورة بعد.</div>
-               <% } %>
+     <%
+          const isActive = (video) => currentVideo && currentVideo._id.toString() === video._id.toString();
+     %>
 
-               <div class="course-chapters flex flex-col gap-2 mt-2">
-                    <% course.chapters.forEach((chapter, chapterIdx) => { %>
-                    <ul class="chapters-list card bg-blur border border-neutral-600 overflow-hidden p-0">
-                         <li>
-                              <div class="chapter-title cursor-pointer flex items-center justify-between px-4 py-3 hover:bg-white/5 transition-colors">
+     <div id="watch-root"
+          class="max-w-6xl mx-auto px-4 pt-4"
+          data-uk="<%= userKey(user) %>"
+          data-course-id="<%= course._id %>"
+          data-course-title="<%= course.title %>"
+          <% if (currentVideo) { %>
+          data-video-id="<%= currentVideo.videoId %>"
+          data-title="<%= currentVideo.title %>"
+          <% } %>
+          <% if (nextVideo) { %>
+          data-next-url="/watch/<%= course._id %>/<%= nextVideo._id %>"
+          data-next-title="<%= nextVideo.title %>"
+          <% } %>>
+
+          <div class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+
+               <section aria-label="مشغّل الفيديو">
+                    <% if (currentVideo) { %>
+                         <div class="player-shell">
+                              <video-player>
+                                   <video-skin>
+                                        <hlsjs-video src="/stream/<%= currentVideo.videoId %>/master.m3u8" playsinline></hlsjs-video>
+                                   </video-skin>
+                              </video-player>
+
+                              <div id="resume-toast" class="resume-toast" role="status" hidden>
+                                   <span>استأنفنا من <b data-resume-time></b></span>
+                                   <button type="button" data-resume-restart>من البداية</button>
+                              </div>
+
+                              <% if (nextVideo) { %>
+                              <div id="next-overlay" class="player-overlay" role="alert" hidden>
+                                   <p class="text-white/60 text-sm">الدرس التالي</p>
+                                   <p class="text-white font-bold text-lg" data-next-name></p>
+                                   <p class="text-white/70 text-sm">يبدأ خلال <span data-next-count>5</span> ثوانٍ</p>
+                                   <div class="flex gap-2 mt-1">
+                                        <a href="/watch/<%= course._id %>/<%= nextVideo._id %>" class="btn btn-primary btn-sm">شغّل الآن</a>
+                                        <button type="button" class="btn btn-soft btn-sm" data-next-cancel>إلغاء</button>
+                                   </div>
+                              </div>
+                              <% } %>
+                         </div>
+
+                         <div class="py-4">
+                              <h1 class="text-white font-bold text-lg leading-snug"><%= currentVideo.title %></h1>
+                              <p class="text-white/50 text-sm mt-1">
+                                   <% if (currentChapter) { %><%= currentChapter.chapTitle %><span class="text-white/30 mx-2">|</span><% } %><%= course.title %>
+                              </p>
+                         </div>
+
+                         <div class="flex flex-wrap items-center justify-between gap-3">
+                              <div class="flex items-center gap-2">
+                                   <% if (prevVideo) { %>
+                                        <a href="/watch/<%= course._id %>/<%= prevVideo._id %>" class="btn btn-soft btn-sm">
+                                             <i class="fi fi-sr-arrow-right text-xs"></i>
+                                             السابق
+                                        </a>
+                                   <% } %>
+                                   <% if (nextVideo) { %>
+                                        <a href="/watch/<%= course._id %>/<%= nextVideo._id %>" class="btn btn-primary btn-sm">
+                                             الدرس التالي
+                                             <i class="fi fi-sr-arrow-left text-xs"></i>
+                                        </a>
+                                   <% } %>
+                              </div>
+                              <% if (nextVideo) { %>
+                              <label class="flex items-center gap-2 text-sm text-white/70 cursor-pointer" for="autonext">
+                                   <input type="checkbox" id="autonext" class="switch switch-primary switch-sm" checked />
+                                   تشغيل الدرس التالي تلقائياً
+                              </label>
+                              <% } %>
+                         </div>
+                    <% } else { %>
+                         <div class="text-center py-16 text-white/50">لا توجد فيديوهات في هذه الدورة بعد.</div>
+                    <% } %>
+               </section>
+
+               <aside aria-label="محتوى الدورة" class="lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
+                    <div class="mb-3">
+                         <p class="text-white font-medium text-sm mb-2"><%= course.title %></p>
+                         <p id="course-progress-text" data-total="<%= lessonCount %>" class="text-xs text-white/60 mb-1.5"></p>
+                         <div class="h-1.5 rounded-full bg-white/10 overflow-hidden">
+                              <div id="course-progress-bar" data-total="<%= lessonCount %>" class="h-full bg-primary transition-all duration-300" style="width:0"></div>
+                         </div>
+                    </div>
+
+                    <div class="flex flex-col gap-2">
+                         <% course.chapters.forEach((chapter, chapterIdx) => { %>
+                         <details class="group rounded-box bg-blur border border-neutral-600 overflow-hidden" <%= chapter.videos.some(isActive) ? 'open' : '' %>>
+                              <summary class="cursor-pointer list-none flex items-center justify-between px-4 py-3 hover:bg-white/5 transition-colors [&::-webkit-details-marker]:hidden">
                                    <span class="text-white text-sm font-medium">
                                         <span class="text-primary">الفصل <%= chapterIdx + 1 %>:</span>
                                         <%= chapter.chapTitle %>
                                    </span>
-                                   <i class="fi fi-sr-angle-small-down text-white/40 text-xs"></i>
-                              </div>
-                              <ul class="sub-list collapsible-list divide-y divide-white/5 border-t border-neutral-600">
+                                   <i class="fi fi-sr-angle-small-down text-white/40 text-xs transition-transform group-open:rotate-180"></i>
+                              </summary>
+                              <ul class="divide-y divide-white/5 border-t border-neutral-600">
                                    <% chapter.videos.forEach((video, videoIdx) => { %>
-                                        <li class="video-link-con flex items-center justify-between px-4 py-3 <%= currentVideo && currentVideo._id.toString() === video._id.toString() ? 'active-video bg-primary/10' : '' %>">
-                                             <a href="/watch/<%= course._id %>/<%= video._id %>" class="flex items-center gap-2 text-sm no-underline <%= currentVideo && currentVideo._id.toString() === video._id.toString() ? 'text-primary' : 'text-white/80' %>">
-                                                  <span class="text-white/30"><%= videoIdx + 1 %>.</span>
-                                                  <%= video.title %>
+                                        <li class="lesson-item <%= isActive(video) ? 'bg-primary/10' : '' %>" data-lesson-vid="<%= video.videoId %>" data-done="false">
+                                             <a href="/watch/<%= course._id %>/<%= video._id %>"
+                                                <%- isActive(video) ? 'aria-current="true"' : '' %>
+                                                class="flex items-center justify-between gap-3 px-4 py-3 text-sm no-underline <%= isActive(video) ? 'text-primary' : 'text-white/80' %>">
+                                                  <span class="flex items-center gap-2 min-w-0">
+                                                       <span class="text-white/30"><%= videoIdx + 1 %>.</span>
+                                                       <span><%= video.title %></span>
+                                                  </span>
+                                                  <span class="flex items-center gap-2 shrink-0">
+                                                       <% if (video.durationSeconds) { %><span class="text-white/40 text-xs"><%= formatDuration(video.durationSeconds) %></span><% } %>
+                                                       <i class="fi fi-sr-check-circle lesson-check text-sm"></i>
+                                                       <i class="fi fi-sr-play-circle lesson-play text-sm <%= isActive(video) ? 'text-primary' : 'text-white/30' %>"></i>
+                                                  </span>
                                              </a>
-                                             <i class="fi fi-sr-play-circle text-sm <%= currentVideo && currentVideo._id.toString() === video._id.toString() ? 'text-primary' : 'text-white/30' %>"></i>
+                                             <span data-lesson-bar></span>
                                         </li>
                                    <% }) %>
                               </ul>
-                         </li>
-                    </ul>
-                    <% }) %>
-               </div>
+                         </details>
+                         <% }) %>
+                    </div>
+               </aside>
           </div>
      </div>
+
+     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
      <script type="module" src="https://cdn.jsdelivr.net/npm/@videojs/html/cdn/video.js"></script>
      <script type="module" src="https://cdn.jsdelivr.net/npm/@videojs/html/cdn/media/hlsjs-video.js"></script>
-
-     <script src="https://code.jquery.com/jquery-3.6.4.min.js"></script>
-     <script>
-          $(document).ready(function() {
-               $('.chapter-title').on('click', function() {
-                    $(this).siblings('.sub-list').slideToggle();
-                    $(this).find('.fi-sr-angle-small-down').toggleClass('rotate-180');
-               });
-
-               $('.active-video').closest('.sub-list').show();
-               $('.active-video').closest('.chapters-list').find('.chapter-title').addClass('open').find('.fi-sr-angle-small-down').addClass('rotate-180');
-          });
-     </script>
-<br><br><br><br>
+     <script src="<%= asset('/js/watch.js') %>" defer></script>
 </body>
 </html>

@@ -29,7 +29,7 @@
                               <div class="alert alert-soft alert-success text-sm" role="alert"><%= note %></div>
                          <% } %>
 
-                         <form method="POST" action="/login" class="flex flex-col gap-4">
+                         <form method="POST" data-submit-once action="/login" class="flex flex-col gap-4">
                               <div class="input-floating">
                                    <input type="email" name="email" id="loginEmail" placeholder="user@example.com"
                                           value="<%= typeof req !== 'undefined' && req.body ? (req.body.email || '') : '' %>"
@@ -39,8 +39,9 @@
 
                               <div class="input-floating">
                                    <input type="password" name="password" id="loginPassword" placeholder="••••••••"
-                                          class="input" required autocomplete="current-password" minlength="8">
+                                          class="input has-pw-toggle" required autocomplete="current-password" minlength="8">
                                    <label class="input-floating-label" for="loginPassword">كلمة المرور</label>
+                                   <button type="button" class="pw-toggle" data-toggle-password="#loginPassword" aria-label="إظهار كلمة المرور" aria-pressed="false"><i class="fi fi-sr-eye"></i></button>
                               </div>
 
                               <a href="/forgot-password" class="link link-primary text-sm no-underline self-start">نسيت كلمة المرور؟</a>
