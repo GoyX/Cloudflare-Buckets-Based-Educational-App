@@ -5,6 +5,28 @@ const connectDB = require("../utils/db.js");
 const Course = require("../models/course.js");
 const User = require("../models/user.js");
 const sessionManager = require("../utils/sessionManager.js");
+const appStatus = require("../utils/appStatus.js");
+
+// One place renders the dashboard so every state (search result, errors,
+// status notice) also carries the current app status.
+const renderDashboard = async (req, res, extra = {}) => {
+  const [courses, status] = await Promise.all([
+    Course.find({}, "title students"),
+    appStatus.getRaw(),
+  ]);
+  return res.render("dashboard", {
+    css: "dashboard.css",
+    courses,
+    user: req.user,
+    foundUser: null,
+    error: null,
+    appStatus: status,
+    statusNote: null,
+    statusError: null,
+    statusDraft: null,
+    ...extra,
+  });
+};
 
 const dashboardGET = async (req, res) => {
   try {
@@ -18,13 +40,12 @@ const dashboardGET = async (req, res) => {
       });
     }
 
-    const courses = await Course.find({}, "title students");
-    return res.render("dashboard", {
-      css: "dashboard.css",
-      courses,
-      user: req.user,
-      foundUser: null,
-      error: null,
+    const notes = {
+      published: "تم نشر الحالة على الصفحة الرئيسية",
+      cleared: "تم إخفاء الحالة من الصفحة الرئيسية",
+    };
+    return await renderDashboard(req, res, {
+      statusNote: notes[req.query.status] || null,
     });
   } catch (error) {
     console.error("dashboardGET error:", error);
@@ -51,26 +72,15 @@ const dashboardPOST = async (req, res) => {
 
     const { userId } = req.body;
     if (!userId || isNaN(Number(userId))) {
-      const courses = await Course.find({}, "title students");
-      return res.render("dashboard", {
-        css: "dashboard.css",
-        courses,
-        user: req.user,
-        foundUser: null,
-        error: "رقم المستخدم غير صالح",
-      });
+      return await renderDashboard(req, res, { error: "رقم المستخدم غير صالح" });
     }
 
     const foundUser = await User.findOne(
       { userId: Number(userId) },
       "userName email userId admin verified courses",
     );
-    const courses = await Course.find({}, "title students");
 
-    return res.render("dashboard", {
-      css: "dashboard.css",
-      courses,
-      user: req.user,
+    return await renderDashboard(req, res, {
       foundUser: foundUser || null,
       error: foundUser ? null : "لا يوجد مستخدم بهذا الرقم",
     });
@@ -79,6 +89,54 @@ const dashboardPOST = async (req, res) => {
     return res.render("error", {
       css: "error.css",
       error: "فشل البحث",
+      back: "/dashboard",
+      user: req.user,
+    });
+  }
+};
+
+// Publish, update or hide the notice shown on the home page.
+const appStatusPOST = async (req, res) => {
+  try {
+    const connect = await connectDB();
+    if (!connect) {
+      return res.render("error", {
+        css: "error.css",
+        error: "فشل الاتصال بالخدمة",
+        back: "/dashboard",
+        user: req.user,
+      });
+    }
+
+    const { action } = req.body;
+    const level = String(req.body.level || "");
+    const message = String(req.body.message || "").trim();
+
+    if (action === "clear") {
+      await appStatus.save({ active: false });
+      return res.redirect("/dashboard?status=cleared#app-status");
+    }
+
+    const problems = [];
+    if (!appStatus.LEVELS.includes(level)) problems.push("اختر نوع الحالة");
+    if (!message) problems.push("اكتب نص الحالة");
+    if (message.length > appStatus.MAX_MESSAGE) {
+      problems.push(`نص الحالة يجب ألا يتجاوز ${appStatus.MAX_MESSAGE} حرفاً`);
+    }
+    if (problems.length > 0) {
+      return await renderDashboard(req, res, {
+        statusError: problems,
+        statusDraft: { level, message },
+      });
+    }
+
+    await appStatus.save({ active: true, level, message });
+    return res.redirect("/dashboard?status=published#app-status");
+  } catch (error) {
+    console.error("appStatusPOST error:", error);
+    return res.render("error", {
+      css: "error.css",
+      error: "تعذّر حفظ حالة التطبيق",
       back: "/dashboard",
       user: req.user,
     });
@@ -484,6 +542,7 @@ const revokeSessionPOST = async (req, res) => {
 module.exports = {
   dashboardGET,
   dashboardPOST,
+  appStatusPOST,
   addCourseGET,
   addCoursePOST,
   manageCoursesGET,

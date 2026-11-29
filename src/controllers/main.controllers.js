@@ -1,5 +1,6 @@
 const connectDB = require("../utils/db.js");
 const Course = require("../models/course.js");
+const appStatus = require("../utils/appStatus.js");
 const User = require("../models/user.js");
 
 const homeGET = async (req, res) => {
@@ -17,17 +18,18 @@ const homeGET = async (req, res) => {
     // The home page only features the newest course, so fetch just that one
     // (it used to load the whole catalogue) and skip the visitor counter,
     // which the page never displayed.
-    const courses = await Course.find(
-      {},
-      "_id title description price thumbnail lang hours students",
-    )
-      .sort({ _id: -1 })
-      .limit(1)
-      .lean();
+    const [courses, status] = await Promise.all([
+      Course.find({}, "_id title description price thumbnail lang hours students")
+        .sort({ _id: -1 })
+        .limit(1)
+        .lean(),
+      appStatus.getPublic(),
+    ]);
 
     return res.render("home", {
       css: "home.css",
       courses,
+      appStatus: status,
       user: req.user,
     });
   } catch (error) {

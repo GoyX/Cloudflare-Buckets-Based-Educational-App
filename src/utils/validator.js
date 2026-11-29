@@ -65,6 +65,22 @@ const resetPasswordValidator = [
     .withMessage(maxMsg("كلمة المرور", 128)),
 ];
 
+const changePasswordValidator = [
+  body("oldPassword")
+    .trim()
+    .notEmpty()
+    .withMessage(requiredMsg("كلمة المرور الحالية")),
+
+  body("newPassword")
+    .trim()
+    .notEmpty()
+    .withMessage(requiredMsg("كلمة المرور الجديدة"))
+    .isLength({ min: 8 })
+    .withMessage(minMsg("كلمة المرور الجديدة", 8))
+    .isLength({ max: 128 })
+    .withMessage(maxMsg("كلمة المرور الجديدة", 128)),
+];
+
 const addCourseValidator = [
   body("title")
     .trim()
@@ -163,6 +179,7 @@ module.exports = {
   loginValidator,
   forgotPasswordValidator,
   resetPasswordValidator,
+  changePasswordValidator,
   addCourseValidator,
   addVideoValidator,
 };

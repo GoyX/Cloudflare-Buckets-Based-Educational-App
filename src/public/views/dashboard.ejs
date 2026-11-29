@@ -26,6 +26,60 @@
         </a>
       </nav>
 
+      <section class="panel stack" id="app-status" style="max-width:34rem" aria-labelledby="status-title">
+        <div class="between">
+          <h2 class="panel-title" id="status-title">حالة التطبيق</h2>
+          <% if (typeof appStatus !== 'undefined' && appStatus && appStatus.active) { %>
+            <span class="badge badge-ok">ظاهرة للطلاب</span>
+          <% } else { %>
+            <span class="badge">مخفية</span>
+          <% } %>
+        </div>
+        <p class="muted small">تظهر في أعلى الصفحة الرئيسية، مثل إشعار الصيانة أو إعلان مهم.</p>
+
+        <% if (typeof statusNote !== 'undefined' && statusNote) { %>
+          <div class="notice notice-ok" role="status"><svg class="i" aria-hidden="true"><use href="#i-check-circle"/></svg><span><%= statusNote %></span></div>
+        <% } %>
+        <% if (typeof statusError !== 'undefined' && statusError) { %>
+          <div class="notice notice-error" role="alert">
+            <svg class="i" aria-hidden="true"><use href="#i-alert"/></svg>
+            <ul><% statusError.forEach(function (m) { %><li><%= m %></li><% }) %></ul>
+          </div>
+        <% } %>
+
+        <%
+          const draft = (typeof statusDraft !== 'undefined' && statusDraft) ? statusDraft : appStatus;
+          const curLevel = (draft && draft.level) || 'info';
+          const curMessage = (draft && draft.message) || '';
+        %>
+        <form method="POST" action="/admin/app-status" class="form">
+          <fieldset class="field" style="border:0;padding:0;margin:0;min-width:0">
+            <legend class="label" style="padding:0;margin-bottom:.375rem">نوع الحالة</legend>
+            <div class="seg">
+              <label><input type="radio" name="level" value="info" <%= curLevel === 'info' ? 'checked' : '' %>><svg class="i i-sm" aria-hidden="true"><use href="#i-info"/></svg>إعلان</label>
+              <label><input type="radio" name="level" value="warning" <%= curLevel === 'warning' ? 'checked' : '' %>><svg class="i i-sm" aria-hidden="true"><use href="#i-alert"/></svg>تنبيه</label>
+              <label><input type="radio" name="level" value="maintenance" <%= curLevel === 'maintenance' ? 'checked' : '' %>><svg class="i i-sm" aria-hidden="true"><use href="#i-wrench"/></svg>صيانة</label>
+            </div>
+          </fieldset>
+
+          <div class="field">
+            <label for="statusMessage">نص الحالة</label>
+            <textarea name="message" id="statusMessage" class="textarea" rows="3" maxlength="400" placeholder="مثال: المنصة تحت الصيانة حتى الساعة 9 مساءً، ونعتذر عن الإزعاج."><%= curMessage %></textarea>
+            <span class="hint">حتى 400 حرف.</span>
+          </div>
+
+          <div class="cluster">
+            <button type="submit" name="action" value="publish" class="btn">
+              <svg class="i" aria-hidden="true"><use href="#i-check"/></svg>
+              <%= (typeof appStatus !== 'undefined' && appStatus && appStatus.active) ? 'تحديث الحالة' : 'نشر الحالة' %>
+            </button>
+            <% if (typeof appStatus !== 'undefined' && appStatus && appStatus.active) { %>
+            <button type="submit" name="action" value="clear" class="btn btn-line" formnovalidate>إخفاء الحالة</button>
+            <% } %>
+          </div>
+        </form>
+      </section>
+
       <section class="panel stack" style="max-width:34rem" aria-labelledby="find-title">
         <h2 class="panel-title" id="find-title">البحث عن طالب</h2>
         <form method="POST" action="/dashboard" class="form">

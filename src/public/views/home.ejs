@@ -7,6 +7,20 @@
 
   <main id="main" class="wrap">
 
+    <% if (typeof appStatus !== 'undefined' && appStatus) { %>
+    <%
+      const statusTitles = { info: 'إعلان', warning: 'تنبيه', maintenance: 'المنصة تحت الصيانة' };
+      const statusIcons = { info: 'info', warning: 'alert', maintenance: 'wrench' };
+    %>
+    <section class="status status-<%= appStatus.level %>" role="status" aria-label="حالة التطبيق">
+      <svg class="i i-lg" aria-hidden="true"><use href="#i-<%= statusIcons[appStatus.level] || 'info' %>"/></svg>
+      <div class="grow">
+        <strong><%= statusTitles[appStatus.level] || 'إعلان' %></strong>
+        <p><%= appStatus.message %></p>
+      </div>
+    </section>
+    <% } %>
+
     <% if (user) { %>
     <%# Filled in by app.js from this browser's saved progress; stays hidden when there is none. %>
     <section id="continue-watching" data-uk="<%= userKey(user) %>" aria-label="تابع المشاهدة" hidden style="padding-top:.5rem">
@@ -63,27 +77,6 @@
     </section>
 
     <hr class="seam seam-draw" style="margin-block:2rem 0" />
-
-    <section class="band" aria-labelledby="how-title">
-      <h2 class="section-title" id="how-title">ما الذي يميّز المشاهدة هنا</h2>
-      <div class="facts">
-        <div class="fact">
-          <svg class="i i-lg" aria-hidden="true"><use href="#i-clock"/></svg>
-          <h3>تابع من حيث توقفت</h3>
-          <p>يحفظ المشغّل آخر دقيقة وصلت إليها في كل درس ويستأنف منها تلقائياً.</p>
-        </div>
-        <div class="fact">
-          <svg class="i i-lg" aria-hidden="true"><use href="#i-video"/></svg>
-          <h3>جودة تناسب اتصالك</h3>
-          <p>يبدّل البث بين الجودات حسب سرعة الإنترنت، فلا يتوقف الدرس عند ضعف الشبكة.</p>
-        </div>
-        <div class="fact">
-          <svg class="i i-lg" aria-hidden="true"><use href="#i-check-circle"/></svg>
-          <h3>تقدّمك أمامك دائماً</h3>
-          <p>علامة اكتمال لكل درس، ونسبة إنجاز لكل دورة، وانتقال تلقائي إلى الدرس التالي.</p>
-        </div>
-      </div>
-    </section>
 
     <section class="band" aria-labelledby="buy-title">
       <h2 class="section-title" id="buy-title">كيف تشترك في دورة</h2>

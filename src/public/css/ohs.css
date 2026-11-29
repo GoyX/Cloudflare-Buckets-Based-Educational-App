@@ -1128,6 +1128,43 @@ main {
   padding-block: 2rem 0;
 }
 
+/* app status notice (maintenance, announcements) */
+.status {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.875rem;
+  margin-top: 0.5rem;
+  padding: 0.875rem 1.125rem;
+  border-radius: var(--r-lg);
+  background: var(--brand-tint);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--ring);
+}
+.status .i {
+  margin-top: 0.125rem;
+  color: var(--brand-text);
+}
+.status strong {
+  display: block;
+  font-weight: 700;
+}
+.status p {
+  white-space: pre-line;
+}
+.status-warning {
+  background: var(--amber-tint);
+}
+.status-warning .i {
+  color: var(--amber-text);
+}
+.status-maintenance {
+  background: var(--ink);
+  color: var(--bg);
+}
+.status-maintenance .i {
+  color: var(--bg);
+}
+
 /* continue watching */
 .resume {
   position: relative;
@@ -1181,36 +1218,6 @@ main {
 @media (hover: hover) {
   .resume:hover {
     box-shadow: var(--shadow-2);
-  }
-}
-
-/* what you get */
-.facts {
-  display: grid;
-}
-.fact {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.25rem 0.875rem;
-  padding-block: 1.125rem;
-  border-top: 1px solid var(--line);
-}
-.fact .i {
-  grid-row: span 2;
-  margin-top: 0.25rem;
-  color: var(--brand-text);
-}
-.fact h3 {
-  font-size: 1.0625rem;
-}
-.fact p {
-  color: var(--ink-2);
-  font-size: 0.9375rem;
-}
-@media (min-width: 54rem) {
-  .facts {
-    grid-template-columns: repeat(3, 1fr);
-    column-gap: 2.5rem;
   }
 }
 
@@ -1801,4 +1808,47 @@ main {
   .btn-telegram:hover {
     background: #0c5d89;
   }
+}
+
+/* segmented radio choice (dashboard) */
+.seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.seg label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--field);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+}
+.seg input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.seg label:has(input:checked) {
+  background: var(--brand-tint);
+  box-shadow: inset 0 0 0 2px var(--brand-text);
+  color: var(--brand-text);
+  font-weight: 600;
+}
+.seg label:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }

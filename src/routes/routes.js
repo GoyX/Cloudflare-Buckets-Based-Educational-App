@@ -31,8 +31,8 @@ router.post(
   AuthControllers.signupPOST,
 );
 
-router.get("/verify/:id/:otp", AuthControllers.verify);
-router.post("/verify/:id", AuthControllers.newVerify);
+router.get("/verify/:id/:otp", protectRoute.checkAuth, AuthControllers.verify);
+router.post("/verify/:id", protectRoute.checkAuth, AuthControllers.newVerify);
 
 router.get("/login", protectRoute.isNotAuth, AuthControllers.loginGET);
 router.post(
@@ -44,21 +44,39 @@ router.post(
 
 router.get("/logout", protectRoute.checkAuth, AuthControllers.logout);
 
-router.get("/forgot-password", AuthControllers.forgotPasswordGET);
+router.get("/forgot-password", protectRoute.checkAuth, AuthControllers.forgotPasswordGET);
 router.post(
   "/forgot-password",
+  protectRoute.checkAuth,
   validator.forgotPasswordValidator,
   AuthControllers.forgotPasswordPOST,
 );
 
-router.get("/reset-password/:email/:otp", AuthControllers.resetPasswordGET);
+router.get(
+  "/reset-password/:email/:otp",
+  protectRoute.checkAuth,
+  AuthControllers.resetPasswordGET,
+);
 router.post(
   "/reset-password/:email/:otp",
+  protectRoute.checkAuth,
   validator.resetPasswordValidator,
   AuthControllers.resetPasswordPOST,
 );
 
 router.get("/profile", protectRoute.isAuth, MainControllers.userProfileGET);
+
+router.get(
+  "/change-password",
+  protectRoute.isAuth,
+  AuthControllers.changePasswordGET,
+);
+router.post(
+  "/change-password",
+  protectRoute.isAuth,
+  validator.changePasswordValidator,
+  AuthControllers.changePasswordPOST,
+);
 
 router.get(
   "/payment/:courseId",
@@ -105,6 +123,7 @@ router.post(
 
 router.get("/dashboard", ...adminGuard, AdminControllers.dashboardGET);
 router.post("/dashboard", ...adminGuard, AdminControllers.dashboardPOST);
+router.post("/admin/app-status", ...adminGuard, AdminControllers.appStatusPOST);
 
 router.get("/admin/add-course", ...adminGuard, AdminControllers.addCourseGET);
 router.post(

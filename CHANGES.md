@@ -1,3 +1,18 @@
+# Update: status notice, password change, navbar
+
+- **Features list removed** from the home page.
+- **App status notice.** Dashboard -> "حالة التطبيق": choose a type (إعلان / تنبيه / صيانة), write the text (max 400
+  characters) and publish. It shows at the top of the home page for everyone; "إخفاء الحالة" hides it and keeps the text
+  for next time. Stored in one MongoDB document (`models/appStatus.js`, `utils/appStatus.js`), cached for 15 s
+  (`APP_STATUS_CACHE_MS` to change), updated instantly when you save. Route: `POST /admin/app-status` (admins only).
+- **Password change for signed-in students.** New page `/change-password` asks for the current and the new password.
+  Wrong current password is rejected, 10 attempts per account per 15 min, the new password must differ, and all OTHER
+  devices are signed out while the current one stays signed in. Signed-in users who open `/forgot-password` are sent
+  there; the profile link points to it. Signed-out users keep the e-mail reset flow unchanged.
+- **Navbar looked signed-out on some pages.** `/forgot-password`, `/reset-password/...`, `/verify/...` and the 404 page
+  never looked the visitor up, so the login buttons appeared. They now run `checkAuth`.
+- Requests for missing files (e.g. an old thumbnail) now get a tiny plain 404 instead of a full rendered error page.
+
 # Redesign + course page fix
 
 ## Bug fix: "تعذّر تحميل الكورس" on every course page

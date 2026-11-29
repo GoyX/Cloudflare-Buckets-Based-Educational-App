@@ -173,20 +173,30 @@ app.use(routes);
 
 app.use((req, res) => {
   res.status(404);
-  const renderData = {
-    css: "error.css",
-    error: "الصفحة غير موجودة (404)",
-    back: "/",
-    user: null,
-  };
 
-  res.render("error", renderData, (err, html) => {
-    if (err) {
-      return res.send(
-        `<html><head><meta charset="utf-8"><title>Not Found</title></head><body><h1>الصفحة غير موجودة (404)</h1><a href="/">العودة</a></body></html>`,
-      );
-    }
-    res.send(html);
+  // Missing files (an old thumbnail after a redeploy, a favicon...) get a tiny
+  // plain answer instead of a full rendered error page.
+  if (/\.[a-z0-9]{2,5}$/i.test(req.path)) {
+    return res.type("text/plain").send("Not found");
+  }
+
+  // Look the visitor up so the navbar still shows them as signed in.
+  protectRoute.checkAuth(req, res, () => {
+    const renderData = {
+      css: "error.css",
+      error: "الصفحة غير موجودة (404)",
+      back: "/",
+      user: req.user || null,
+    };
+
+    res.render("error", renderData, (err, html) => {
+      if (err) {
+        return res.send(
+          `<html><head><meta charset="utf-8"><title>Not Found</title></head><body><h1>الصفحة غير موجودة (404)</h1><a href="/">العودة</a></body></html>`,
+        );
+      }
+      res.send(html);
+    });
   });
 });
 

@@ -83,6 +83,16 @@ const renderReset = (res, req, overrides = {}) =>
     ...overrides,
   });
 
+const renderChange = (res, req, overrides = {}) =>
+  res.render("changePassword", {
+    css: "changePassword.css",
+    errors: null,
+    error: null,
+    note: null,
+    user: req.user,
+    ...overrides,
+  });
+
 const signupGET = (req, res) => renderSignup(res, req);
 const loginGET = (req, res) => renderLogin(res, req);
 
@@ -371,7 +381,12 @@ const loginPOST = async (req, res) => {
   }
 };
 
-const forgotPasswordGET = (req, res) => renderForgot(res, req);
+// A signed-in student already proves who they are, so they change the
+// password with the old one instead of going through the e-mail link.
+const forgotPasswordGET = (req, res) => {
+  if (req.user) return res.redirect("/change-password");
+  return renderForgot(res, req);
+};
 
 const forgotPasswordPOST = async (req, res) => {
   const errors = validationResult(req);
@@ -570,6 +585,82 @@ const resetPasswordPOST = async (req, res) => {
   }
 };
 
+const changePasswordGET = (req, res) => renderChange(res, req);
+
+const changePasswordPOST = async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return renderChange(res, req, { errors: errors.array() });
+  }
+
+  try {
+    const connect = await connectDB();
+    if (!connect) {
+      return res.render("error", {
+        css: "error.css",
+        error: "فشل الاتصال بالخدمة",
+        back: "/profile",
+        user: req.user,
+      });
+    }
+
+    const { oldPassword, newPassword } = req.body;
+
+    // Guessing the old password from a stolen session must not be possible
+    // at speed: 10 attempts per account per 15 minutes.
+    const waitSeconds = rateLimit.throttle(
+      "change-password",
+      rateLimit.normalizeEmail(req.user.data),
+      10,
+      LOGIN_WINDOW_MS,
+    );
+    if (waitSeconds) {
+      return renderChange(res, req, {
+        error: `محاولات كثيرة، انتظر ${rateLimit.minutesLabel(waitSeconds)} ثم أعد المحاولة`,
+      });
+    }
+
+    const account = await User.findOne({ email: req.user.data });
+    if (!account) {
+      return renderChange(res, req, { error: "تعذّر العثور على حسابك" });
+    }
+
+    const matches = await bcrypt.compare(oldPassword, account.password);
+    if (!matches) {
+      return renderChange(res, req, { error: "كلمة المرور الحالية غير صحيحة" });
+    }
+
+    if (oldPassword === newPassword) {
+      return renderChange(res, req, {
+        error: "كلمة المرور الجديدة يجب أن تختلف عن الحالية",
+      });
+    }
+
+    const hashedPassword = await bcrypt.hash(newPassword, 12);
+    await User.updateOne({ _id: account._id }, { $set: { password: hashedPassword } });
+
+    // Sign out every OTHER device (someone may have the old password), but
+    // keep this one signed in.
+    try {
+      const sessions = await sessionManager.getActiveSessions(account._id);
+      for (const session of sessions) {
+        if (session.sessionId !== req.user.sessionId) {
+          await sessionManager.revokeSession(session.sessionId);
+        }
+      }
+    } catch (revokeError) {
+      console.error("changePasswordPOST: revoking other sessions failed:", revokeError);
+    }
+
+    return renderChange(res, req, { note: "تم تغيير كلمة المرور بنجاح" });
+  } catch (error) {
+    console.error("changePasswordPOST error:", error);
+    return renderChange(res, req, {
+      error: "فشل تغيير كلمة المرور، جرب مرة أخرى في وقت لاحق",
+    });
+  }
+};
+
 const logout = async (req, res) => {
   try {
     if (req.user && req.user.sessionId) {
@@ -593,5 +684,7 @@ module.exports = {
   forgotPasswordPOST,
   resetPasswordGET,
   resetPasswordPOST,
+  changePasswordGET,
+  changePasswordPOST,
   logout,
 };
