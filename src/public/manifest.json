@@ -1,13 +1,15 @@
 {
   "name": "OHS Academy",
-  "shortname": "OHS Academy",
+  "short_name": "OHS Academy",
   "start_url": "/",
-  "background_color": "#000000",
-  "description": "كورسات طبية لكافة المراحل.",
-  "display": "standalone",
   "id": "/",
   "scope": "/",
-  "theme_color": "#000000",
+  "display": "standalone",
+  "lang": "ar",
+  "dir": "rtl",
+  "description": "كورسات طبية لكافة المراحل.",
+  "background_color": "#e9eef2",
+  "theme_color": "#e9eef2",
   "icons": [
     {
       "src": "/icons/192.png",

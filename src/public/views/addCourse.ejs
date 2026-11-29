@@ -1,203 +1,203 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-theme="black">
+<html lang="ar" dir="rtl">
 
 <%- include("./partials/header.ejs", { pageTitle: 'إضافة دورة جديدة' }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
 
-<body class="min-h-screen bg-black pb-24 md:pb-10 md:pt-15">
-     <%- include("./partials/navbar.ejs") %>
+  <main id="main" class="wrap-narrow">
+    <header class="page-head">
+      <p class="small"><a href="/dashboard" class="link">لوحة التحكم</a></p>
+      <h1>إضافة دورة جديدة</h1>
+    </header>
 
-     <div class="max-w-2xl mx-auto px-4 pt-6">
-          <h1 class="text-xl font-bold text-white mb-6">إضافة دورة جديدة</h1>
+    <form method="POST" enctype="multipart/form-data" action="/admin/add-course" class="stack" id="courseForm">
+      <% if (typeof errors !== 'undefined' && errors) { %>
+        <div class="notice notice-error" role="alert">
+          <svg class="i" aria-hidden="true"><use href="#i-alert"/></svg>
+          <ul><% errors.forEach(e => { %><li><%= e.msg %></li><% }) %></ul>
+        </div>
+      <% } %>
+      <% if (typeof error !== 'undefined' && error) { %>
+        <div class="notice notice-error" role="alert"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><span><%= error %></span></div>
+      <% } %>
 
-          <form method="POST" enctype="multipart/form-data" action="/admin/add-course" class="flex flex-col gap-5">
-               <% if (typeof errors !== 'undefined' && errors) { %>
-                    <div class="alert alert-soft alert-error text-sm">
-                         <ul class="list-disc ps-4">
-                              <% errors.forEach(e => { %><li><%= e.msg %></li><% }) %>
-                         </ul>
-                    </div>
-               <% } %>
-               <% if (typeof error !== 'undefined' && error) { %>
-                    <div class="alert alert-soft alert-error text-sm"><%= error %></div>
-               <% } %>
+      <section class="panel form" aria-labelledby="basics-title">
+        <h2 class="panel-title" id="basics-title">بيانات الدورة</h2>
 
-               <div class="card bg-blur border border-neutral-600">
-                    <div class="card-body gap-4">
-                         <div class="input-floating">
-                              <input type="text" name="title" id="courseTitle" placeholder="Second Semester..." class="input" required>
-                              <label class="input-floating-label" for="courseTitle">الاسم الكامل للدورة *</label>
-                         </div>
+        <div class="field">
+          <label for="courseTitle">الاسم الكامل للدورة</label>
+          <input type="text" name="title" id="courseTitle" class="input" placeholder="مثال: Second Semester" required minlength="8" maxlength="256">
+        </div>
 
-                         <div class="input-floating">
-                              <input type="number" name="hours" id="courseHours" min="0" step="0.5" placeholder="0" class="input" required>
-                              <label class="input-floating-label" for="courseHours">عدد ساعات الدورة *</label>
-                         </div>
+        <div class="field">
+          <label for="courseDescription">وصف الدورة</label>
+          <textarea name="description" id="courseDescription" rows="6" class="textarea" required minlength="8" maxlength="2400"></textarea>
+        </div>
 
-                         <div>
-                              <label class="label-text" for="courseDescription">وصف الدورة *</label>
-                              <textarea name="description" id="courseDescription" rows="6" placeholder="وصف مفصّل..." class="textarea w-full" required></textarea>
-                         </div>
+        <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(10rem,1fr))">
+          <div class="field">
+            <label for="courseLang">لغة الدورة</label>
+            <input type="text" name="lang" id="courseLang" class="input" placeholder="اللغة العربية" required>
+          </div>
+          <div class="field">
+            <label for="courseHours">عدد الساعات</label>
+            <input type="number" name="hours" id="courseHours" class="input" min="0" step="0.5" inputmode="decimal" required>
+          </div>
+          <div class="field">
+            <label for="coursePrice">السعر بالدولار</label>
+            <input type="number" name="price" id="coursePrice" class="input" min="0" step="0.01" inputmode="decimal" required>
+          </div>
+        </div>
 
-                         <div class="input-floating">
-                              <input type="text" name="lang" id="courseLang" placeholder="اللغة العربية" class="input" required>
-                              <label class="input-floating-label" for="courseLang">لغة الدورة *</label>
-                         </div>
+        <fieldset class="field" style="border:0;padding:0;margin:0;min-width:0">
+          <legend class="label" style="padding:0;margin-bottom:.375rem">ما الذي سيتعلمه الطالب</legend>
+          <div class="stack" style="gap:.5rem">
+            <% for (let i = 1; i <= 5; i++) { %>
+            <input type="text" maxlength="120" name="learnPoint" class="input" aria-label="النقطة <%= i %>" placeholder="النقطة <%= i %>">
+            <% } %>
+          </div>
+        </fieldset>
 
-                         <div class="input-floating">
-                              <input type="number" name="price" id="coursePrice" min="0" step="0.01" placeholder="0" class="input" required>
-                              <label class="input-floating-label" for="coursePrice">سعر الدورة بالدولار *</label>
-                         </div>
+        <div class="field">
+          <label for="thumbnail">غلاف الدورة</label>
+          <input type="file" name="thumbnail" id="thumbnail" accept="image/*" class="input" required>
+          <span class="hint">JPEG أو PNG أو WebP، حتى 5 MB.</span>
+        </div>
+      </section>
 
-                         <div>
-                              <label class="label-text mb-2 block">ما الذي سيتعلمه المشاهد *</label>
-                              <div class="flex flex-col gap-2">
-                                   <% for (let i = 1; i <= 5; i++) { %>
-                                   <textarea rows="2" maxlength="120" name="learnPoint"
-                                        placeholder="نقطة <%= i %>..." class="textarea w-full"></textarea>
-                                   <% } %>
-                              </div>
-                         </div>
+      <section class="panel stack" aria-labelledby="chapters-title">
+        <div class="subhead">
+          <h2 class="panel-title" id="chapters-title">الفصول والفيديوهات</h2>
+          <button type="button" id="addChapter" class="btn btn-quiet btn-sm">
+            <svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>
+            إضافة فصل
+          </button>
+        </div>
+        <p class="muted small" id="chaptersEmpty">يمكنك إضافة الفصول الآن أو لاحقاً من صفحة إدارة الدورة.</p>
+        <div id="chaptersContainer" class="stack"></div>
+      </section>
 
-                         <div>
-                              <label class="label-text" for="thumbnail">رفع غلاف الدورة *</label>
-                              <input type="file" name="thumbnail" id="thumbnail" accept="image/*" class="input" required>
-                              <span class="helper-text">JPEG, PNG, WebP — الحد الأقصى 5 MB</span>
-                         </div>
-                    </div>
-               </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-block">
+          <svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>
+          رفع الدورة
+        </button>
+      </div>
+    </form>
+  </main>
 
-               <div class="card bg-blur border border-neutral-600">
-                    <div class="card-body gap-4">
-                         <div class="flex items-center justify-between">
-                              <h3 class="text-white font-medium">إضافة الفصول والفيديوهات</h3>
-                              <button type="button" id="addChapter" class="btn btn-soft btn-primary btn-sm">
-                                   إضافة فصل
-                                   <i class="fi fi-sr-plus text-xs"></i>
-                              </button>
-                         </div>
-                         <div id="chaptersContainer" class="flex flex-col gap-4"></div>
-                    </div>
-               </div>
 
-               <button type="submit" class="btn btn-primary w-full">
-                    رفع الدورة
-                    <i class="fi fi-sr-cloud-upload text-sm"></i>
-               </button>
-          </form>
-     </div>
+  <script src="https://code.jquery.com/jquery-3.6.4.min.js"></script>
+  <script src="/js/videoUpload.js"></script>
+  <script>
+    $(document).ready(function () {
+      var ICON = function (name, cls) {
+        return '<svg class="i ' + (cls || '') + '" aria-hidden="true"><use href="#i-' + name + '"/></svg>';
+      };
 
-     <script src="https://code.jquery.com/jquery-3.6.4.min.js"></script>
-     <script src="/js/videoUpload.js"></script>
-     <script>
-          $(document).ready(function() {
-               function chapterIndex($chapter) {
-                    return $('#chaptersContainer > .chapter').index($chapter);
-               }
+      function syncEmptyHint() {
+        $('#chaptersEmpty').prop('hidden', $('#chaptersContainer > .chapter').length > 0);
+      }
 
-               function renumberChapters() {
-                    $('#chaptersContainer > .chapter').each(function(newIdx) {
-                         var $chapter = $(this);
-                         $chapter.find('.chapter-heading').first().text('الفصل ' + (newIdx + 1));
+      function renumberChapters() {
+        $('#chaptersContainer > .chapter').each(function (newIdx) {
+          var $chapter = $(this);
+          $chapter.find('.chapter-heading').first().text('الفصل ' + (newIdx + 1));
 
-                         var classes = ($chapter.attr('class') || '').split(/\s+/).filter(function(c) {
-                              return !/^chapter-\d+$/.test(c);
-                         });
-                         classes.push('chapter-' + newIdx);
-                         $chapter.attr('class', classes.join(' '));
-
-                         $chapter.find('.removeChapter').attr('data-idx', newIdx);
-                         $chapter.find('.addVideo').attr('data-idx', newIdx);
-                         $chapter.find('input[name="videoChapter"]').val(newIdx);
-                    });
-               }
-
-               $('#addChapter').on('click', function() {
-                    var idx = $('#chaptersContainer > .chapter').length;
-                    var chapterHtml =
-                         '<div class="chapter chapter-' + idx + ' card bg-base-200/30 border border-neutral-600">' +
-                         '  <div class="card-body gap-3">' +
-                         '    <div class="flex items-center justify-between">' +
-                         '      <h3 class="chapter-heading text-white text-sm font-medium">الفصل ' + (idx + 1) + '</h3>' +
-                         '      <button type="button" class="removeChapter btn btn-text btn-circle btn-xs" data-idx="' + idx + '" aria-label="حذف الفصل">' +
-                         '        <i class="fi fi-sr-cross text-xs"></i>' +
-                         '      </button>' +
-                         '    </div>' +
-                         '    <input type="text" name="chapterTitle" placeholder="عنوان الفصل" class="input" required>' +
-                         '    <div class="videosContainer flex flex-col gap-3"></div>' +
-                         '    <button type="button" class="addVideo btn btn-soft btn-primary btn-sm self-start" data-idx="' + idx + '">' +
-                         '      إضافة فيديو <i class="fi fi-sr-plus text-xs"></i>' +
-                         '    </button>' +
-                         '  </div>' +
-                         '</div>';
-                    $('#chaptersContainer').append(chapterHtml);
-               });
-
-               $('#chaptersContainer').on('click', '.addVideo', function() {
-                    var chIdx = $(this).attr('data-idx');
-                    var videoHtml =
-                         '<div class="input-con video-field bg-blur border border-neutral-600 rounded-box p-3 flex flex-col gap-2">' +
-                         '  <input type="text" name="videoTitle" placeholder="عنوان الفيديو" class="input input-sm" required>' +
-                         '  <span class="text-white/40 text-xs">مجلد الفيديو المُرمّز (ناتج سكربت الترميز)</span>' +
-                         '  <input type="file" class="videoFolderInput input input-sm" webkitdirectory directory multiple required>' +
-                         '  <input type="hidden" name="videoId">' +
-                         '  <input type="hidden" name="keyHex">' +
-                         '  <input type="hidden" name="durationSeconds">' +
-                         '  <input type="hidden" name="qualitiesJson">' +
-                         '  <span class="upload-status text-xs text-white/60"></span>' +
-                         '  <input type="hidden" name="videoChapter" value="' + chIdx + '">' +
-                         '  <button type="button" class="removeVideo btn btn-text btn-error btn-xs self-start">إزالة الفيديو</button>' +
-                         '</div>';
-                    $(this).siblings('.videosContainer').append(videoHtml);
-               });
-
-               $('#chaptersContainer').on('change', '.videoFolderInput', async function() {
-                    var $row = $(this).closest('.video-field');
-                    var $status = $row.find('.upload-status');
-                    var fileInput = this;
-                    $status.removeClass('text-error text-success').addClass('text-white/60').text('جاري الرفع...');
-                    try {
-                         var manifest = await uploadEncodedVideo(fileInput.files, {
-                              onProgress: function(done, total) {
-                                   $status.text('جاري الرفع... (' + done + '/' + total + ')');
-                              },
-                         });
-                         $row.find('input[name="videoId"]').val(manifest.videoId);
-                         $row.find('input[name="keyHex"]').val(manifest.keyHex);
-                         $row.find('input[name="durationSeconds"]').val(manifest.durationSeconds || 0);
-                         $row.find('input[name="qualitiesJson"]').val(JSON.stringify(manifest.qualities));
-                         $status.removeClass('text-white/60').addClass('text-success').text('تم الرفع ✓');
-                         if (!$row.find('input[name="videoTitle"]').val() && manifest.title) {
-                              $row.find('input[name="videoTitle"]').val(manifest.title);
-                         }
-                    } catch (err) {
-                         $status.removeClass('text-white/60').addClass('text-error').text('خطأ: ' + err.message);
-                    }
-               });
-
-               $('#chaptersContainer').on('click', '.removeChapter', function() {
-                    $(this).closest('.chapter').remove();
-                    renumberChapters();
-               });
-
- 
-               $('#chaptersContainer').on('click', '.removeVideo', function() {
-                    $(this).closest('.video-field').remove();
-               });
-
-               $('form').on('submit', function(e) {
-                    var missing = false;
-                    $('.video-field').each(function() {
-                         if (!$(this).find('input[name="videoId"]').val()) missing = true;
-                    });
-                    if (missing) {
-                         e.preventDefault();
-                         alert('يرجى الانتظار حتى اكتمال رفع جميع الفيديوهات قبل الحفظ.');
-                    }
-               });
-
+          var classes = ($chapter.attr('class') || '').split(/\s+/).filter(function (c) {
+            return !/^chapter-\d+$/.test(c);
           });
-     </script>
-     <br><br><br><br><br>
+          classes.push('chapter-' + newIdx);
+          $chapter.attr('class', classes.join(' '));
 
+          $chapter.find('.removeChapter').attr('data-idx', newIdx);
+          $chapter.find('.addVideo').attr('data-idx', newIdx);
+          $chapter.find('input[name="videoChapter"]').val(newIdx);
+        });
+        syncEmptyHint();
+      }
+
+      $('#addChapter').on('click', function () {
+        var idx = $('#chaptersContainer > .chapter').length;
+        var chapterHtml =
+          '<div class="chapter chapter-' + idx + ' sub">' +
+          '  <div class="subhead">' +
+          '    <h3 class="chapter-heading" style="font-size:1rem">الفصل ' + (idx + 1) + '</h3>' +
+          '    <button type="button" class="removeChapter btn btn-danger btn-sm" data-idx="' + idx + '">' + ICON('trash') + 'حذف الفصل</button>' +
+          '  </div>' +
+          '  <div class="field"><label>عنوان الفصل</label><input type="text" name="chapterTitle" class="input" required></div>' +
+          '  <div class="videosContainer stack" style="gap:.75rem"></div>' +
+          '  <button type="button" class="addVideo btn btn-quiet btn-sm" style="justify-self:start" data-idx="' + idx + '">' + ICON('plus') + 'إضافة فيديو</button>' +
+          '</div>';
+        $('#chaptersContainer').append(chapterHtml);
+        syncEmptyHint();
+      });
+
+      $('#chaptersContainer').on('click', '.addVideo', function () {
+        var chIdx = $(this).attr('data-idx');
+        var videoHtml =
+          '<div class="video-field sub" style="border-top-style:solid;border-top-color:var(--line)">' +
+          '  <div class="field"><label>عنوان الفيديو</label><input type="text" name="videoTitle" class="input" required></div>' +
+          '  <div class="field"><label>مجلد الفيديو المُرمّز</label><input type="file" class="videoFolderInput input" webkitdirectory directory multiple required></div>' +
+          '  <input type="hidden" name="videoId">' +
+          '  <input type="hidden" name="keyHex">' +
+          '  <input type="hidden" name="durationSeconds">' +
+          '  <input type="hidden" name="qualitiesJson">' +
+          '  <input type="hidden" name="videoChapter" value="' + chIdx + '">' +
+          '  <p class="upload-status" role="status"></p>' +
+          '  <button type="button" class="removeVideo btn btn-danger btn-sm" style="justify-self:start">إزالة الفيديو</button>' +
+          '</div>';
+        $(this).siblings('.videosContainer').append(videoHtml);
+      });
+
+      $('#chaptersContainer').on('change', '.videoFolderInput', async function () {
+        var $row = $(this).closest('.video-field');
+        var $status = $row.find('.upload-status');
+        var fileInput = this;
+        var setStatus = function (text, kind) {
+          $status.attr('class', 'upload-status' + (kind ? ' is-' + kind : '')).text(text);
+        };
+        setStatus('جاري الرفع...', '');
+        try {
+          var manifest = await uploadEncodedVideo(fileInput.files, {
+            onProgress: function (done, total) {
+              setStatus('جاري الرفع... (' + done + '/' + total + ')', '');
+            },
+          });
+          $row.find('input[name="videoId"]').val(manifest.videoId);
+          $row.find('input[name="keyHex"]').val(manifest.keyHex);
+          $row.find('input[name="durationSeconds"]').val(manifest.durationSeconds || 0);
+          $row.find('input[name="qualitiesJson"]').val(JSON.stringify(manifest.qualities));
+          setStatus('تم الرفع بنجاح', 'ok');
+          if (!$row.find('input[name="videoTitle"]').val() && manifest.title) {
+            $row.find('input[name="videoTitle"]').val(manifest.title);
+          }
+        } catch (err) {
+          setStatus('تعذّر الرفع: ' + err.message, 'error');
+        }
+      });
+
+      $('#chaptersContainer').on('click', '.removeChapter', function () {
+        $(this).closest('.chapter').remove();
+        renumberChapters();
+      });
+
+      $('#chaptersContainer').on('click', '.removeVideo', function () {
+        $(this).closest('.video-field').remove();
+      });
+
+      $('#courseForm').on('submit', function (e) {
+        var missing = false;
+        $('.video-field').each(function () {
+          if (!$(this).find('input[name="videoId"]').val()) missing = true;
+        });
+        if (missing) {
+          e.preventDefault();
+          alert('انتظر حتى يكتمل رفع جميع الفيديوهات ثم احفظ الدورة.');
+        }
+      });
+    });
+  </script>
 </body>
 </html>

@@ -1,63 +1,67 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-theme="black">
+<html lang="ar" dir="rtl">
 
 <%- include("./partials/header.ejs", { pageTitle: 'لوحة التحكم' }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
 
-<body class="min-h-screen bg-black pb-24 md:pb-10 md:pt-15">
-     <%- include("./partials/loader.ejs") %>
-     <%- include("./partials/navbar.ejs") %>
+  <main id="main" class="wrap">
+    <header class="page-head">
+      <h1>لوحة التحكم</h1>
+    </header>
 
-     <div class="max-w-2xl mx-auto px-4 pt-6">
-          <h1 class="text-xl font-bold text-white mb-6">لوحة التحكم</h1>
+    <div class="stack" style="gap:1.5rem">
+      <nav class="tiles" aria-label="إجراءات سريعة">
+        <a href="/admin/add-course" class="tile">
+          <span class="tile-icon"><svg class="i i-lg" aria-hidden="true"><use href="#i-plus"/></svg></span>
+          إضافة دورة
+        </a>
+        <a href="/admin/courses" class="tile">
+          <span class="tile-icon"><svg class="i i-lg" aria-hidden="true"><use href="#i-list"/></svg></span>
+          إدارة الدورات
+        </a>
+        <a href="/admin/security" class="tile">
+          <span class="tile-icon"><svg class="i i-lg" aria-hidden="true"><use href="#i-shield"/></svg></span>
+          أمان الجلسات
+        </a>
+      </nav>
 
-          <div class="grid grid-cols-2 gap-3 mb-6">
-               <a href="/admin/add-course" class="btn btn-primary">
-                    إضافة دورة
-                    <i class="fi fi-sr-plus text-sm"></i>
-               </a>
-               <a href="/admin/courses" class="btn btn-soft btn-primary">
-                    إدارة الدورات
-                    <i class="fi fi-sr-list text-sm"></i>
-               </a>
-               <a href="/admin/security" class="btn btn-soft btn-primary">
-                    أمان الجلسات
-                    <i class="fi fi-sr-shield-check text-sm"></i>
-               </a>
+      <section class="panel stack" style="max-width:34rem" aria-labelledby="find-title">
+        <h2 class="panel-title" id="find-title">البحث عن طالب</h2>
+        <form method="POST" action="/dashboard" class="form">
+          <div class="field">
+            <label for="findUser">معرّف الطالب</label>
+            <div class="cluster" style="flex-wrap:nowrap;align-items:stretch">
+              <input type="number" name="userId" id="findUser" class="input grow" placeholder="123456" min="100000" max="999999" inputmode="numeric" required>
+              <button type="submit" class="btn">
+                <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+                بحث
+              </button>
+            </div>
+            <span class="hint">رقم من 6 خانات يجده الطالب في صفحة حسابه.</span>
           </div>
+        </form>
 
-          <div class="border-t border-neutral-600 mb-6"></div>
+        <% if (typeof error !== 'undefined' && error) { %>
+          <div class="notice notice-error" role="alert"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><span><%= error %></span></div>
+        <% } %>
 
-          <div class="card bg-blur border border-neutral-600">
-               <div class="card-body gap-4">
-                    <p class="text-white font-medium">بحث عن مستخدم</p>
-                    <form method="POST" action="/dashboard" class="flex gap-2">
-                         <input type="number" name="userId" placeholder="123456" min="100000" max="999999" required
-                                class="input flex-1">
-                         <button type="submit" class="btn btn-primary">
-                              بحث
-                              <i class="fi fi-sr-search text-sm"></i>
-                         </button>
-                    </form>
-
-                    <% if (typeof error !== 'undefined' && error) { %>
-                         <div class="alert alert-soft alert-error text-sm"><%= error %></div>
-                    <% } %>
-
-                    <% if (typeof foundUser !== 'undefined' && foundUser) { %>
-                         <div class="card bg-base-200/40 border border-neutral-600">
-                              <div class="card-body p-4 gap-1">
-                                   <p class="text-white font-medium"><%= foundUser.userName %></p>
-                                   <p class="text-sm text-white/60"><%= foundUser.email %></p>
-                                   <p class="text-sm text-white/40">المعرّف: <%= foundUser.userId %></p>
-                                   <a href="/admin/manage/<%= foundUser.userId %>" class="btn btn-soft btn-primary btn-sm w-full mt-2">
-                                        إدارة المستخدم
-                                        <i class="fi fi-sr-arrow-left text-xs"></i>
-                                   </a>
-                              </div>
-                         </div>
-                    <% } %>
-               </div>
+        <% if (typeof foundUser !== 'undefined' && foundUser) { %>
+          <hr class="divider" />
+          <div class="between">
+            <div class="grow">
+              <p style="font-weight:600"><%= foundUser.userName %></p>
+              <p class="small muted" dir="ltr" style="text-align:right"><%= foundUser.email %></p>
+              <p class="small faint">المعرّف <span class="num"><%= foundUser.userId %></span></p>
+            </div>
+            <a href="/admin/manage/<%= foundUser.userId %>" class="btn btn-quiet btn-sm">
+              إدارة الطالب
+              <svg class="i flip" aria-hidden="true"><use href="#i-arrow"/></svg>
+            </a>
           </div>
-     </div>
+        <% } %>
+      </section>
+    </div>
+  </main>
 </body>
 </html>

@@ -1,45 +1,71 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-theme="black">
+<html lang="ar" dir="rtl">
 
 <%- include("./partials/header.ejs", { pageTitle: 'شراء: ' + course.title }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
 
-<body class="min-h-screen bg-black pb-24 md:pb-10 md:pt-15">
-     <%- include("./partials/navbar.ejs") %>
+  <main id="main" class="wrap-narrow">
+    <header class="page-head">
+      <h1>إتمام الشراء</h1>
+    </header>
 
-     <div class="max-w-2xl mx-auto px-4 pt-6">
-          <div class="card bg-blur border border-neutral-600">
-               <div class="card-body gap-5">
-                    <div class="flex items-center gap-4">
-                         <img src="/uploads/<%= course.thumbnail %>" alt="غلاف <%= course.title %>" class="w-20 h-20 rounded-box object-cover border border-neutral-600">
-                         <div>
-                              <h2 class="text-lg font-bold text-white"><%= course.title %></h2>
-                              <p class="text-sm text-white/60 mt-1">السعر: <span class="text-primary font-semibold">$<%= course.price %></span></p>
-                         </div>
-                    </div>
+    <div class="stack">
+      <section class="mine" aria-label="الدورة">
+        <div class="cover">
+          <svg class="i cover-ph" aria-hidden="true"><use href="#i-book"/></svg>
+          <% if (course.thumbnail) { %><img src="/uploads/<%= course.thumbnail %>" alt="" data-cover /><% } %>
+        </div>
+        <div class="grow">
+          <h2 style="font-size:1.0625rem;line-height:1.5"><%= course.title %></h2>
+          <span class="price" style="margin-top:.25rem">$<%= course.price %></span>
+        </div>
+      </section>
 
-                    <div class="border-t border-neutral-600"></div>
+      <section class="panel stack" aria-labelledby="how-title">
+        <h2 id="how-title" class="panel-title">خطوات الاشتراك</h2>
+        <ol class="steps">
+          <li>
+            <div>
+              <strong>انسخ معرّفك</strong>
+              <% if (typeof studentId !== 'undefined' && studentId) { %>
+              <div class="idrow" style="margin-top:.375rem">
+                <span id="user-id" class="idcode" style="font-size:1.375rem"><%= studentId %></span>
+                <button type="button" class="btn btn-quiet btn-sm" onclick="copyToClipboard()">
+                  <svg class="i i-sm" aria-hidden="true"><use href="#i-copy"/></svg>
+                  نسخ
+                </button>
+                <span id="copied-snackbar" class="copied" role="status">تم النسخ</span>
+              </div>
+              <% } else { %>
+              <span class="muted">تجده في صفحة <a class="link" href="/profile">حسابي</a>.</span>
+              <% } %>
+            </div>
+          </li>
+          <li>
+            <div>
+              <strong>أرسله لنا عبر تيليغرام</strong>
+              <span class="muted">مع اسم الدورة، وأتمم الدفع.</span>
+            </div>
+          </li>
+          <li>
+            <div>
+              <strong>تُفعَّل الدورة في حسابك</strong>
+              <span class="muted">خلال 24 ساعة من إتمام الدفع.</span>
+            </div>
+          </li>
+        </ol>
 
-                    <div class="flex flex-col gap-4">
-                         <p class="text-white/70 text-sm">للشراء، تواصل معنا عبر إحدى القنوات التالية وأرسل معرّفك:</p>
+        <a href="https://t.me/" target="_blank" rel="noopener noreferrer" class="btn btn-telegram btn-block">
+          <svg class="i" aria-hidden="true"><use href="#i-send"/></svg>
+          تواصل عبر تيليغرام
+        </a>
+      </section>
 
-                         <% if (user) { %>
-                              <div class="alert alert-soft alert-primary text-sm">
-                                   معرّفك: <strong><%= user.data %></strong>
-                              </div>
-                         <% } %>
+      <p style="text-align:center"><a href="/course/<%= course._id %>" class="link small">العودة إلى صفحة الدورة</a></p>
+    </div>
+  </main>
 
-                         <div class="grid grid-cols-2 gap-3">
-                              <a href="https://t.me/"
-                                 target="_blank" rel="noopener noreferrer"
-                                 class="btn" style="background-color:#229ED9; border-color:#229ED9; color:#fff;">
-                                   تيليغرام
-                              </a>
-                         </div>
-
-                         <p class="text-xs text-white/40 text-center">بعد التواصل وإتمام عملية الدفع، سيتم تفعيل الدورة في حسابك خلال 24 ساعة.</p>
-                    </div>
-               </div>
-          </div>
-     </div>
+  <script src="/js/userManage.js"></script>
 </body>
 </html>

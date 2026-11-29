@@ -60,10 +60,18 @@ const courseGET = async (req, res) => {
       });
     }
 
-    // The public course page never shows the lesson list, so don't load it,
-    // and look the course and the viewer's purchases up at the same time.
+    // The public page shows the course outline (chapter and lesson titles and
+    // durations) but never the stream keys. Use an INCLUSION projection:
+    // `.select("-chapters")` made Mongoose also send `-chapters.videos.keyHex`
+    // (keyHex is `select: false` in the schema), and MongoDB rejects the two
+    // overlapping exclusions with "Path collision at chapters.videos.keyHex".
+    // The course and the viewer's purchases are looked up at the same time.
     const [course, userDoc] = await Promise.all([
-      Course.findById(courseId).select("-chapters").lean(),
+      Course.findById(
+        courseId,
+        "title description price learnPoint thumbnail students lang hours lecturesNumber " +
+          "chapters._id chapters.chapTitle chapters.videos._id chapters.videos.title chapters.videos.durationSeconds",
+      ).lean(),
       req.user
         ? User.findOne({ email: req.user.data }, "courses").lean()
         : Promise.resolve(null),
@@ -123,7 +131,7 @@ const coursePayment = async (req, res) => {
     const [course, userDoc] = await Promise.all([
       Course.findById(courseId, "title price thumbnail").lean(),
       req.user
-        ? User.findOne({ email: req.user.data }, "courses").lean()
+        ? User.findOne({ email: req.user.data }, "courses userId").lean()
         : Promise.resolve(null),
     ]);
     if (!course) {
@@ -146,6 +154,9 @@ const coursePayment = async (req, res) => {
       css: "payment.css",
       course,
       user: req.user,
+      // The number admins search by (same one shown on the profile page).
+      // The payment page used to show the e-mail address instead.
+      studentId: userDoc ? userDoc.userId : null,
     });
   } catch (error) {
     console.error("coursePayment error:", error);

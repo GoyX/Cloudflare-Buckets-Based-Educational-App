@@ -1,65 +1,102 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-theme="black">
+<html lang="ar" dir="rtl">
 
 <%- include("./partials/header.ejs", { pageTitle: 'الصفحة الرئيسية' }) %>
-<body class="min-h-screen bg-black pb-24 md:pb-10 md:pt-15">
-    <%- include("./partials/loader.ejs") %>
-    <%- include("./partials/navbar.ejs") %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
 
-    <div class="max-w-2xl mx-auto px-4">
-        <header class="pt-10 flex flex-col justify-center items-center text-center">
-            <h4 class="text-white text-xl font-bold mb-2">Operative High Class</h4>
-            <div class="w-full border-b max-w-72 radial-border mb-2"></div>
-            <p class="text-white/50 text-sm mt-2">دورات تعليمية احترافية بأسعار تبدأ من 12 دولاراً</p>
-        </header>
+  <main id="main" class="wrap">
 
-        <% if (user) { %>
-        <section id="continue-watching" data-uk="<%= userKey(user) %>" class="w-full mt-8" hidden>
-            <p class="text-white/70 text-sm mb-3">تابع من حيث توقفت</p>
-            <a href="/profile" class="block w-full max-w-md mx-auto relative overflow-hidden bg-blur border border-neutral-600 hover:border-primary/60 transition-colors rounded-box p-4">
-                <div class="flex items-center gap-3">
-                    <span class="flex items-center justify-center size-10 shrink-0 rounded-full bg-primary/20 text-primary">
-                        <i class="fi fi-sr-play text-sm"></i>
-                    </span>
-                    <div class="min-w-0">
-                        <p data-cw-title class="text-white text-sm font-medium truncate"></p>
-                        <p data-cw-course class="text-white/50 text-xs truncate"></p>
-                    </div>
-                </div>
-                <span data-cw-bar class="absolute bottom-0 inset-s-0 h-0.5 bg-primary" style="width:0"></span>
-            </a>
-        </section>
-        <% } %>
+    <% if (user) { %>
+    <%# Filled in by app.js from this browser's saved progress; stays hidden when there is none. %>
+    <section id="continue-watching" data-uk="<%= userKey(user) %>" aria-label="تابع المشاهدة" hidden style="padding-top:.5rem">
+      <a href="/profile" class="resume">
+        <span class="ring" data-cw-ring>
+          <svg class="ring-svg" viewBox="0 0 48 48" aria-hidden="true">
+            <circle class="track" cx="24" cy="24" r="20"/>
+            <circle class="fill" cx="24" cy="24" r="20"/>
+          </svg>
+          <svg class="i" aria-hidden="true"><use href="#i-play"/></svg>
+        </span>
+        <span class="grow">
+          <span class="small faint" style="display:block">تابع من حيث توقفت</span>
+          <strong data-cw-title class="truncate" style="display:block;font-weight:600"></strong>
+          <span data-cw-course class="small muted truncate" style="display:block"></span>
+        </span>
+        <svg class="i flip" aria-hidden="true" style="color:var(--ink-3)"><use href="#i-arrow"/></svg>
+      </a>
+    </section>
+    <% } %>
 
-        <% if (courses && courses.length > 0) { %>
-        <% const latest = courses[courses.length - 1]; %>
-        <div class="w-full mt-8">
-            <p class="text-white/70 text-sm mb-3">آخر الدورات</p>
-            <a class="block w-full max-w-md mx-auto" href="/course/<%= latest._id %>">
-                <div class="bg-blur border border-neutral-600 w-full rounded-box overflow-hidden h-48 relative">
-                    <img class="cover-img absolute inset-0" src="/uploads/<%= latest.thumbnail %>" alt="<%= latest.title %>" fetchpriority="high" decoding="async" />
-                    <span class="absolute top-0 inset-s-0 py-2 px-3 text-xs bg-neutral-900">آخر الدورات</span>
-                    <p class="w-full bg-blur radial-border border-t absolute bottom-0 py-2 px-3 text-white text-sm"><%= latest.title %></p>
-                    <p class="absolute inset-e-0 bottom-0 py-2 px-3 text-primary font-medium">$<%= latest.price %></p>
-                </div>
-            </a>
+    <% const latest = (courses && courses.length > 0) ? courses[courses.length - 1] : null; %>
+    <section class="hero">
+      <div class="hero-copy">
+        <h1>كورسات طبية لكافة المراحل الدراسية</h1>
+        <p class="lede">شاهد محاضراتك بجودة تناسب سرعة اتصالك، وتابع في أي وقت من اللحظة التي توقفت عندها. الأسعار تبدأ من 12 دولاراً.</p>
+        <div class="hero-actions">
+          <a class="btn" href="/courses">
+            تصفّح الدورات
+            <svg class="i flip" aria-hidden="true"><use href="#i-arrow"/></svg>
+          </a>
+          <% if (!user) { %>
+          <a class="btn btn-line" href="/signup">إنشاء حساب</a>
+          <% } %>
         </div>
-        <% } %>
+      </div>
 
-        <div class="w-full mt-8 mb-8 flex justify-center">
-            <a href="/courses" class="btn btn-soft btn-primary btn-sm">
-                تصفّح جميع الدورات
-                <i class="fi fi-sr-e-learning text-xs"></i>
-            </a>
+      <% if (latest) { %>
+      <a class="plate hero-plate" href="/course/<%= latest._id %>">
+        <div class="cover">
+          <svg class="i cover-ph" aria-hidden="true"><use href="#i-book"/></svg>
+          <% if (latest.thumbnail) { %><img src="/uploads/<%= latest.thumbnail %>" alt="" fetchpriority="high" decoding="async" data-cover /><% } %>
         </div>
+        <div class="plate-body">
+          <span class="badge badge-brand" style="justify-self:start">أحدث دورة</span>
+          <h2 class="plate-title"><%= latest.title %></h2>
+          <div class="between">
+            <span class="price">$<%= latest.price %></span>
+            <span class="plate-go">عرض الدورة <svg class="i flip" aria-hidden="true"><use href="#i-arrow"/></svg></span>
+          </div>
+        </div>
+      </a>
+      <% } %>
+    </section>
+
+    <hr class="seam seam-draw" style="margin-block:2rem 0" />
+
+    <section class="band" aria-labelledby="how-title">
+      <h2 class="section-title" id="how-title">ما الذي يميّز المشاهدة هنا</h2>
+      <div class="facts">
+        <div class="fact">
+          <svg class="i i-lg" aria-hidden="true"><use href="#i-clock"/></svg>
+          <h3>تابع من حيث توقفت</h3>
+          <p>يحفظ المشغّل آخر دقيقة وصلت إليها في كل درس ويستأنف منها تلقائياً.</p>
+        </div>
+        <div class="fact">
+          <svg class="i i-lg" aria-hidden="true"><use href="#i-video"/></svg>
+          <h3>جودة تناسب اتصالك</h3>
+          <p>يبدّل البث بين الجودات حسب سرعة الإنترنت، فلا يتوقف الدرس عند ضعف الشبكة.</p>
+        </div>
+        <div class="fact">
+          <svg class="i i-lg" aria-hidden="true"><use href="#i-check-circle"/></svg>
+          <h3>تقدّمك أمامك دائماً</h3>
+          <p>علامة اكتمال لكل درس، ونسبة إنجاز لكل دورة، وانتقال تلقائي إلى الدرس التالي.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" aria-labelledby="buy-title">
+      <h2 class="section-title" id="buy-title">كيف تشترك في دورة</h2>
+      <ol class="steps">
+        <li><div><strong>اختر الدورة</strong><span class="muted">افتح صفحة الدورة واضغط «الشراء».</span></div></li>
+        <li><div><strong>تواصل معنا عبر تيليغرام</strong><span class="muted">أرسل المعرّف الظاهر في حسابك.</span></div></li>
+        <li><div><strong>تُفعَّل الدورة في حسابك</strong><span class="muted">خلال 24 ساعة من إتمام الدفع.</span></div></li>
+      </ol>
+    </section>
+
+    <div style="padding-top:2rem">
+      <%- include("./partials/install.ejs") %>
     </div>
-
-    <div class="w-full flex justify-center">
-
-    <%- include("./partials/install.ejs") %>
-    </div>
-
-    <%- include("./partials/scripts.ejs") %>
-    <br><br><br><br>
+  </main>
 </body>
 </html>

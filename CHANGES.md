@@ -1,3 +1,33 @@
+# Redesign + course page fix
+
+## Bug fix: "تعذّر تحميل الكورس" on every course page
+`Course.findById(id).select("-chapters")` combined with `keyHex: { select: false }` in the schema made Mongoose send
+`-chapters` **and** `-chapters.videos.keyHex`; MongoDB rejects that with `Path collision at chapters.videos.keyHex`.
+`courseGET` now uses an inclusion projection (same style as the watch page) and also loads chapter/lesson titles and
+durations for the new course outline. Stream keys are never selected.
+
+## Also fixed
+- Payment page showed the student's **e-mail** as "معرّفك", but admins look students up by the 6-digit `userId`.
+  It now shows the same ID as the profile page, with a copy button.
+- `manifest.json` used `shortname` (invalid); it is `short_name` now, with `lang`/`dir`.
+- Delete confirmations used inline `confirm('...<%= title %>...')` which breaks on titles containing an apostrophe;
+  they now use `data-confirm`.
+- Missing thumbnails (404 after a redeploy, because `/uploads` is on the server disk) now show a placeholder instead
+  of a broken image. The real fix is to store thumbnails in R2 like the videos.
+
+## UI / UX redesign (all pages)
+- One hand-written stylesheet: `src/public/css/ohs.css` (tokens, components, pages). `build.css`, Tailwind and FlyonUI are
+  no longer linked by any page (files left in place so `npm run build:css` still works; they can be removed).
+- Light "ward" theme by default, dark by system preference, and the watch page is always dark ("lights down").
+- Brand blue kept from the logo. The dashed "stitch" line (echoing the logo ring) is used for dividers, lesson progress
+  and the continue-watching ring.
+- Fonts: IBM Plex Sans Arabic (UI) + Readex Pro (headings). Icons: one inline SVG sprite (no icon-font CDN requests).
+- Navigation: bottom tab bar on phones, top bar on desktop, skip link, active state by `aria-current`.
+- Full-screen blur loader replaced by a thin loading line at the top of the page.
+- Course page: sticky buy panel, outline of chapters/lessons (lock icon until purchased, links once owned).
+- Visible labels on every field, 44px touch targets, `prefers-reduced-motion`, hover only on hover-capable pointers.
+- Removed: `flyonui.js`, `home.css`, `navbar.css` (unused now).
+
 # Update notes — performance, security, UX
 
 All changes are backwards compatible: no schema changes, no data migration, same env vars, same routes.

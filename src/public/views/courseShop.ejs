@@ -1,71 +1,74 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-theme="black">
+<html lang="ar" dir="rtl">
 
 <%- include("./partials/header.ejs", { pageTitle: 'الدورات' }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
 
-<body class="min-h-screen bg-black pb-24 md:pb-10 md:pt-15">
-     <%- include("./partials/loader.ejs") %>
-     <%- include("./partials/navbar.ejs") %>
+  <main id="main" class="wrap">
+    <header class="page-head">
+      <h1>الدورات</h1>
+      <p class="lede">اختر الدورة المناسبة لمرحلتك الدراسية.</p>
+    </header>
 
-     <div class="max-w-5xl mx-auto px-4">
-          <header class="pt-8 flex flex-col items-center text-center">
-               <span class="text-primary text-sm">الدورات المقدمة من</span>
-               <h1 class="text-white text-2xl font-bold mt-1">Operative High Class</h1>
-               <div class="w-24 border-b radial-border mt-3"></div>
-          </header>
+    <% if (!courses || courses.length === 0) { %>
+      <div class="empty">
+        <svg class="i i-xl" aria-hidden="true"><use href="#i-book"/></svg>
+        <h2>لا توجد دورات متاحة حالياً</h2>
+        <p>سنضيف دورات جديدة قريباً، تفقّد هذه الصفحة لاحقاً.</p>
+      </div>
+    <% } else { %>
+      <% if (courses.length > 4) { %>
+        <div class="search" style="max-width:26rem;margin-bottom:1.25rem">
+          <label for="course-search" class="sr-only">ابحث عن دورة</label>
+          <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+          <input type="search" id="course-search" class="input" placeholder="ابحث باسم الدورة" autocomplete="off" />
+        </div>
+      <% } %>
 
-          <section class="mt-8">
-               <% if (courses && courses.length > 4) { %>
-                    <div class="max-w-md mx-auto mb-6">
-                         <label for="course-search" class="sr-only">ابحث عن دورة</label>
-                         <input type="search" id="course-search" class="input w-full" placeholder="ابحث عن دورة..." autocomplete="off" />
-                    </div>
-               <% } %>
-               <% if (!courses || courses.length === 0) { %>
-                    <p class="text-center text-white/50 py-16">لا توجد دورات متاحة حالياً.</p>
-               <% } else { %>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                         <% courses.forEach(course => { %>
-                         <a href="/course/<%= course._id %>" data-course-card data-title="<%= course.title %>" class="card bg-blur border border-neutral-600 hover:border-primary/60 transition-colors overflow-hidden group">
-                              <figure class="relative h-40">
-                                   <img class="cover-img" src="/uploads/<%= course.thumbnail %>" alt="<%= course.title %>" loading="lazy" decoding="async" />
-                                   <span class="absolute bottom-2 inset-s-2 badge badge-primary badge-soft"><%= course.price %>$</span>
-                              </figure>
-                              <div class="card-body p-4">
-                                   <p class="text-white font-medium leading-snug"><%= course.title %></p>
-                                   <div class="flex items-center justify-between mt-2">
-                                        <span class="text-sm text-white/50"><%= course.students %> طالب</span>
-                                        <span class="link link-primary no-underline text-sm flex items-center gap-1">
-                                             عرض الدورة
-                                             <i class="fi mt-1 fi-sr-arrow-left text-xs group-hover:-translate-x-1 transition-transform"></i>
-                                        </span>
-                                   </div>
-                              </div>
-                         </a>
-                         <% }) %>
-                    </div>
-                    <p id="course-search-empty" class="text-center text-white/50 py-16" hidden>لا توجد دورة بهذا الاسم.</p>
-               <% } %>
-          </section>
-     </div>
+      <ul class="grid" id="course-grid">
+        <% courses.forEach(course => { %>
+        <li data-course-card data-title="<%= course.title %>">
+          <a href="/course/<%= course._id %>" class="plate" style="height:100%;align-content:start">
+            <div class="cover">
+              <svg class="i cover-ph" aria-hidden="true"><use href="#i-book"/></svg>
+              <% if (course.thumbnail) { %><img src="/uploads/<%= course.thumbnail %>" alt="" loading="lazy" decoding="async" data-cover /><% } %>
+              <span class="price">$<%= course.price %></span>
+            </div>
+            <div class="plate-body">
+              <h2 class="plate-title"><%= course.title %></h2>
+              <ul class="chips">
+                <li class="chip"><svg class="i i-sm" aria-hidden="true"><use href="#i-users"/></svg><%= course.students %> طالب</li>
+                <% if (course.hours > 0) { %><li class="chip"><svg class="i i-sm" aria-hidden="true"><use href="#i-clock"/></svg><%= course.hours %> ساعة</li><% } %>
+                <% if (course.lecturesNumber > 0) { %><li class="chip"><svg class="i i-sm" aria-hidden="true"><use href="#i-video"/></svg><%= course.lecturesNumber %> محاضرة</li><% } %>
+              </ul>
+              <span class="plate-go">عرض الدورة <svg class="i flip" aria-hidden="true"><use href="#i-arrow"/></svg></span>
+            </div>
+          </a>
+        </li>
+        <% }) %>
+      </ul>
+      <p id="course-search-empty" class="empty" role="status" hidden>لا توجد دورة بهذا الاسم. جرّب كلمة أخرى.</p>
+    <% } %>
+  </main>
 
-     <script>
-          (function () {
-               var input = document.getElementById("course-search");
-               if (!input) return;
-               var cards = document.querySelectorAll("[data-course-card]");
-               var empty = document.getElementById("course-search-empty");
-               input.addEventListener("input", function () {
-                    var q = input.value.trim().toLowerCase();
-                    var shown = 0;
-                    cards.forEach(function (card) {
-                         var match = !q || card.getAttribute("data-title").toLowerCase().indexOf(q) !== -1;
-                         card.hidden = !match;
-                         if (match) shown++;
-                    });
-                    if (empty) empty.hidden = shown !== 0;
-               });
-          })();
-     </script>
+  <script>
+    (function () {
+      var input = document.getElementById("course-search");
+      if (!input) return;
+      var cards = document.querySelectorAll("[data-course-card]");
+      var empty = document.getElementById("course-search-empty");
+      input.addEventListener("input", function () {
+        var q = input.value.trim().toLowerCase();
+        var shown = 0;
+        cards.forEach(function (card) {
+          var match = !q || card.getAttribute("data-title").toLowerCase().indexOf(q) !== -1;
+          card.hidden = !match;
+          if (match) shown++;
+        });
+        if (empty) empty.hidden = shown !== 0;
+      });
+    })();
+  </script>
 </body>
 </html>

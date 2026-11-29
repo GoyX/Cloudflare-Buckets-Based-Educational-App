@@ -1,24 +1,22 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-theme="black">
+<html lang="ar" dir="rtl">
 
-<%- include("./partials/header.ejs", { pageTitle: 'لا يوجد إنترنت' }) %>
+<%- include("./partials/header.ejs", { pageTitle: 'لا يوجد اتصال' }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
 
-<body class="min-h-screen bg-black">
-     <%- include("./partials/navbar.ejs") %>
-
-     <div class="min-h-screen flex items-center justify-center px-4 pb-24 pt-10 md:pt-24 md:pb-10">
-          <div class="w-full max-w-md text-center">
-               <div class="card bg-blur border border-error/30 shadow-xl">
-                    <div class="card-body items-center gap-4">
-                         <i class="fi fi-sr-triangle-warning text-5xl text-error"></i>
-                         <p class="text-white/80">أنت غير متصل بالإنترنت</p>
-                         <a href="/" class="btn btn-soft btn-primary">
-                              <i class="fi fi-sr-arrow-right text-sm"></i>
-                              إعادة المحاولة
-                         </a>
-                    </div>
-               </div>
-          </div>
-     </div>
+  <main id="main" class="wrap-form auth">
+    <div class="panel auth-card" style="justify-items:center;text-align:center">
+      <div class="state-icon"><svg class="i" aria-hidden="true"><use href="#i-wifi-off"/></svg></div>
+      <div style="display:grid;gap:.375rem">
+        <h1 style="font-size:1.25rem">لا يوجد اتصال بالإنترنت</h1>
+        <p class="muted">تحقق من الشبكة ثم أعد المحاولة. تقدّمك في الدروس محفوظ على جهازك.</p>
+      </div>
+      <a href="/" class="btn">
+        <svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>
+        إعادة المحاولة
+      </a>
+    </div>
+  </main>
 </body>
 </html>

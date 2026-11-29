@@ -142,11 +142,8 @@
     input.type = show ? "text" : "password";
     btn.setAttribute("aria-pressed", show ? "true" : "false");
     btn.setAttribute("aria-label", show ? "إخفاء كلمة المرور" : "إظهار كلمة المرور");
-    var icon = btn.querySelector("i");
-    if (icon) {
-      icon.classList.toggle("fi-sr-eye", !show);
-      icon.classList.toggle("fi-sr-eye-crossed", show);
-    }
+    var use = btn.querySelector("use");
+    if (use) use.setAttribute("href", show ? "#i-eye-off" : "#i-eye");
   });
 
   /* ---------- "continue watching" card on the home page ---------- */
@@ -158,17 +155,54 @@
       var link = cw.querySelector("a");
       var title = cw.querySelector("[data-cw-title]");
       var course = cw.querySelector("[data-cw-course]");
-      var bar = cw.querySelector("[data-cw-bar]");
+      var ring = cw.querySelector("[data-cw-ring]");
       if (link && title) {
         link.setAttribute("href", last.url);
         title.textContent = last.title;
         if (course) course.textContent = last.courseTitle || "";
-        if (bar && last.d > 0) {
+        if (ring && last.d > 0) {
           var pct = Math.max(0, Math.min(100, Math.round((last.t / last.d) * 100)));
-          bar.style.width = pct + "%";
+          ring.style.setProperty("--p", String(pct));
         }
         cw.hidden = false;
       }
     }
+  }
+  /* ---------- course cover that fails to load: fall back to the placeholder ---------- */
+  // Thumbnails live on the server's disk, so after a redeploy some can be
+  // missing (404). The placeholder icon sits behind every <img data-cover>.
+  var hideBroken = function (img) {
+    if (img && img.hasAttribute && img.hasAttribute("data-cover")) img.classList.add("is-broken");
+  };
+  document.addEventListener("error", function (e) { hideBroken(e.target); }, true);
+  document.addEventListener("DOMContentLoaded", function () {
+    var imgs = document.querySelectorAll("img[data-cover]");
+    for (var i = 0; i < imgs.length; i++) {
+      if (imgs[i].complete && imgs[i].naturalWidth === 0) hideBroken(imgs[i]);
+    }
+  });
+
+  /* ---------- confirm before destructive forms (data-confirm="message") ---------- */
+  document.addEventListener("submit", function (e) {
+    var form = e.target;
+    var message = form && form.getAttribute && form.getAttribute("data-confirm");
+    if (message && !window.confirm(message)) e.preventDefault();
+  });
+
+  /* ---------- dismissible tip (install hint) ---------- */
+  var tip = document.querySelector("[data-dismissible]");
+  if (tip) {
+    var tipKey = "ohs:v1:dismissed:" + tip.getAttribute("data-dismissible");
+    var standalone =
+      (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+      window.navigator.standalone === true;
+    var touch = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+    if (touch && !standalone && !store.get(tipKey)) tip.hidden = false;
+    tip.addEventListener("click", function (e) {
+      if (e.target.closest && e.target.closest("[data-dismiss]")) {
+        tip.hidden = true;
+        store.set(tipKey, 1);
+      }
+    });
   }
 })();

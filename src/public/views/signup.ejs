@@ -1,68 +1,60 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-theme="black">
+<html lang="ar" dir="rtl">
 
 <%- include("./partials/header.ejs", { pageTitle: 'إنشاء حساب' }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
 
-<body class="min-h-screen bg-black">
-     <%- include("./partials/loader.ejs") %>
-     <%- include("./partials/navbar.ejs") %>
+  <main id="main" class="wrap-form auth">
+    <div class="panel auth-card">
+      <header class="auth-head">
+        <img src="/icons/favicon-96x96.png" width="56" height="56" alt="" />
+        <h1>إنشاء حساب جديد</h1>
+        <p class="muted small">سنرسل رابط توثيق إلى بريدك الإلكتروني بعد التسجيل.</p>
+      </header>
 
-     <div class="min-h-screen flex items-center justify-center px-4 pb-24 pt-10 md:pt-24 md:pb-10">
-          <div class="w-full max-w-md">
-               <div class="card bg-blur border border-neutral-600 shadow-xl">
-                    <div class="card-body gap-5">
-                         <div class="text-center">
-                              <h1 class="text-xl font-bold text-white">إنشاء حساب جديد</h1>
-                              <div class="w-16 border-b radial-border mx-auto mt-3"></div>
-                         </div>
+      <% if (typeof errors !== 'undefined' && errors) { %>
+        <div class="notice notice-error" role="alert">
+          <svg class="i" aria-hidden="true"><use href="#i-alert"/></svg>
+          <ul><% errors.forEach(e => { %><li><%= e.msg %></li><% }) %></ul>
+        </div>
+      <% } %>
+      <% if (typeof error !== 'undefined' && error) { %>
+        <div class="notice notice-error" role="alert"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><span><%= error %></span></div>
+      <% } %>
+      <% if (typeof note !== 'undefined' && note) { %>
+        <div class="notice notice-ok" role="status"><svg class="i" aria-hidden="true"><use href="#i-check-circle"/></svg><span><%= note %></span></div>
+      <% } %>
 
-                         <% if (typeof errors !== 'undefined' && errors) { %>
-                              <div class="alert alert-soft alert-error text-sm" role="alert">
-                                   <ul class="list-disc ps-4">
-                                        <% errors.forEach(e => { %><li><%= e.msg %></li><% }) %>
-                                   </ul>
-                              </div>
-                         <% } %>
-                         <% if (typeof error !== 'undefined' && error) { %>
-                              <div class="alert alert-soft alert-error text-sm" role="alert"><%= error %></div>
-                         <% } %>
-                         <% if (typeof note !== 'undefined' && note) { %>
-                              <div class="alert alert-soft alert-success text-sm" role="alert"><%= note %></div>
-                         <% } %>
+      <form method="POST" data-submit-once action="/signup" class="form">
+        <div class="field">
+          <label for="signupName">اسم المستخدم</label>
+          <input type="text" name="userName" id="signupName" class="input" required minlength="3" maxlength="30" autocomplete="name">
+          <span class="hint">من 3 إلى 30 حرفاً.</span>
+        </div>
 
-                         <form method="POST" data-submit-once action="/signup" class="flex flex-col gap-4">
-                              <div class="input-floating">
-                                   <input type="text" name="userName" id="signupName" placeholder="اسم المستخدم"
-                                          class="input" required minlength="3" maxlength="30" autocomplete="name">
-                                   <label class="input-floating-label" for="signupName">اسم المستخدم</label>
-                              </div>
+        <div class="field">
+          <label for="signupEmail">البريد الإلكتروني</label>
+          <input type="email" name="email" id="signupEmail" class="input" dir="ltr" placeholder="name@example.com"
+                 required autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false">
+        </div>
 
-                              <div class="input-floating">
-                                   <input type="email" name="email" id="signupEmail" placeholder="user@example.com"
-                                          class="input" required autocomplete="email">
-                                   <label class="input-floating-label" for="signupEmail">البريد الإلكتروني</label>
-                              </div>
-
-                              <div class="input-floating">
-                                   <input type="password" name="password" id="signupPassword" placeholder="••••••••"
-                                          class="input has-pw-toggle" required minlength="8" maxlength="128" autocomplete="new-password">
-                                   <label class="input-floating-label" for="signupPassword">كلمة المرور</label>
-                                   <button type="button" class="pw-toggle" data-toggle-password="#signupPassword" aria-label="إظهار كلمة المرور" aria-pressed="false"><i class="fi fi-sr-eye"></i></button>
-                              </div>
-
-                              <button type="submit" class="btn btn-primary w-full mt-1">
-                                   تسجيل
-                                   <i class="fi fi-sr-user-add text-sm"></i>
-                              </button>
-                         </form>
-
-                         <p class="text-center text-sm text-white/60">
-                              لديك حساب بالفعل؟
-                              <a href="/login" class="link link-primary no-underline font-medium">تسجيل الدخول</a>
-                         </p>
-                    </div>
-               </div>
+        <div class="field">
+          <label for="signupPassword">كلمة المرور</label>
+          <div class="input-wrap">
+            <input type="password" name="password" id="signupPassword" class="input" required minlength="8" maxlength="128" autocomplete="new-password" aria-describedby="pwHint">
+            <button type="button" class="input-toggle" data-toggle-password="#signupPassword" aria-label="إظهار كلمة المرور" aria-pressed="false">
+              <svg class="i" aria-hidden="true"><use href="#i-eye"/></svg>
+            </button>
           </div>
-     </div>
+          <span class="hint" id="pwHint">8 أحرف على الأقل.</span>
+        </div>
+
+        <button type="submit" class="btn btn-block">إنشاء الحساب</button>
+      </form>
+
+      <p class="auth-foot">لديك حساب بالفعل؟ <a href="/login" class="link">تسجيل الدخول</a></p>
+    </div>
+  </main>
 </body>
 </html>
