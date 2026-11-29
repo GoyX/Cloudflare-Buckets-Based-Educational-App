@@ -71,6 +71,9 @@
               </a>
               <% } %>
             </div>
+            <a class="link small" href="/support?page=watch&from=<%= encodeURIComponent('/watch/' + course._id + '/' + currentVideo._id) %>#video-help">
+              الفيديو لا يعمل؟ المساعدة والإبلاغ
+            </a>
             <% if (nextVideo) { %>
             <label class="check" for="autonext">
               <input type="checkbox" id="autonext" class="switch" checked />

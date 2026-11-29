@@ -20,6 +20,11 @@
           <span class="tile-icon"><svg class="i i-lg" aria-hidden="true"><use href="#i-list"/></svg></span>
           إدارة الدورات
         </a>
+        <a href="/admin/support" class="tile">
+          <span class="tile-icon"><svg class="i i-lg" aria-hidden="true"><use href="#i-help"/></svg></span>
+          <span class="grow">رسائل الدعم</span>
+          <% if (typeof openTickets !== 'undefined' && openTickets > 0) { %><span class="badge badge-warn num"><%= openTickets %> جديدة</span><% } %>
+        </a>
         <a href="/admin/security" class="tile">
           <span class="tile-icon"><svg class="i i-lg" aria-hidden="true"><use href="#i-shield"/></svg></span>
           أمان الجلسات

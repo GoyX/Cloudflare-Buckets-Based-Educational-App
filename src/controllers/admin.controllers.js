@@ -6,13 +6,15 @@ const Course = require("../models/course.js");
 const User = require("../models/user.js");
 const sessionManager = require("../utils/sessionManager.js");
 const appStatus = require("../utils/appStatus.js");
+const SupportTicket = require("../models/supportTicket.js");
 
 // One place renders the dashboard so every state (search result, errors,
 // status notice) also carries the current app status.
 const renderDashboard = async (req, res, extra = {}) => {
-  const [courses, status] = await Promise.all([
+  const [courses, status, openTickets] = await Promise.all([
     Course.find({}, "title students"),
     appStatus.getRaw(),
+    SupportTicket.countDocuments({ status: "open" }).catch(() => 0),
   ]);
   return res.render("dashboard", {
     css: "dashboard.css",
@@ -21,6 +23,7 @@ const renderDashboard = async (req, res, extra = {}) => {
     foundUser: null,
     error: null,
     appStatus: status,
+    openTickets,
     statusNote: null,
     statusError: null,
     statusDraft: null,

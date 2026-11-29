@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<%- include("./partials/header.ejs", { pageTitle: 'رسالة دعم #' + ref }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
+
+  <%
+    const labels = {
+      url: 'الصفحة وقت الإرسال', ref: 'جاء من', lang: 'لغة المتصفح', tz: 'المنطقة الزمنية',
+      screen: 'الشاشة', viewport: 'نافذة العرض', dpr: 'كثافة الشاشة', online: 'متصل بالإنترنت',
+      conn: 'نوع الاتصال', downlink: 'السرعة التقديرية (Mbps)', rtt: 'زمن الاستجابة (ms)',
+      saveData: 'وضع توفير البيانات', standalone: 'مثبّت كتطبيق', dark: 'الوضع الداكن',
+      visible: 'حالة التبويب', pageAgeSec: 'مدة بقاء الصفحة (ثانية)', lastWatch: 'آخر درس شاهده'
+    };
+    const yesNo = (v) => (v === true ? 'نعم' : v === false ? 'لا' : v);
+    const ctx = ticket.clientContext || {};
+    const clientLog = ticket.clientLog || [];
+    const serverLog = ticket.serverLog || [];
+    const srcLabel = { user: 'حساب', ip: 'IP', system: 'النظام' };
+  %>
+
+  <main id="main" class="wrap-narrow">
+    <header class="page-head">
+      <p class="small"><a href="/admin/support" class="link">رسائل الدعم</a></p>
+      <div class="between">
+        <h1>رسالة <span class="num">#<%= ref %></span></h1>
+        <span class="badge <%= ticket.status === 'open' ? 'badge-warn' : 'badge-ok' %>"><%= ticket.status === 'open' ? 'مفتوحة' : 'تم حلّها' %></span>
+      </div>
+      <p class="small faint"><%= new Date(ticket.createdAt).toLocaleString('ar-EG') %></p>
+    </header>
+
+    <div class="stack">
+      <section class="panel stack" aria-labelledby="who-title">
+        <h2 class="panel-title" id="who-title">المرسل</h2>
+        <dl class="kv">
+          <dt>الاسم</dt><dd><%= ticket.userName || 'زائر' %></dd>
+          <% if (ticket.userId) { %>
+            <dt>المعرّف</dt><dd><a class="link num" href="/admin/manage/<%= ticket.userId %>"><%= ticket.userId %></a></dd>
+            <dt>البريد</dt><dd class="mono"><%= ticket.email %></dd>
+          <% } else { %>
+            <dt>وسيلة التواصل</dt><dd class="mono"><%= ticket.guestContact %></dd>
+            <dt>الحساب</dt><dd>زائر غير مسجّل الدخول</dd>
+          <% } %>
+        </dl>
+      </section>
+
+      <section class="panel stack" aria-labelledby="issue-title">
+        <h2 class="panel-title" id="issue-title">المشكلة</h2>
+        <dl class="kv">
+          <dt>الصفحة</dt><dd><%= ticket.pageLabel %></dd>
+          <dt>النوع</dt><dd><%= ticket.issueLabel %></dd>
+          <% if (ticket.reportedFrom) { %><dt>أُرسلت من</dt><dd class="mono"><%= ticket.reportedFrom %></dd><% } %>
+        </dl>
+        <hr class="divider" />
+        <p style="white-space:pre-line"><%= ticket.message %></p>
+      </section>
+
+      <section class="panel stack" aria-labelledby="dev-title">
+        <h2 class="panel-title" id="dev-title">الجهاز والاتصال</h2>
+        <dl class="kv">
+          <dt>IP</dt><dd class="mono"><%= ticket.ip || '-' %></dd>
+          <dt>المتصفح</dt><dd class="mono"><%= ticket.userAgent || '-' %></dd>
+          <% Object.keys(ctx).forEach(function (k) { %>
+            <% if (k === 'lastWatch') { %>
+              <dt><%= labels[k] %></dt>
+              <dd><span class="mono"><%= ctx.lastWatch.url %></span><% if (ctx.lastWatch.title) { %> (<%= ctx.lastWatch.title %>)<% } %><% if (ctx.lastWatch.d) { %>، وصل إلى <span class="num"><%= Math.round(ctx.lastWatch.t) %></span> من <span class="num"><%= Math.round(ctx.lastWatch.d) %></span> ثانية<% } %></dd>
+            <% } else if (ctx[k] !== '' && ctx[k] !== undefined) { %>
+              <dt><%= labels[k] || k %></dt><dd class="<%= typeof ctx[k] === 'string' ? 'mono' : '' %>"><%= yesNo(ctx[k]) %></dd>
+            <% } %>
+          <% }) %>
+        </dl>
+      </section>
+
+      <section class="panel stack" aria-labelledby="clog-title">
+        <div class="between">
+          <h2 class="panel-title" id="clog-title">سجل المتصفح (console)</h2>
+          <span class="badge"><%= clientLog.length %></span>
+        </div>
+        <p class="small muted">آخر الأحداث في متصفح الطالب: أخطاء، فشل تحميل ملفات، مشاكل المشغّل، والصفحات التي فتحها.</p>
+        <% if (clientLog.length === 0) { %>
+          <p class="muted small">لا توجد أحداث مسجّلة.</p>
+        <% } else { %>
+          <div class="logbox" tabindex="0" role="log" aria-label="سجل المتصفح">
+            <% clientLog.forEach(function (e) { %>
+              <div class="logline lv-<%= e.l %>"><span class="lt"><%= logTime(e.t) %></span> <b><%= e.l %></b> <span class="lp"><%= e.p %></span> <%= e.m %></div>
+            <% }) %>
+          </div>
+        <% } %>
+      </section>
+
+      <section class="panel stack" aria-labelledby="slog-title">
+        <div class="between">
+          <h2 class="panel-title" id="slog-title">سجل الخادم</h2>
+          <span class="badge"><%= serverLog.length %></span>
+        </div>
+        <p class="small muted">أخطاء وطلبات فاشلة سجّلها الخادم لحساب الطالب أو عنوانه خلال الساعة الأخيرة، وأخطاء النظام العامة في آخر 15 دقيقة. التوقيت بالتوقيت العالمي (UTC).</p>
+        <% if (serverLog.length === 0) { %>
+          <p class="muted small">لا توجد أخطاء مسجّلة في الخادم لهذا الطالب.</p>
+        <% } else { %>
+          <div class="logbox" tabindex="0" role="log" aria-label="سجل الخادم">
+            <% serverLog.forEach(function (e) { %>
+              <div class="logline lv-<%= e.l %>"><span class="lt"><%= logTime(e.t) %></span> <b><%= e.l %></b> <span class="lp">[<%= srcLabel[e.src] || e.src %>]</span> <%= e.m %></div>
+            <% }) %>
+          </div>
+        <% } %>
+      </section>
+
+      <div class="cluster">
+        <button type="button" class="btn btn-quiet" id="copy-report">
+          <svg class="i" aria-hidden="true"><use href="#i-copy"/></svg>
+          نسخ التقرير كاملاً
+        </button>
+        <span id="copied-snackbar" class="copied" role="status">تم النسخ</span>
+        <form method="POST" action="/admin/support/<%= ticket._id %>/status">
+          <input type="hidden" name="action" value="<%= ticket.status === 'open' ? 'resolve' : 'reopen' %>">
+          <button type="submit" class="btn <%= ticket.status === 'open' ? '' : 'btn-line' %>">
+            <svg class="i" aria-hidden="true"><use href="#i-check"/></svg>
+            <%= ticket.status === 'open' ? 'تمّ الحل' : 'إعادة الفتح' %>
+          </button>
+        </form>
+        <form method="POST" action="/admin/support/<%= ticket._id %>/delete" data-confirm="حذف هذه الرسالة نهائياً؟">
+          <button type="submit" class="btn btn-danger">
+            <svg class="i" aria-hidden="true"><use href="#i-trash"/></svg>
+            حذف
+          </button>
+        </form>
+      </div>
+      <textarea id="report-text" hidden readonly><%= report %></textarea>
+    </div>
+  </main>
+
+  <script src="/js/userManage.js"></script>
+  <script>
+    document.getElementById("copy-report").addEventListener("click", function () {
+      var text = document.getElementById("report-text").value;
+      var done = function () { showCopiedSnackbar(); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text, done); });
+      } else {
+        fallbackCopy(text, done);
+      }
+    });
+  </script>
+</body>
+</html>

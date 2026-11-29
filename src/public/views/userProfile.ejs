@@ -7,7 +7,12 @@
 
   <main id="main" class="wrap-narrow">
     <header class="profile-head">
-      <img class="avatar" src="/avatars/1.png" width="72" height="72" alt="" />
+      <%
+        const nameChars = Array.from(String(userM.userName || '').trim());
+        const initial = (nameChars[0] || '?').toUpperCase();
+        const tone = Number(userM.userId) % 6;
+      %>
+      <span class="avatar av-<%= tone %>" aria-hidden="true"><%= initial %></span>
       <div class="grow">
         <h1 style="font-size:1.5rem"><%= userM.userName %></h1>
         <p class="muted small">طالب في OHS Academy</p>
@@ -89,6 +94,10 @@
       </div>
     </div>
   </main>
+
+  <footer class="site-foot">
+    <a href="https://westkern.github.io" target="_blank" rel="noopener noreferrer" dir="ltr">westkern.github.io</a>
+  </footer>
 
   <script src="/js/userManage.js"></script>
 </body>

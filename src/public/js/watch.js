@@ -102,6 +102,43 @@
     var media = document.querySelector("hlsjs-video");
     if (!media) return;
 
+    /* ----- fit the player box to the real video ----- */
+    // The box reserves 16:9 while loading, then takes the video's own shape,
+    // so there is no black band under (or beside) a video that is not 16:9.
+    var playerBox = document.querySelector(".player");
+    var fitPlayer = function () {
+      if (!playerBox) return;
+      var holder = media.querySelector("video") || (media.shadowRoot && media.shadowRoot.querySelector("video")) || media;
+      var w = media.videoWidth || holder.videoWidth || 0;
+      var h = media.videoHeight || holder.videoHeight || 0;
+      if (w > 0 && h > 0) playerBox.style.setProperty("--ar", String(Math.round((w / h) * 1000) / 1000));
+    };
+    ["loadedmetadata", "loadeddata", "resize", "canplay"].forEach(function (evt) {
+      media.addEventListener(evt, fitPlayer);
+    });
+    fitPlayer();
+
+    /* ----- player problems go to the diagnostic log (support requests) ----- */
+    var note = function (level, msg) {
+      if (window.OHS && window.OHS.log) window.OHS.log(level, msg);
+    };
+    media.addEventListener("error", function () {
+      var err = media.error;
+      note("error", "player error code=" + (err && err.code ? err.code : "?") + (err && err.message ? " " + err.message : ""));
+    });
+    media.addEventListener("loadedmetadata", function () {
+      note("info", "video ready " + (media.videoWidth || 0) + "x" + (media.videoHeight || 0) + ", " + Math.round(media.duration || 0) + "s");
+    });
+    var lastWait = 0;
+    var logWait = function (evt) {
+      var now = Date.now();
+      if (now - lastWait < 10000) return; // at most once every 10 s
+      lastWait = now;
+      note("warn", "player " + evt + " at " + Math.round(media.currentTime || 0) + "s");
+    };
+    media.addEventListener("waiting", function () { logWait("buffering"); });
+    media.addEventListener("stalled", function () { logWait("stalled"); });
+
     var resumed = false;
     var lastSaved = 0;
     var finished = false;

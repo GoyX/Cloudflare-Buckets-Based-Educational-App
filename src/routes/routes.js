@@ -4,6 +4,7 @@ const MainControllers = require("../controllers/main.controllers.js");
 const AuthControllers = require("../controllers/auth.controllers.js");
 const CourseControllers = require("../controllers/course.controllers.js");
 const AdminControllers = require("../controllers/admin.controllers.js");
+const SupportControllers = require("../controllers/support.controllers.js");
 const WatchControllers = require("../controllers/watch.controllers.js");
 const StreamControllers = require("../controllers/stream.controllers.js");
 const UploadControllers = require("../controllers/upload.controllers.js");
@@ -65,6 +66,11 @@ router.post(
 );
 
 router.get("/profile", protectRoute.isAuth, MainControllers.userProfileGET);
+
+// Anyone can open the support page (someone who cannot log in needs it most);
+// signed-in students are recognised automatically.
+router.get("/support", protectRoute.checkAuth, SupportControllers.supportGET);
+router.post("/support", protectRoute.checkAuth, SupportControllers.supportPOST);
 
 router.get(
   "/change-password",
@@ -183,6 +189,11 @@ router.post(
   ...adminGuard,
   AdminControllers.revokeSessionPOST,
 );
+
+router.get("/admin/support", ...adminGuard, SupportControllers.adminSupportListGET);
+router.get("/admin/support/:ticketId", ...adminGuard, SupportControllers.adminSupportDetailGET);
+router.post("/admin/support/:ticketId/status", ...adminGuard, SupportControllers.adminSupportStatusPOST);
+router.post("/admin/support/:ticketId/delete", ...adminGuard, SupportControllers.adminSupportDeletePOST);
 
 router.get("/admin/security", ...adminGuard, SecurityControllers.securityGET);
 router.post("/admin/security/block", ...adminGuard, SecurityControllers.blockPOST);

@@ -5,6 +5,7 @@
     { href: '/', label: 'الرئيسية', icon: 'home', on: here === '/' },
     { href: '/courses', label: 'الدورات', icon: 'book', on: starts('/courses') || starts('/course') || starts('/payment') },
   ];
+  items.push({ href: '/support', label: 'الدعم', icon: 'help', on: starts('/support') });
   if (user) {
     items.push({ href: '/profile', label: 'حسابي', icon: 'user', on: starts('/profile') || starts('/watch') });
     if (user.admin) items.push({ href: '/dashboard', label: 'اللوحة', icon: 'grid', on: starts('/dashboard') || starts('/admin') || starts('/manage') });

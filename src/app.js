@@ -5,6 +5,11 @@ require("dotenv").config();
 // video requests behind slow password hashes. Must be set before first use.
 if (!process.env.UV_THREADPOOL_SIZE) process.env.UV_THREADPOOL_SIZE = "16";
 
+// Keep a short per-student trail of server errors so a support request can
+// carry it to the admins. Installed first so every later console.error counts.
+const serverLog = require("./utils/serverLog.js");
+serverLog.installConsole();
+
 const express = require("express");
 const compression = require("compression");
 const crypto = require("crypto");
@@ -68,6 +73,10 @@ app.locals.formatDuration = (seconds) => {
   const mm = h ? String(m).padStart(2, "0") : String(m);
   return `${h ? `${h}:` : ""}${mm}:${String(s).padStart(2, "0")}`;
 };
+
+// Where students contact us to pay / get help. Set TELEGRAM_URL on the server
+// (for example https://t.me/your_username).
+app.locals.telegramUrl = process.env.TELEGRAM_URL || "https://t.me/";
 
 // Lets the shared navbar highlight the page the student is on.
 app.use((req, res, next) => {
@@ -139,6 +148,9 @@ app.use(
     },
   }),
 );
+
+// From here on: remember who each request belongs to and record failures.
+app.use(serverLog.middleware);
 
 // Diagnostic endpoint: it opens outbound SMTP connections with the mail
 // credentials, so it must not be callable by the public (it was a free way to

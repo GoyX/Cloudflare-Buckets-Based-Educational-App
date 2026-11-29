@@ -28,6 +28,142 @@
   window.OHS = window.OHS || {};
   window.OHS.store = store;
 
+  /* ---------- diagnostic log (attached to support requests) ---------- */
+  // Keeps the last events of this browser tab (console errors and warnings,
+  // failed requests, player errors, pages opened) in sessionStorage, so the
+  // support page can send them to the admins. Only URL paths are kept (never
+  // query strings), and never form values, passwords or cookies.
+  var LOG_KEY = "ohs:v1:log";
+  var LOG_MAX = 60;
+  var logBuf = [];
+  try {
+    logBuf = JSON.parse(window.sessionStorage.getItem(LOG_KEY) || "[]");
+    if (!Array.isArray(logBuf)) logBuf = [];
+  } catch (e) {
+    logBuf = [];
+  }
+  var pathOf = function (u) {
+    try {
+      var a = new URL(u, window.location.href);
+      return (a.origin === window.location.origin ? "" : a.origin) + a.pathname;
+    } catch (e) {
+      return String(u || "").split("?")[0].slice(0, 200);
+    }
+  };
+  var textOf = function (v) {
+    if (v instanceof Error) return v.name + ": " + v.message;
+    if (typeof v === "string") return v;
+    try {
+      return JSON.stringify(v);
+    } catch (e) {
+      return String(v);
+    }
+  };
+  var lastSig = "";
+  var lastBase = "";
+  var lastCount = 1;
+  var logEvent = function (level, msg) {
+    try {
+      msg = String(msg)
+        .replace(/\s+/g, " ")
+        .replace(/(password|token|secret|authorization|cookie)\s*[=:]\s*\S+/gi, "$1=[hidden]")
+        .slice(0, 280);
+      var sig = level + "|" + window.location.pathname + "|" + msg;
+      var prev = logBuf[logBuf.length - 1];
+      if (sig === lastSig && prev) {
+        lastCount += 1; // the same message again: count it instead of repeating it
+        prev.m = lastBase + " (x" + lastCount + ")";
+      } else {
+        lastSig = sig;
+        lastBase = msg;
+        lastCount = 1;
+        logBuf.push({ t: new Date().toISOString(), l: level, p: window.location.pathname, m: msg });
+      }
+      if (logBuf.length > LOG_MAX) logBuf.splice(0, logBuf.length - LOG_MAX);
+      window.sessionStorage.setItem(LOG_KEY, JSON.stringify(logBuf));
+    } catch (e) {
+      /* logging must never break a page */
+    }
+  };
+  window.OHS.log = logEvent;
+  window.OHS.getLog = function () {
+    return logBuf.slice();
+  };
+  window.OHS.pathOf = pathOf;
+
+  ["error", "warn"].forEach(function (level) {
+    var original = window.console && window.console[level];
+    if (!original) return;
+    window.console[level] = function () {
+      try {
+        logEvent(level, Array.prototype.map.call(arguments, textOf).join(" "));
+      } catch (e) {
+        /* ignore */
+      }
+      return original.apply(window.console, arguments);
+    };
+  });
+  window.addEventListener(
+    "error",
+    function (e) {
+      var t = e.target;
+      if (t && t !== window && t.tagName) {
+        logEvent("error", "failed to load <" + t.tagName.toLowerCase() + "> " + pathOf(t.currentSrc || t.src || t.href || ""));
+      } else {
+        logEvent("error", (e.message || "script error") + " @" + pathOf(e.filename || "") + ":" + (e.lineno || 0));
+      }
+    },
+    true,
+  );
+  window.addEventListener("unhandledrejection", function (e) {
+    logEvent("error", "unhandled promise rejection: " + textOf(e.reason));
+  });
+  window.addEventListener("offline", function () {
+    logEvent("network", "browser went offline");
+  });
+  window.addEventListener("online", function () {
+    logEvent("network", "browser is back online");
+  });
+  if (window.fetch) {
+    var originalFetch = window.fetch;
+    window.fetch = function (input) {
+      var url = pathOf(typeof input === "string" ? input : (input && input.url) || "");
+      return originalFetch.apply(this, arguments).then(
+        function (res) {
+          if (!res.ok) logEvent("network", "fetch " + url + " -> " + res.status);
+          return res;
+        },
+        function (err) {
+          logEvent("network", "fetch " + url + " failed: " + textOf(err));
+          throw err;
+        },
+      );
+    };
+  }
+  if (window.XMLHttpRequest && window.XMLHttpRequest.prototype) {
+    var xhrProto = window.XMLHttpRequest.prototype;
+    var xhrOpen = xhrProto.open;
+    var xhrSend = xhrProto.send;
+    xhrProto.open = function (method, url) {
+      this.__ohs = { m: method, u: pathOf(url) };
+      return xhrOpen.apply(this, arguments);
+    };
+    xhrProto.send = function () {
+      var x = this;
+      x.addEventListener("load", function () {
+        if (x.__ohs && x.status >= 400) logEvent("network", x.__ohs.m + " " + x.__ohs.u + " -> " + x.status);
+      });
+      x.addEventListener("error", function () {
+        if (x.__ohs) logEvent("network", x.__ohs.m + " " + x.__ohs.u + " -> network error");
+      });
+      x.addEventListener("timeout", function () {
+        if (x.__ohs) logEvent("network", x.__ohs.m + " " + x.__ohs.u + " -> timeout");
+      });
+      return xhrSend.apply(this, arguments);
+    };
+  }
+  logEvent("info", "opened " + window.location.pathname);
+
   /* ---------- page loader ---------- */
   var loader = document.getElementById("page-loader");
   if (loader) {

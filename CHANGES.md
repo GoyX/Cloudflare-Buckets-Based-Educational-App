@@ -1,3 +1,26 @@
+# Update: support center, player fit, profile
+
+- **Support page `/support`** (open to everyone; signed-in students are recognised automatically):
+  - "الفيديو لا يعمل؟" troubleshooting guide for problems that are usually on the user's side (internet, VPN/DNS,
+    extensions, browser, device time, one-device-per-account).
+  - "كيف تشترك في دورة" moved here from the home page (the home page now just links to the support center).
+  - Report form: **page** drop-down, then an **issue** drop-down that follows the chosen page (catalogue in
+    `utils/supportCatalog.js`, also used to validate on the server), plus the message. Guests give a name and a
+    contact instead. Limit: 5 reports per student (or IP) per hour.
+- **What the admin receives** (Dashboard -> رسائل الدعم -> `/admin/support`): sender name, account ID (linked to the
+  student's admin page), e-mail, page, issue, message, device/connection details, the **browser console log**
+  (errors, warnings, failed requests, player errors, pages opened; kept in `sessionStorage`, URL paths only) and the
+  **server log** for that student (failed requests and `console.error` raised while serving them, kept in memory by
+  `utils/serverLog.js`; e-mails masked, secrets removed). "نسخ التقرير كاملاً" copies everything as text.
+  Optional e-mail alert: set `SUPPORT_NOTIFY_EMAIL` (comma separated).
+- **Telegram link is now a setting**: set `TELEGRAM_URL` (e.g. `https://t.me/your_username`). It was the bare
+  `https://t.me/` placeholder before; it is used on the payment and support pages.
+- **Player no longer leaves a black band** under (or beside) videos that are not 16:9: the box now takes the real
+  video shape (reserves 16:9 while loading) and never grows taller than the screen.
+- **Profile**: the hard-coded blue picture is replaced by a letter avatar (first letter of the name, colour from the ID).
+  A `westkern.github.io` link was added to the footer of the profile page only.
+- Navbar has a "الدعم" entry; the watch page links to the video troubleshooting + report form.
+
 # Update: status notice, password change, navbar
 
 - **Features list removed** from the home page.
