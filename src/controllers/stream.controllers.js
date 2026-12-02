@@ -1,14 +1,53 @@
 const { pipeline } = require("stream");
-const ownership = require("../utils/ownership.js");
-const logger = require("../utils/logger.js");
-const { UUID_RE } = require("../utils/validator.js");
-const { videoObjectKey, getPlaylistBuffer, getObjectStream, isNotFoundError, isTransientError, isTimeoutError } = require("../utils/videoDelivery.js");
+const Course = require("../models/course.js");
+const User = require("../models/user.js");
+const connectDB = require("../utils/db.js");
+const {
+  videoObjectKey,
+  getPlaylistBuffer,
+  getObjectStream,
+  isNotFoundError,
+  isTransientError,
+  isTimeoutError,
+} = require("../utils/videoDelivery.js");
 
 const QUALITY_LABEL_RE = /^[a-zA-Z0-9_-]+$/;
 const SEGMENT_NAME_RE = /^[a-zA-Z0-9_.-]+\.ts$/;
-// Segments are AES-128 encrypted and the key is served no-store, so letting the
-// viewer's own browser cache segments is safe and makes seeking/replay free.
-const SEGMENT_CACHE_CONTROL = "private, max-age=600";
+
+const QUERY_TIMEOUT_MS = 8000;
+
+// "Does this user own this video?" is asked for every playlist, key and
+// segment request. Positive answers are remembered briefly so a single
+// viewer doesn't cost 2 database queries per segment. Session validation
+// (isAuthApi) still runs on every request, so a signed-out or blocked
+// session loses access immediately; only removing a course from a user can
+// lag by up to this long. Set to 0 to disable.
+const OWNERSHIP_CACHE_TTL_MS = 30 * 1000;
+const OWNERSHIP_CACHE_MAX_ENTRIES = 5000;
+const ownershipCache = new Map(); // "email|videoId" -> { value, expiresAt }
+
+const readOwnershipCache = (cacheKey) => {
+  const entry = ownershipCache.get(cacheKey);
+  if (!entry) return null;
+  if (entry.expiresAt <= Date.now()) {
+    ownershipCache.delete(cacheKey);
+    return null;
+  }
+  return entry.value;
+};
+
+const writeOwnershipCache = (cacheKey, value) => {
+  if (OWNERSHIP_CACHE_TTL_MS <= 0) return;
+  ownershipCache.delete(cacheKey);
+  if (ownershipCache.size >= OWNERSHIP_CACHE_MAX_ENTRIES) {
+    const oldest = ownershipCache.keys().next().value;
+    ownershipCache.delete(oldest);
+  }
+  ownershipCache.set(cacheKey, {
+    value,
+    expiresAt: Date.now() + OWNERSHIP_CACHE_TTL_MS,
+  });
+};
 
 const stripConditionalHeaders = (req) => {
   delete req.headers["if-none-match"];
@@ -16,108 +55,180 @@ const stripConditionalHeaders = (req) => {
 };
 
 const isDatabaseError = (error) =>
-  !!error && (error.code === "DB_UNAVAILABLE" || (typeof error.name === "string" && error.name.startsWith("Mongo")));
+  !!error &&
+  (error.code === "DB_UNAVAILABLE" ||
+    (typeof error.name === "string" && error.name.startsWith("Mongo")));
 
-/** Maps what actually went wrong to an honest status code. */
-const failStream = (req, res, label, error) => {
+// Maps what actually went wrong to an honest status code, instead of
+// answering 404 ("file does not exist") for every kind of failure.
+const failStream = (res, label, error) => {
   let status = 500;
-  let reason = "internal_error";
+  let reason = "internal error";
+
   if (isDatabaseError(error)) {
     status = 503;
-    reason = "database_unavailable";
+    reason = "database unavailable";
   } else if (isNotFoundError(error)) {
     status = 404;
-    reason = "object_not_found";
+    reason = "object not found in R2";
   } else if (isTransientError(error)) {
     status = isTimeoutError(error) ? 504 : 502;
-    reason = "r2_unavailable";
+    reason = "R2 unreachable or temporarily failing";
   }
-  logger[status === 500 ? "error" : "warn"]("stream.failed", { requestId: req.id, label, status, reason, err: status === 500 ? error : undefined, errName: error && (error.name || error.code) });
+
+  if (status === 500) {
+    console.error(`${label} error:`, error);
+  } else {
+    console.error(
+      `${label}: ${reason} -> ${status} (${(error && (error.name || error.code)) || "unknown"}: ${(error && error.message) || ""})`,
+    );
+  }
+
   if (res.headersSent) return res.end();
   if (status >= 502) res.set("Retry-After", "2");
   return res.sendStatus(status);
 };
 
-const noStore = (res) => res.set("Cache-Control", "no-store, private");
+// Returns { qualities: [label, ...], keyHex } when the signed-in user owns
+// the course containing this video, otherwise null.
+const loadOwnedVideo = async (req, videoId) => {
+  if (!req.user) return null;
 
-/** Resolves ownership or sends the failure response. Returns the owned video or null. */
-const authorize = async (req, res) => {
-  const { videoId } = req.params;
-  if (!UUID_RE.test(videoId)) {
-    res.sendStatus(400);
-    return null;
+  const cacheKey = `${req.user.data}|${videoId}`;
+  const cached = readOwnershipCache(cacheKey);
+  if (cached) return cached;
+
+  const connect = await connectDB();
+  if (!connect) {
+    const dbError = new Error("Database unavailable");
+    dbError.code = "DB_UNAVAILABLE";
+    throw dbError;
   }
-  const owned = req.user ? await ownership.loadOwnedVideo(req.user.data, videoId.toLowerCase()) : null;
-  if (!owned) {
-    logger.audit("stream.denied", { requestId: req.id, outcome: "denied", reason: "not_owner" });
-    res.sendStatus(403);
-    return null;
+
+  const userDoc = await User.findOne(
+    { email: req.user.data },
+    "courses",
+  ).maxTimeMS(QUERY_TIMEOUT_MS);
+  if (!userDoc) return null;
+
+  const course = await Course.findOne({
+    "chapters.videos.videoId": videoId,
+  })
+    .select("+chapters.videos.keyHex")
+    .maxTimeMS(QUERY_TIMEOUT_MS);
+  if (!course) return null;
+
+  const ownsThisCourse = userDoc.courses.some(
+    (id) => id.toString() === course._id.toString(),
+  );
+  if (!ownsThisCourse) return null;
+
+  for (const chapter of course.chapters) {
+    const video = chapter.videos.find((v) => v.videoId === videoId);
+    if (video) {
+      const owned = {
+        qualities: video.qualities.map((q) => q.label),
+        keyHex: video.keyHex,
+      };
+      writeOwnershipCache(cacheKey, owned);
+      return owned;
+    }
   }
-  return owned;
+  return null;
 };
 
+const noStore = (res) => res.set("Cache-Control", "no-store, private");
+
 const rewritePlaylist = (buf, prefix) =>
-  buf.toString("utf8").split("\n").map((line) => {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("#")) return line;
-    return `${prefix}${trimmed}`;
-  }).join("\n");
+  buf
+    .toString("utf8")
+    .split("\n")
+    .map((line) => {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#")) return line;
+      return `${prefix}${trimmed}`;
+    })
+    .join("\n");
 
 const masterPlaylistGET = async (req, res) => {
   try {
     stripConditionalHeaders(req);
-    if (!(await authorize(req, res))) return undefined;
-    const videoId = req.params.videoId.toLowerCase();
+    const { videoId } = req.params;
+    const owned = await loadOwnedVideo(req, videoId);
+    if (!owned) return res.sendStatus(403);
+
     const buf = await getPlaylistBuffer(videoObjectKey(videoId, "master.m3u8"));
-    return noStore(res).type("application/vnd.apple.mpegurl").send(rewritePlaylist(buf, `/stream/${videoId}/`));
+    const rewritten = rewritePlaylist(buf, `/stream/${videoId}/`);
+
+    noStore(res).type("application/vnd.apple.mpegurl").send(rewritten);
   } catch (error) {
-    return failStream(req, res, "masterPlaylist", error);
+    return failStream(res, "masterPlaylistGET", error);
   }
 };
 
 const qualityPlaylistGET = async (req, res) => {
   try {
     stripConditionalHeaders(req);
-    const { quality } = req.params;
+    const { videoId, quality } = req.params;
     if (!QUALITY_LABEL_RE.test(quality)) return res.sendStatus(400);
-    const owned = await authorize(req, res);
-    if (!owned) return undefined;
+
+    const owned = await loadOwnedVideo(req, videoId);
+    if (!owned) return res.sendStatus(403);
+
     if (!owned.qualities.includes(quality)) return res.sendStatus(404);
-    const videoId = req.params.videoId.toLowerCase();
-    const buf = await getPlaylistBuffer(videoObjectKey(videoId, `${quality}/playlist.m3u8`));
-    return noStore(res).type("application/vnd.apple.mpegurl").send(rewritePlaylist(buf, `/stream/${videoId}/${quality}/`));
+
+    const buf = await getPlaylistBuffer(
+      videoObjectKey(videoId, `${quality}/playlist.m3u8`),
+    );
+    const rewritten = rewritePlaylist(buf, `/stream/${videoId}/${quality}/`);
+
+    noStore(res).type("application/vnd.apple.mpegurl").send(rewritten);
   } catch (error) {
-    return failStream(req, res, "qualityPlaylist", error);
+    return failStream(res, "qualityPlaylistGET", error);
   }
 };
 
 const segmentGET = async (req, res) => {
   try {
-    const { quality, segment } = req.params;
-    if (!QUALITY_LABEL_RE.test(quality) || !SEGMENT_NAME_RE.test(segment)) return res.sendStatus(400);
-    const owned = await authorize(req, res);
-    if (!owned) return undefined;
+    const { videoId, quality, segment } = req.params;
+    if (!QUALITY_LABEL_RE.test(quality) || !SEGMENT_NAME_RE.test(segment)) {
+      return res.sendStatus(400);
+    }
+
+    const owned = await loadOwnedVideo(req, videoId);
+    if (!owned) return res.sendStatus(403);
+
     if (!owned.qualities.includes(quality)) return res.sendStatus(404);
-    const { stream, contentLength } = await getObjectStream(videoObjectKey(req.params.videoId.toLowerCase(), `${quality}/${segment}`));
-    res.set("Cache-Control", SEGMENT_CACHE_CONTROL).type("video/mp2t");
+
+    const { stream, contentLength } = await getObjectStream(
+      videoObjectKey(videoId, `${quality}/${segment}`),
+    );
+
+    noStore(res).type("video/mp2t");
     if (contentLength != null) res.set("Content-Length", String(contentLength));
+
     pipeline(stream, res, (err) => {
-      if (err && err.code !== "ERR_STREAM_PREMATURE_CLOSE") logger.warn("stream.segment_pipe_error", { requestId: req.id, err });
+      if (err && err.code !== "ERR_STREAM_PREMATURE_CLOSE") {
+        console.error("segment stream error:", err);
+      }
     });
-    return undefined;
   } catch (error) {
-    return failStream(req, res, "segment", error);
+    return failStream(res, "segmentGET", error);
   }
 };
 
 const keyGET = async (req, res) => {
   try {
     stripConditionalHeaders(req);
-    const owned = await authorize(req, res);
-    if (!owned) return undefined;
-    return noStore(res).type("application/octet-stream").send(Buffer.from(owned.keyHex, "hex"));
+    const { videoId } = req.params;
+    const owned = await loadOwnedVideo(req, videoId);
+    if (!owned) return res.sendStatus(403);
+
+    noStore(res)
+      .type("application/octet-stream")
+      .send(Buffer.from(owned.keyHex, "hex"));
   } catch (error) {
-    return failStream(req, res, "key", error);
+    return failStream(res, "keyGET", error);
   }
 };
 

@@ -1,41 +1,124 @@
-const mongoose = require("mongoose");
+const connectDB = require("../utils/db.js");
 const Block = require("../models/block.js");
 const User = require("../models/user.js");
 const sessionManager = require("../utils/sessionManager.js");
-const logger = require("../utils/logger.js");
-const { renderError } = require("../utils/respond.js");
 
 const securityGET = async (req, res) => {
-  const blocks = await Block.find({}).sort({ createdAt: -1 }).limit(500).lean();
-  return res.render("security", { blocks, user: req.user, error: null });
+  try {
+    const connect = await connectDB();
+    if (!connect) {
+      return res.render("error", {
+        css: "error.css",
+        error: "فشل الاتصال بالخدمة",
+        back: "/dashboard",
+        user: req.user,
+      });
+    }
+
+    const blocks = await Block.find({}).sort({ createdAt: -1 }).lean();
+
+    return res.render("security", {
+      css: "security.css",
+      blocks,
+      user: req.user,
+      error: null,
+    });
+  } catch (error) {
+    console.error("securityGET error:", error);
+    return res.render("error", {
+      css: "error.css",
+      error: "تعذّر تحميل قائمة الحظر",
+      back: "/dashboard",
+      user: req.user,
+    });
+  }
 };
 
 const blockPOST = async (req, res) => {
-  const { type, value, reason } = req.body;
-  const back = "/admin/security";
-  if (type !== "ip" && type !== "device") return renderError(req, res, { status: 400, message: "نوع الحظر غير صالح", back });
-  if (typeof value !== "string" || value.trim().length === 0 || value.length > 200) {
-    return renderError(req, res, { status: 400, message: "القيمة المطلوب حظرها غير صالحة", back });
-  }
+  try {
+    const connect = await connectDB();
+    if (!connect) {
+      return res.render("error", {
+        css: "error.css",
+        error: "فشل الاتصال بالخدمة",
+        back: "/admin/security",
+        user: req.user,
+      });
+    }
 
-  const adminDoc = await User.findOne({ email: req.user.data }, "_id").lean();
-  await Block.updateOne(
-    { type, value: value.trim() },
-    { $setOnInsert: { type, value: value.trim(), reason: String(reason || "").trim().slice(0, 300), blockedBy: adminDoc ? adminDoc._id : undefined } },
-    { upsert: true },
-  );
-  sessionManager.invalidateCache(); // blocked sessions must stop working now, not after the cache TTL
-  logger.audit("admin.block_added", { requestId: req.id, actor: String(adminDoc && adminDoc._id), type, outcome: "success" });
-  return res.redirect("/admin/security");
+    const { type, value, reason } = req.body;
+    if (type !== "ip" && type !== "device") {
+      return res.render("error", {
+        css: "error.css",
+        error: "نوع الحظر غير صالح",
+        back: "/admin/security",
+        user: req.user,
+      });
+    }
+    if (typeof value !== "string" || value.trim().length === 0) {
+      return res.render("error", {
+        css: "error.css",
+        error: "القيمة المطلوب حظرها غير صالحة",
+        back: "/admin/security",
+        user: req.user,
+      });
+    }
+
+    const adminDoc = req.user ? await User.findOne({ email: req.user.data }, "_id") : null;
+
+    await Block.updateOne(
+      { type, value: value.trim() },
+      {
+        $setOnInsert: {
+          type,
+          value: value.trim(),
+          reason: (reason || "").trim(),
+          blockedBy: adminDoc ? adminDoc._id : undefined,
+        },
+      },
+      { upsert: true },
+    );
+
+    // A new block must take effect immediately, so drop cached sessions.
+    sessionManager.invalidateAllSessions();
+
+    return res.redirect("/admin/security");
+  } catch (error) {
+    console.error("blockPOST error:", error);
+    return res.render("error", {
+      css: "error.css",
+      error: "فشل إضافة الحظر",
+      back: "/admin/security",
+      user: req.user,
+    });
+  }
 };
 
 const unblockPOST = async (req, res) => {
-  const { blockId } = req.params;
-  if (!mongoose.isObjectIdOrHexString(blockId)) return renderError(req, res, { status: 400, back: "/admin/security" });
-  await Block.findByIdAndDelete(blockId);
-  sessionManager.invalidateCache();
-  logger.audit("admin.block_removed", { requestId: req.id, blockId, outcome: "success" });
-  return res.redirect("/admin/security");
+  try {
+    const connect = await connectDB();
+    if (!connect) {
+      return res.render("error", {
+        css: "error.css",
+        error: "فشل الاتصال بالخدمة",
+        back: "/admin/security",
+        user: req.user,
+      });
+    }
+
+    const { blockId } = req.params;
+    await Block.findByIdAndDelete(blockId);
+
+    return res.redirect("/admin/security");
+  } catch (error) {
+    console.error("unblockPOST error:", error);
+    return res.render("error", {
+      css: "error.css",
+      error: "فشل إلغاء الحظر",
+      back: "/admin/security",
+      user: req.user,
+    });
+  }
 };
 
 module.exports = { securityGET, blockPOST, unblockPOST };

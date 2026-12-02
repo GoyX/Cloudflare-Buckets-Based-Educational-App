@@ -1,46 +1,139 @@
 const mongoose = require("mongoose");
+const connectDB = require("../utils/db.js");
 const Course = require("../models/course.js");
 const User = require("../models/user.js");
-const { renderError } = require("../utils/respond.js");
 
 const watchGET = async (req, res) => {
-  const { courseId, videoId } = req.params;
-  if (!mongoose.isObjectIdOrHexString(courseId)) {
-    return renderError(req, res, { status: 404, message: "الكورس غير موجود", back: "/courses" });
-  }
-
-  const userDoc = await User.findOne({ email: req.user.data }, "courses").lean();
-  if (!userDoc) return renderError(req, res, { status: 404, message: "المستخدم غير موجود", back: "/courses" });
-  if (!userDoc.courses.some((id) => id.toString() === courseId)) return res.redirect(`/course/${courseId}`);
-
-  // keyHex is `select: false` in the schema, so the AES key never reaches the template.
-  const course = await Course.findById(courseId).lean();
-  if (!course) return renderError(req, res, { status: 404, message: "الكورس غير موجود", back: "/courses" });
-
-  let currentVideo = null;
-  let currentChapter = null;
-
-  if (videoId) {
-    if (!mongoose.isObjectIdOrHexString(videoId)) {
-      return renderError(req, res, { status: 404, message: "الفيديو غير موجود", back: `/watch/${courseId}` });
+  try {
+    const connect = await connectDB();
+    if (!connect) {
+      return res.render("error", {
+        css: "error.css",
+        error: "فشل الاتصال بالخدمة",
+        back: "/courses",
+        user: req.user,
+      });
     }
-    for (const chapter of course.chapters) {
-      const found = chapter.videos.find((v) => v._id.toString() === videoId);
-      if (found) {
-        currentVideo = found;
-        currentChapter = chapter;
-        break;
+
+    const { courseId } = req.params;
+
+    if (!mongoose.isValidObjectId(courseId)) {
+      return res.render("error", {
+        css: "error.css",
+        error: "الكورس غير موجود",
+        back: "/courses",
+        user: req.user,
+      });
+    }
+
+    // Ownership check and course load are independent: run them together.
+    // Only the fields the player page renders are loaded (no quality lists,
+    // and the stream keys are never selected).
+    const [userDoc, course] = await Promise.all([
+      User.findOne({ email: req.user.data }, "courses").lean(),
+      Course.findById(
+        courseId,
+        "title chapters._id chapters.chapTitle chapters.videos._id chapters.videos.title chapters.videos.videoId chapters.videos.durationSeconds",
+      ).lean(),
+    ]);
+
+    if (!userDoc) {
+      return res.render("error", {
+        css: "error.css",
+        error: "المستخدم غير موجود",
+        back: "/courses",
+        user: req.user,
+      });
+    }
+
+    const ownsThisCourse = userDoc.courses.some(
+      (id) => id.toString() === courseId,
+    );
+    if (!ownsThisCourse) {
+      return res.redirect(`/course/${courseId}`);
+    }
+
+    if (!course) {
+      return res.render("error", {
+        css: "error.css",
+        error: "الكورس غير موجود",
+        back: "/courses",
+        user: req.user,
+      });
+    }
+
+    let currentVideo = null;
+    let currentChapter = null;
+
+    const { videoId } = req.params;
+
+    if (videoId) {
+      if (!mongoose.isValidObjectId(videoId)) {
+        return res.render("error", {
+          css: "error.css",
+          error: "الفيديو غير موجود",
+          back: `/watch/${courseId}`,
+          user: req.user,
+        });
+      }
+
+      for (const chapter of course.chapters) {
+        const found = chapter.videos.find((v) => v._id.toString() === videoId);
+        if (found) {
+          currentVideo = found;
+          currentChapter = chapter;
+          break;
+        }
+      }
+
+      if (!currentVideo) {
+        return res.render("error", {
+          css: "error.css",
+          error: "الفيديو غير موجود في هذا الكورس",
+          back: `/watch/${courseId}`,
+          user: req.user,
+        });
+      }
+    } else {
+      if (course.chapters.length > 0 && course.chapters[0].videos.length > 0) {
+        currentChapter = course.chapters[0];
+        currentVideo = course.chapters[0].videos[0];
       }
     }
-    if (!currentVideo) {
-      return renderError(req, res, { status: 404, message: "الفيديو غير موجود في هذا الكورس", back: `/watch/${courseId}` });
-    }
-  } else if (course.chapters.length > 0 && course.chapters[0].videos.length > 0) {
-    currentChapter = course.chapters[0];
-    currentVideo = course.chapters[0].videos[0];
-  }
 
-  return res.render("watch", { course, currentVideo, currentChapter, user: req.user });
+    // Previous / next lesson, in course order across chapters.
+    const lessons = [];
+    for (const chapter of course.chapters) {
+      for (const video of chapter.videos) lessons.push(video);
+    }
+    const currentIndex = currentVideo
+      ? lessons.findIndex((v) => v._id.toString() === currentVideo._id.toString())
+      : -1;
+    const prevVideo = currentIndex > 0 ? lessons[currentIndex - 1] : null;
+    const nextVideo =
+      currentIndex >= 0 && currentIndex < lessons.length - 1
+        ? lessons[currentIndex + 1]
+        : null;
+
+    return res.render("watch", {
+      css: "watch.css",
+      course,
+      currentVideo,
+      currentChapter,
+      prevVideo,
+      nextVideo,
+      lessonCount: lessons.length,
+      user: req.user,
+    });
+  } catch (error) {
+    console.error("watchGET error:", error);
+    return res.render("error", {
+      css: "error.css",
+      error: "تعذّر تحميل الفيديو",
+      back: "/courses",
+      user: req.user,
+    });
+  }
 };
 
 module.exports = { watchGET };

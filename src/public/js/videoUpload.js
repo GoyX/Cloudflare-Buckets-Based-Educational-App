@@ -1,9 +1,3 @@
-// CSRF: the token is rendered into <meta name="csrf-token"> by partials/header.ejs.
-const jsonHeaders = () => ({
-  "Content-Type": "application/json",
-  "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]')?.content || "",
-});
-
 const EXCLUDED_UPLOAD_FILENAMES = new Set([
   "manifest.json",
   "enc.key",
@@ -53,7 +47,7 @@ async function uploadEncodedVideo(fileList, { onProgress } = {}) {
   try {
     presignRes = await fetch("/admin/videos/upload-urls", {
       method: "POST",
-      headers: jsonHeaders(),
+      headers: { "Content-Type": "application/json" },
       body: presignBody,
     });
   } catch (networkErr) {
@@ -79,7 +73,7 @@ async function uploadEncodedVideo(fileList, { onProgress } = {}) {
   async function resignOne(relativePath) {
     const res = await fetch("/admin/videos/upload-urls", {
       method: "POST",
-      headers: jsonHeaders(),
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ videoId: manifest.videoId, files: [relativePath] }),
     });
     const data = await res.json().catch(() => null);

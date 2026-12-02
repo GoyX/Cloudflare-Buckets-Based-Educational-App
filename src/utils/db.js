@@ -1,9 +1,5 @@
 const mongoose = require("mongoose");
 
-// Unknown fields in a query filter are dropped instead of passed to MongoDB,
-// shrinking the NoSQL-injection surface (ASVS 1.2.4).
-mongoose.set("strictQuery", true);
-
 const CONNECT_OPTIONS = {
   // How long to wait for a reachable server before giving up on a
   // connect attempt or an operation that needs a server.
@@ -58,16 +54,13 @@ const establishConnection = async () => {
     try {
       await mongoose.disconnect();
     } catch (error) {
-      require("./logger").warn("mongo.disconnect_before_reconnect_failed", { err: error });
+      console.error("MongoDB disconnect before reconnect failed:", error);
     }
   }
 
   const conn = await mongoose.connect(process.env.MONGO_URI, CONNECT_OPTIONS);
-  mongoose.connection.on("error", (error) => {
-    require("./logger").error("mongo.connection_error", { err: error });
-  });
   hasConnectedBefore = true;
-  require("./logger").info("mongo.connected");
+  console.log("Connected to DB . .");
   return conn;
 };
 
@@ -79,7 +72,7 @@ const connectDB = async () => {
   if (!connectPromise) {
     connectPromise = establishConnection()
       .catch((error) => {
-        require("./logger").error("mongo.connect_failed", { err: error });
+        console.error("MongoDB connection error:", error);
         return null;
       })
       .finally(() => {

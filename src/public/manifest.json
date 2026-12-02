@@ -4,24 +4,22 @@
   "start_url": "/",
   "id": "/",
   "scope": "/",
+  "display": "standalone",
   "lang": "ar",
   "dir": "rtl",
-  "display": "standalone",
-  "background_color": "#000000",
-  "theme_color": "#000000",
   "description": "كورسات طبية لكافة المراحل.",
+  "background_color": "#e9eef2",
+  "theme_color": "#e9eef2",
   "icons": [
     {
       "src": "/icons/192.png",
       "type": "image/png",
-      "sizes": "192x192",
-      "purpose": "any"
+      "sizes": "192x192"
     },
     {
       "src": "/icons/512.png",
       "type": "image/png",
-      "sizes": "512x512",
-      "purpose": "any"
+      "sizes": "512x512"
     }
   ]
 }

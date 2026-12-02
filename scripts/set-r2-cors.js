@@ -10,12 +10,6 @@ function fail(message) {
 
 async function main() {
   const origins = process.argv.slice(2);
-  // A wildcard or plain-http origin would let any site (or a MITM) upload into the bucket.
-  const bad = origins.filter((o) => o === "*" || !/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(o) && !/^http:\/\/localhost(:\d+)?$/.test(o));
-  if (bad.length > 0) {
-    console.error(`Refusing unsafe origin(s): ${bad.join(", ")}. Use exact https:// origins (http://localhost only for development).`);
-    process.exit(1);
-  }
   if (origins.length === 0) {
     fail('Usage: node scripts/set-r2-cors.js "http://localhost:3000"');
   }
@@ -44,10 +38,8 @@ async function main() {
         CORSRules: [
           {
             AllowedOrigins: origins,
-            // Least privilege: browsers only ever PUT encoded video via presigned URLs.
-            // Playback goes through the app's authenticated /stream proxy, never directly to R2.
-            AllowedMethods: ["PUT"],
-            AllowedHeaders: ["content-type"],
+            AllowedMethods: ["PUT", "GET", "HEAD"],
+            AllowedHeaders: ["*"],
             MaxAgeSeconds: 3600,
           },
         ],
