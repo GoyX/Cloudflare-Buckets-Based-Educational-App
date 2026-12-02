@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="black">
+
+<%- include("./partials/header.ejs", { pageTitle: 'إضافة دورة جديدة' }) %>
+
+<body class="min-h-screen bg-black pb-24 md:pb-10 md:pt-15">
+     <%- include("./partials/navbar.ejs") %>
+
+     <div class="max-w-2xl mx-auto px-4 pt-6">
+          <h1 class="text-xl font-bold text-white mb-6">إضافة دورة جديدة</h1>
+
+          <form method="POST" enctype="multipart/form-data" action="/admin/add-course" class="flex flex-col gap-5">
+<input type="hidden" name="_csrf" value="<%= csrfToken %>">
+               <% if (typeof errors !== 'undefined' && errors) { %>
+                    <div class="alert alert-soft alert-error text-sm">
+                         <ul class="list-disc ps-4">
+                              <% errors.forEach(e => { %><li><%= e.msg %></li><% }) %>
+                         </ul>
+                    </div>
+               <% } %>
+               <% if (typeof error !== 'undefined' && error) { %>
+                    <div class="alert alert-soft alert-error text-sm"><%= error %></div>
+               <% } %>
+
+               <div class="card bg-blur border border-neutral-600">
+                    <div class="card-body gap-4">
+                         <div class="input-floating">
+                              <input type="text" name="title" id="courseTitle" placeholder="Second Semester..." class="input" required>
+                              <label class="input-floating-label" for="courseTitle">الاسم الكامل للدورة *</label>
+                         </div>
+
+                         <div class="input-floating">
+                              <input type="number" name="hours" id="courseHours" min="0" step="0.5" placeholder="0" class="input" required>
+                              <label class="input-floating-label" for="courseHours">عدد ساعات الدورة *</label>
+                         </div>
+
+                         <div>
+                              <label class="label-text" for="courseDescription">وصف الدورة *</label>
+                              <textarea name="description" id="courseDescription" rows="6" placeholder="وصف مفصّل..." class="textarea w-full" required></textarea>
+                         </div>
+
+                         <div class="input-floating">
+                              <input type="text" name="lang" id="courseLang" placeholder="اللغة العربية" class="input" required>
+                              <label class="input-floating-label" for="courseLang">لغة الدورة *</label>
+                         </div>
+
+                         <div class="input-floating">
+                              <input type="number" name="price" id="coursePrice" min="0" step="0.01" placeholder="0" class="input" required>
+                              <label class="input-floating-label" for="coursePrice">سعر الدورة بالدولار *</label>
+                         </div>
+
+                         <div>
+                              <label class="label-text mb-2 block">ما الذي سيتعلمه المشاهد *</label>
+                              <div class="flex flex-col gap-2">
+                                   <% for (let i = 1; i <= 5; i++) { %>
+                                   <textarea rows="2" maxlength="120" name="learnPoint"
+                                        placeholder="نقطة <%= i %>..." class="textarea w-full"></textarea>
+                                   <% } %>
+                              </div>
+                         </div>
+
+                         <div>
+                              <label class="label-text" for="thumbnail">رفع غلاف الدورة *</label>
+                              <input type="file" name="thumbnail" id="thumbnail" accept="image/*" class="input" required>
+                              <span class="helper-text">JPEG, PNG, WebP — الحد الأقصى 5 MB</span>
+                         </div>
+                    </div>
+               </div>
+
+               <div class="card bg-blur border border-neutral-600">
+                    <div class="card-body gap-4">
+                         <div class="flex items-center justify-between">
+                              <h3 class="text-white font-medium">إضافة الفصول والفيديوهات</h3>
+                              <button type="button" id="addChapter" class="btn btn-soft btn-primary btn-sm">
+                                   إضافة فصل
+                                   <i class="fi fi-sr-plus text-xs"></i>
+                              </button>
+                         </div>
+                         <div id="chaptersContainer" class="flex flex-col gap-4"></div>
+                    </div>
+               </div>
+
+               <button type="submit" class="btn btn-primary w-full">
+                    رفع الدورة
+                    <i class="fi fi-sr-cloud-upload text-sm"></i>
+               </button>
+          </form>
+     </div>
+
+     <script defer src="<%= asset('/js/videoUpload.js') %>"></script>
+     <script defer src="<%= asset('/js/addCourse.js') %>"></script>
+     <br><br><br><br><br>
+
+</body>
+</html>

@@ -1,13 +1,22 @@
+# dependencies
 node_modules/
+
+# secrets and local config (never commit; use .env.example as the template)
 .env
 .env.*
 !.env.example
-npm-debug.log*
+
+# user-generated uploads (thumbnails). Mount a persistent volume and set UPLOAD_DIR in production.
+src/public/uploads/*
+!src/public/uploads/.gitkeep
+
+# logs / OS / editor
 *.log
+npm-debug.log*
 .DS_Store
 Thumbs.db
 .vscode/
 .idea/
-public/uploads/*
-!public/uploads/.gitkeep
-scripts/
+
+# encoder output
+encoded/

@@ -6,6 +6,7 @@ const videoQualitySchema = new mongoose.Schema(
       type: String,
       required: true,
       trim: true,
+      match: /^[a-zA-Z0-9_-]{1,32}$/,
     },
     bandwidth: {
       type: Number,
@@ -32,10 +33,13 @@ const videoSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    // Becomes part of an R2 object key, so it must be a UUID (path-safe).
     videoId: {
       type: String,
       required: true,
       trim: true,
+      lowercase: true,
+      match: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
     },
     durationSeconds: {
       type: Number,

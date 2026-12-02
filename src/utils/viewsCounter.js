@@ -1,46 +1,48 @@
 const Counter = require("../models/counter.js");
+const logger = require("./logger.js");
 
-// Counts page views. Runs on every GET, so it must never slow a request down.
-//
-// Before: one database write per page view, all hitting the same single
-// document. Under exam-season traffic that document becomes a write hotspot
-// and every write competes with real work (logins, course loads).
-//
-// Now: views are tallied in memory and flushed as ONE $inc every few seconds.
-// The total is identical; at most FLUSH_INTERVAL_MS of counts can be lost if
-// the process is killed hard (a graceful shutdown flushes first, see app.js).
-const FLUSH_INTERVAL_MS = 10 * 1000;
-
+/**
+ * Page-view counter. The old version did a findOneAndUpdate (upsert) on ONE hot
+ * document for every GET - a write per page view that serialises on a single
+ * document. Now counts in memory and flushes one $inc every few seconds.
+ */
+const FLUSH_INTERVAL_MS = 15000;
 let pending = 0;
+let timer = null;
 let flushing = false;
 
 const flush = async () => {
   if (flushing || pending === 0) return;
   flushing = true;
-  const amount = pending;
+  const batch = pending;
   pending = 0;
   try {
-    await Counter.updateOne({}, { $inc: { count: amount } }, { upsert: true });
+    await Counter.updateOne({}, { $inc: { count: batch } }, { upsert: true });
   } catch (err) {
-    pending += amount; // keep the counts and try again next tick
-    console.error("viewsCounter flush error:", err.message);
+    pending += batch; // keep the counts, try again next tick
+    logger.warn("views_counter.flush_failed", { err });
   } finally {
     flushing = false;
   }
 };
 
-const timer = setInterval(flush, FLUSH_INTERVAL_MS);
-timer.unref();
+const start = () => {
+  if (timer) return;
+  timer = setInterval(flush, FLUSH_INTERVAL_MS);
+  timer.unref();
+};
+
+const stop = async () => {
+  if (timer) clearInterval(timer);
+  timer = null;
+  await flush();
+};
 
 const count = (req, res, next) => {
-  if (
-    req.method === "GET" &&
-    !req.path.startsWith("/stream/") &&
-    !req.path.match(/\.[a-z0-9]+$/i)
-  ) {
+  if (req.method === "GET" && !req.path.startsWith("/stream/") && !/\.[a-z0-9]+$/i.test(req.path)) {
     pending += 1;
   }
   next();
 };
 
-module.exports = { count, flush };
+module.exports = { count, start, stop, flush, _pending: () => pending };
