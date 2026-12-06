@@ -1,0 +1,18 @@
+{
+  "files": {
+    "ibm-plex-sans-arabic-arabic-400-normal.woff2": "bddd926d02ede39b617370cc9964c682cb510fab54f8a7c603d05900fffb15c0",
+    "ibm-plex-sans-arabic-latin-400-normal.woff2": "769a7f798f34c5b4627699d4190c6ba6f54f80e13c1382f351c332fd32be500d",
+    "ibm-plex-sans-arabic-arabic-500-normal.woff2": "e6a6ef2b0ea29fdde8218ea427cc2df60d9fad23aae969cb56ebadb53bf7ef99",
+    "ibm-plex-sans-arabic-latin-500-normal.woff2": "812d46ed38b32ef2668f78340f0fab3b336b6d0d60fd10816110471a68a9dc66",
+    "ibm-plex-sans-arabic-arabic-600-normal.woff2": "aaaf340ed20973543cc0994563b50a23de590d1d58e7b8c6a51438b8cab1c561",
+    "ibm-plex-sans-arabic-latin-600-normal.woff2": "054ce1c4b2ebeb308ad60844c40a25aedf6298071fe0c22ba9db3c73b0a91a03",
+    "ibm-plex-sans-arabic-arabic-700-normal.woff2": "172453d45ea51a5ed17606818670e79a018d8bc4c8fc03bd43075beacff9ba38",
+    "ibm-plex-sans-arabic-latin-700-normal.woff2": "d0c903368f403e09e0ea4b3d846949d0aeadfce2d7db962e14880fa261ef6f47",
+    "readex-pro-arabic-500-normal.woff2": "8057cd8ae8956f41c2b887bcf66f021e0534fde9c214acd5193d4b9584f4e217",
+    "readex-pro-latin-500-normal.woff2": "bae86743318fe3d04b395a51a5c4b4600598cbe2af7f7662f513b06ae38dfb28",
+    "readex-pro-arabic-600-normal.woff2": "a1e0394d32633b9527fad0406014cc2dbddd71a8408f6e1b1cf50fa5026e9eac",
+    "readex-pro-latin-600-normal.woff2": "911188cc27d23e3c5fe892753de970a36307df46e8491235e1774ded642957c3",
+    "readex-pro-arabic-700-normal.woff2": "295d4df5d387417e3e17b1d1d27fbc627fdf8c457e3d7ccd0baa15a8cab093f7",
+    "readex-pro-latin-700-normal.woff2": "174fc06866ed9f05419a6e1ec2df63d71b518fbd4928135828ee86b4e446a7a1"
+  }
+}

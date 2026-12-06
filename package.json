@@ -1,44 +1,49 @@
 {
   "name": "ohsacademy",
-  "version": "1.0.0",
+  "version": "3.0.0",
   "description": "Operative High Class Web App",
   "main": "./src/app.js",
   "scripts": {
     "postinstall": "node scripts/copy-vendor-assets.js",
     "start": "node ./src/app.js",
-    "test": "echo \"no tests yet\" && exit 0",
-    "build:css": "postcss ./src/public/styles/input.css -o ./src/public/styles/build.css --watch",
-    "dev": "concurrently \"npm:build:css\" \"npm:start:dev\"",
+    "test": "node tests/run.js",
+    "build:css": "postcss ./src/public/styles/input.css -o ./src/public/styles/build.css",
+    "dev": "concurrently \"npm:build:css:watch\" \"npm:start:dev\"",
     "encode": "node scripts/encode-video.js",
     "encode:course": "node scripts/encode-course.js",
     "r2:cors": "node scripts/set-r2-cors.js",
     "r2:diagnose": "node scripts/r2-diagnose.js",
     "start:dev": "nodemon ./src/app.js",
-    "build:css:once": "postcss ./src/public/styles/input.css -o ./src/public/styles/build.css"
+    "audit:deps": "npm audit --omit=dev --audit-level=high",
+    "build:css:watch": "postcss ./src/public/styles/input.css -o ./src/public/styles/build.css --watch"
   },
   "author": "Mustafa Hashim",
   "license": "ISC",
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1101.0",
     "@aws-sdk/s3-request-presigner": "^3.1101.0",
+    "@fontsource/ibm-plex-sans-arabic": "5.2.5",
+    "@fontsource/readex-pro": "5.2.5",
     "@smithy/node-http-handler": "^4.9.13",
-    "bcrypt": "^5.1.1",
+    "@videojs/cdn": "10.7.0",
+    "bcrypt": "^6.0.0",
     "compression": "^1.8.2",
     "cookie-parser": "^1.4.7",
     "dotenv": "^16.6.1",
     "ejs": "^3.1.10",
-    "express": "^4.21.2",
+    "express": "^4.22.3",
     "express-validator": "^7.3.2",
     "flyonui": "^2.4.1",
+    "helmet": "^8.3.0",
+    "jquery": "3.7.1",
     "jsonwebtoken": "^9.0.3",
-    "mongoose": "^7.8.10",
-    "morgan": "^1.10.0",
-    "multer": "^1.4.5-lts.1",
-    "nodemailer": "^9.0.5",
-    "resend": "^6.20.0"
+    "mongoose": "^7.8.14",
+    "multer": "^2.5.0",
+    "resend": "^6.20.0",
+    "sharp": "^0.35.6"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=20.19.0"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.3",

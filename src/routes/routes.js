@@ -1,17 +1,25 @@
 const express = require("express");
+const { wrapController, asyncHandler } = require("../utils/asyncHandler.js");
+const csrf = require("../middleware/csrfInstance.js");
+const { limit } = require("../middleware/limit.js");
+const { noStore } = require("../middleware/security.js");
+const { getConfig } = require("../config");
 
-const MainControllers = require("../controllers/main.controllers.js");
-const AuthControllers = require("../controllers/auth.controllers.js");
-const CourseControllers = require("../controllers/course.controllers.js");
-const AdminControllers = require("../controllers/admin.controllers.js");
-const SupportControllers = require("../controllers/support.controllers.js");
-const WatchControllers = require("../controllers/watch.controllers.js");
-const StreamControllers = require("../controllers/stream.controllers.js");
-const UploadControllers = require("../controllers/upload.controllers.js");
-const SecurityControllers = require("../controllers/security.controllers.js");
+const MainControllers = wrapController(require("../controllers/main.controllers.js"));
+const AuthControllers = wrapController(require("../controllers/auth.controllers.js"));
+const CourseControllers = wrapController(require("../controllers/course.controllers.js"));
+const AdminControllers = wrapController(require("../controllers/admin.controllers.js"));
+const SupportControllers = wrapController(require("../controllers/support.controllers.js"));
+const WatchControllers = wrapController(require("../controllers/watch.controllers.js"));
+const StreamControllers = wrapController(require("../controllers/stream.controllers.js"));
+const UploadControllers = wrapController(require("../controllers/upload.controllers.js"));
+const SecurityControllers = wrapController(require("../controllers/security.controllers.js"));
 
 const validator = require("../utils/validator.js");
-const protectRoute = require("../utils/jwt.js");
+const rawProtect = require("../utils/jwt.js");
+const protectRoute = Object.fromEntries(
+  ["isAuth", "isNotAuth", "checkAuth", "checkAdmin", "isAuthApi", "checkAdminApi"].map((k) => [k, asyncHandler(rawProtect[k])]),
+);
 const { upload } = require("../utils/storageEngine.js");
 
 const router = express.Router();
@@ -24,7 +32,7 @@ router.get(
   CourseControllers.courseGET,
 );
 
-router.get("/signup", protectRoute.isNotAuth, AuthControllers.signupGET);
+router.get("/signup", noStore, protectRoute.isNotAuth, AuthControllers.signupGET);
 router.post(
   "/signup",
   protectRoute.isNotAuth,
@@ -32,10 +40,10 @@ router.post(
   AuthControllers.signupPOST,
 );
 
-router.get("/verify/:id/:otp", protectRoute.checkAuth, AuthControllers.verify);
+router.get("/verify/:id/:otp", noStore, protectRoute.checkAuth, AuthControllers.verify);
 router.post("/verify/:id", protectRoute.checkAuth, AuthControllers.newVerify);
 
-router.get("/login", protectRoute.isNotAuth, AuthControllers.loginGET);
+router.get("/login", noStore, protectRoute.isNotAuth, AuthControllers.loginGET);
 router.post(
   "/login",
   protectRoute.isNotAuth,
@@ -43,7 +51,8 @@ router.post(
   AuthControllers.loginPOST,
 );
 
-router.get("/logout", protectRoute.checkAuth, AuthControllers.logout);
+router.get("/logout", (req, res) => res.redirect("/profile"));
+router.post("/logout", protectRoute.checkAuth, AuthControllers.logout);
 
 router.get("/forgot-password", protectRoute.checkAuth, AuthControllers.forgotPasswordGET);
 router.post(
@@ -55,6 +64,7 @@ router.post(
 
 router.get(
   "/reset-password/:email/:otp",
+  noStore,
   protectRoute.checkAuth,
   AuthControllers.resetPasswordGET,
 );
@@ -124,6 +134,7 @@ const adminGuardApi = [protectRoute.isAuthApi, protectRoute.checkAdminApi];
 router.post(
   "/admin/videos/upload-urls",
   ...adminGuardApi,
+  limit({ name: "admin-api", max: 300, windowMs: 60 * 1000, enabled: getConfig().security.rateLimitEnabled, json: true }),
   UploadControllers.getUploadUrlsPOST,
 );
 
@@ -136,6 +147,7 @@ router.post(
   "/admin/add-course",
   ...adminGuard,
   upload.single("thumbnail"),
+  csrf.verifyToken,
   validator.addCourseValidator,
   AdminControllers.addCoursePOST,
 );

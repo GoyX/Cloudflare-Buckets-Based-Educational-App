@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<%- include("./partials/header.ejs", { pageTitle: 'إدارة الدورات' }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
+
+  <main id="main" class="wrap">
+    <header class="page-head">
+      <div class="between">
+        <h1>إدارة الدورات</h1>
+        <a href="/admin/add-course" class="btn btn-sm">
+          <svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>
+          إضافة دورة
+        </a>
+      </div>
+    </header>
+
+    <% if (!courses || courses.length === 0) { %>
+      <div class="empty">
+        <svg class="i i-xl" aria-hidden="true"><use href="#i-book"/></svg>
+        <h2>لا توجد دورات بعد</h2>
+        <a href="/admin/add-course" class="btn">أضف أول دورة</a>
+      </div>
+    <% } else { %>
+      <ul class="grid">
+        <% courses.forEach(course => { %>
+        <li class="plate" style="align-content:start">
+          <div class="cover">
+            <svg class="i cover-ph" aria-hidden="true"><use href="#i-book"/></svg>
+            <% if (course.thumbnail) { %><img src="/uploads/<%= course.thumbnail %>" <%- thumbAttrs(course.thumbnail, "(min-width: 64rem) 22rem, (min-width: 40rem) 45vw, 100vw") %> alt="" loading="lazy" decoding="async" data-cover /><% } %>
+            <span class="price">$<%= course.price %></span>
+          </div>
+          <div class="plate-body">
+            <h2 class="plate-title"><%= course.title %></h2>
+            <p class="chip small muted"><svg class="i i-sm" aria-hidden="true"><use href="#i-users"/></svg><%= course.students %> طالب</p>
+            <a href="/manage/<%= course._id %>" class="btn btn-quiet btn-sm btn-block">
+              <svg class="i" aria-hidden="true"><use href="#i-sliders"/></svg>
+              إدارة الدورة
+            </a>
+          </div>
+        </li>
+        <% }) %>
+      </ul>
+    <% } %>
+  </main>
+</body>
+</html>

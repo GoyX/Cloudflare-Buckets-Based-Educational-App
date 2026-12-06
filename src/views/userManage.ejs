@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<%- include("./partials/header.ejs", { pageTitle: 'إدارة الطالب: ' + userM.userName }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
+
+  <main id="main" class="wrap">
+    <header class="page-head">
+      <p class="small"><a href="/dashboard" class="link">لوحة التحكم</a></p>
+      <h1><%= userM.userName %></h1>
+    </header>
+
+    <div class="admin-cols">
+      <div class="stack">
+        <section class="panel stack" aria-label="بيانات الطالب">
+          <div class="facts-list">
+            <div>
+              <svg class="i" aria-hidden="true"><use href="#i-id"/></svg>
+              <div class="grow idrow">
+                <span id="user-id" class="idcode"><%= userM.userId %></span>
+                <button type="button" data-copy-user-id class="btn btn-quiet btn-sm">
+                  <svg class="i i-sm" aria-hidden="true"><use href="#i-copy"/></svg>
+                  نسخ
+                </button>
+                <span id="copied-snackbar" class="copied" role="status">تم النسخ</span>
+              </div>
+            </div>
+            <div>
+              <svg class="i" aria-hidden="true"><use href="#i-mail"/></svg>
+              <span class="grow v" dir="ltr" style="text-align:right"><%= userM.email %></span>
+            </div>
+          </div>
+          <div class="cluster" style="gap:.5rem">
+            <span class="badge <%= userM.verified ? 'badge-ok' : 'badge-warn' %>"><%= userM.verified ? 'بريد موثّق' : 'بريد غير موثّق' %></span>
+            <span class="badge <%= userM.admin ? 'badge-brand' : '' %>"><%= userM.admin ? 'مشرف' : 'طالب' %></span>
+          </div>
+        </section>
+
+        <section class="panel stack" aria-labelledby="sess-title">
+          <div class="between">
+            <h2 class="panel-title" id="sess-title">الجلسات النشطة</h2>
+            <span class="badge <%= userM.admin || userM.sessionLimitExempt ? 'badge-ok' : '' %>">
+              <%= userM.admin ? 'مشرف، بلا قيود' : userM.sessionLimitExempt ? 'مستثنى من القيد' : 'جهاز واحد فقط' %>
+            </span>
+          </div>
+
+          <% if (!userM.admin) { %>
+          <form method="POST" action="/admin/manage/<%= userM.userId %>/session-exempt">
+<input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <button type="submit" class="btn btn-sm btn-block <%= userM.sessionLimitExempt ? 'btn-danger' : 'btn-quiet' %>">
+              <%= userM.sessionLimitExempt ? 'إعادة تفعيل قيد الجهاز الواحد' : 'السماح بأكثر من جهاز' %>
+            </button>
+          </form>
+          <% } %>
+
+          <% if (!activeSessions || activeSessions.length === 0) { %>
+            <p class="muted small">لا توجد جلسات نشطة حالياً.</p>
+          <% } else { %>
+            <ul class="rows">
+              <% activeSessions.forEach(session => { %>
+              <li>
+                <div class="grow" style="min-width:0">
+                  <p class="small">IP <span class="mono"><%= session.ip || 'غير معروف' %></span></p>
+                  <p class="small faint">
+                    الجهاز <span class="mono"><%= session.deviceId ? session.deviceId.slice(0, 8) : 'غير معروف' %></span>
+                    <br>آخر نشاط <%= new Date(session.lastSeenAt).toLocaleString('ar-EG') %>
+                  </p>
+                </div>
+                <form method="POST" action="/admin/manage/<%= userM.userId %>/sessions/<%= session.sessionId %>/revoke">
+<input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                  <button type="submit" class="btn btn-danger btn-sm">إنهاء</button>
+                </form>
+              </li>
+              <% }) %>
+            </ul>
+          <% } %>
+        </section>
+      </div>
+
+      <section class="stack" style="gap:.875rem" aria-labelledby="uc-title">
+        <h2 class="section-title" id="uc-title">الدورات</h2>
+        <ul class="stack" style="gap:.75rem">
+          <% courses.forEach(course => { %>
+          <% const owns = ownedCourseIds.has(course._id.toString()); %>
+          <li class="mine">
+            <div class="cover">
+              <svg class="i cover-ph" aria-hidden="true"><use href="#i-book"/></svg>
+              <% if (course.thumbnail) { %><img src="/uploads/<%= course.thumbnail %>" <%- thumbAttrs(course.thumbnail, "(min-width: 64rem) 22rem, (min-width: 40rem) 45vw, 100vw") %> alt="" loading="lazy" decoding="async" data-cover /><% } %>
+            </div>
+            <div class="grow">
+              <p style="font-weight:600;line-height:1.5"><%= course.title %></p>
+              <% if (owns) { %><span class="badge badge-ok">مفعّلة</span><% } %>
+            </div>
+            <form method="POST" action="/admin/manage/<%= userM.userId %>">
+<input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <input type="hidden" name="courseId" value="<%= course._id %>">
+              <% if (owns) { %>
+                <input type="hidden" name="action" value="remove">
+                <button type="submit" class="btn btn-danger btn-sm">
+                  <svg class="i" aria-hidden="true"><use href="#i-minus"/></svg>
+                  إزالة
+                </button>
+              <% } else { %>
+                <input type="hidden" name="action" value="add">
+                <button type="submit" class="btn btn-quiet btn-sm">
+                  <svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>
+                  تفعيل
+                </button>
+              <% } %>
+            </form>
+          </li>
+          <% }) %>
+        </ul>
+      </section>
+    </div>
+  </main>
+
+  <script src="<%= asset('/js/userManage.js') %>"></script>
+</body>
+</html>

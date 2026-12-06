@@ -76,4 +76,4 @@ const minutesLabel = (seconds) => {
   return m === 1 ? "دقيقة واحدة" : m === 2 ? "دقيقتين" : m <= 10 ? `${m} دقائق` : `${m} دقيقة`;
 };
 
-module.exports = { hit, peek, clear, throttle, lockedFor, minutesLabel, ipOf, normalizeEmail };
+module.exports = { hit, peek, clear, throttle, lockedFor, minutesLabel, ipOf, normalizeEmail, _reset: () => buckets.clear() };

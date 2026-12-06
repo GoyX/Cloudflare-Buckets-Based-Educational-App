@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<%- include("./partials/header.ejs", { pageTitle: 'حدث خطأ' }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
+
+  <main id="main" class="wrap-form auth">
+    <div class="panel auth-card" style="justify-items:center;text-align:center">
+      <div class="state-icon is-error"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg></div>
+      <div style="display:grid;gap:.375rem">
+        <h1 style="font-size:1.25rem">تعذّر إكمال الطلب</h1>
+        <p class="muted"><%= error %></p>
+      </div>
+      <div class="cluster" style="justify-content:center">
+        <a href="<%= back %>" class="btn">
+          <svg class="i" aria-hidden="true"><use href="#i-arrow"/></svg>
+          العودة
+        </a>
+        <a href="/" class="btn btn-line">الصفحة الرئيسية</a>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

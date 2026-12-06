@@ -7,6 +7,9 @@ const User = require("../models/user.js");
 const sessionManager = require("../utils/sessionManager.js");
 const appStatus = require("../utils/appStatus.js");
 const SupportTicket = require("../models/supportTicket.js");
+const logger = require("../utils/logger.js");
+const { saveThumbnail, deleteThumbnail } = require("../utils/storageEngine.js");
+const actor = (req) => (req.user && req.user.data) || "unknown";
 
 // One place renders the dashboard so every state (search result, errors,
 // status notice) also carries the current app status.
@@ -264,19 +267,26 @@ const addCoursePOST = async (req, res) => {
     let learnPoints = learnPoint || [];
     if (!Array.isArray(learnPoints)) learnPoints = [learnPoints];
 
-    const newCourse = new Course({
+    const thumbnailName = await saveThumbnail(req.file, req.id);
+    const newCourse = ({
       title,
       description,
       price: parseFloat(price),
       lang,
       hours: parseFloat(hours),
       learnPoint: learnPoints,
-      thumbnail: req.file.filename,
+      thumbnail: thumbnailName,
       lecturesNumber: videoTitle.length,
       chapters,
     });
 
-    await newCourse.save();
+    try {
+      await Course.create(newCourse);
+    } catch (saveError) {
+      await deleteThumbnail(thumbnailName);
+      throw saveError;
+    }
+    logger.audit("admin.course_created", { requestId: req.id, admin: actor(req), videos: videoTitle.length, outcome: "success" });
     return res.redirect("/admin/courses");
   } catch (error) {
     console.error("addCoursePOST error:", error);
@@ -284,7 +294,7 @@ const addCoursePOST = async (req, res) => {
       css: "addCourse.css",
       user: req.user,
       errors: null,
-      error: "فشل إضافة الكورس، أعد المحاولة",
+      error: error && error.expose ? error.message : "فشل إضافة الكورس، أعد المحاولة",
     });
   }
 };
@@ -340,12 +350,13 @@ const deleteCoursePOST = async (req, res) => {
       });
     }
 
-    await Course.findByIdAndDelete(courseId);
-
+    const deleted = await Course.findByIdAndDelete(courseId, { projection: "thumbnail" }).lean();
     await User.updateMany(
       { courses: courseId },
       { $pull: { courses: new mongoose.Types.ObjectId(courseId) } },
     );
+    if (deleted) await deleteThumbnail(deleted.thumbnail);
+    logger.audit("admin.course_deleted", { requestId: req.id, admin: actor(req), courseId, outcome: deleted ? "success" : "not_found" });
 
     return res.redirect("/admin/courses");
   } catch (error) {
@@ -451,18 +462,17 @@ const userManagePOST = async (req, res) => {
     const courseObjectId = new mongoose.Types.ObjectId(courseId);
 
     if (action === "add") {
-      await User.findByIdAndUpdate(targetUser._id, {
-        $addToSet: { courses: courseObjectId },
-      });
-      await Course.findByIdAndUpdate(courseId, { $inc: { students: 1 } });
+      if (!(await Course.exists({ _id: courseObjectId }))) {
+        return res.status(404).render("error", { error: "الكورس غير موجود", back: `/admin/manage/${userId}`, user: req.user });
+      }
+      // count a student only when enrolment really changed
+      const r = await User.updateOne({ _id: targetUser._id, courses: { $ne: courseObjectId } }, { $addToSet: { courses: courseObjectId } });
+      if (r.modifiedCount === 1) await Course.updateOne({ _id: courseObjectId }, { $inc: { students: 1 } });
     } else if (action === "remove") {
-      await User.findByIdAndUpdate(targetUser._id, {
-        $pull: { courses: courseObjectId },
-      });
-      await Course.findByIdAndUpdate(courseId, {
-        $inc: { students: -1 },
-      });
+      const r = await User.updateOne({ _id: targetUser._id, courses: courseObjectId }, { $pull: { courses: courseObjectId } });
+      if (r.modifiedCount === 1) await Course.updateOne({ _id: courseObjectId, students: { $gt: 0 } }, { $inc: { students: -1 } });
     }
+    logger.audit("admin.enrolment_changed", { requestId: req.id, admin: actor(req), action, targetRef: String(targetUser._id), courseId, outcome: "success" });
 
     return res.redirect(`/admin/manage/${userId}`);
   } catch (error) {
@@ -500,8 +510,8 @@ const toggleSessionExemptPOST = async (req, res) => {
       });
     }
 
-    targetUser.sessionLimitExempt = !targetUser.sessionLimitExempt;
-    await targetUser.save();
+    await User.updateOne({ _id: targetUser._id }, { $set: { sessionLimitExempt: !targetUser.sessionLimitExempt } });
+    logger.audit("admin.session_exempt_toggled", { requestId: req.id, admin: actor(req), targetRef: String(targetUser._id), outcome: "success" });
 
     return res.redirect(`/admin/manage/${userId}`);
   } catch (error) {
@@ -528,7 +538,13 @@ const revokeSessionPOST = async (req, res) => {
     }
 
     const { userId, sessionId } = req.params;
+    const target = await User.findOne({ userId: Number(userId) }, "_id").lean();
+    const owned = target ? await sessionManager.getActiveSessions(target._id) : [];
+    if (!owned.some((s) => s.sessionId === sessionId)) {
+      return res.status(404).render("error", { error: "الجلسة غير موجودة", back: `/admin/manage/${userId}`, user: req.user });
+    }
     await sessionManager.revokeSession(sessionId);
+    logger.audit("admin.session_revoked", { requestId: req.id, admin: actor(req), targetRef: String(target._id), outcome: "success" });
 
     return res.redirect(`/admin/manage/${userId}`);
   } catch (error) {

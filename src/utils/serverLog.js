@@ -38,6 +38,9 @@ const clean = (text) =>
   String(text)
     .replace(/\s+/g, " ")
     // other people's e-mail addresses must not travel into someone else's report
+    // reset / verify links carry a secret in the path; never copy it into a ticket
+    .replace(/(\/reset-password\/)\S+/g, "$1[redacted]")
+    .replace(/(\/verify\/)\S+/g, "$1[redacted]")
     .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, "[email]")
     .replace(/(password|passwd|token|secret|authorization|cookie)\s*[=:]\s*\S+/gi, "$1=[hidden]")
     .slice(0, MSG_MAX);
@@ -139,4 +142,4 @@ const snapshot = ({ email, ip } = {}) => {
   return out.sort((a, b) => (a.t < b.t ? -1 : 1));
 };
 
-module.exports = { installConsole, middleware, snapshot, record, _reset: () => { buckets.clear(); systemErrors.length = 0; } };
+module.exports = { installConsole, middleware, snapshot, record, context: () => als.getStore(), _reset: () => { buckets.clear(); systemErrors.length = 0; } };

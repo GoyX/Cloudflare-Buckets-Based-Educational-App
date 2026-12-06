@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<%- include("./partials/header.ejs", { pageTitle: 'إدارة: ' + course.title }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
+
+  <main id="main" class="wrap">
+    <header class="page-head">
+      <p class="small"><a href="/admin/courses" class="link">إدارة الدورات</a></p>
+      <h1><%= course.title %></h1>
+      <ul class="chips" style="margin-top:.25rem">
+        <li class="chip"><span class="price">$<%= course.price %></span></li>
+        <li class="chip"><svg class="i i-sm" aria-hidden="true"><use href="#i-users"/></svg><%= course.students %> طالب</li>
+        <li class="chip"><svg class="i i-sm" aria-hidden="true"><use href="#i-globe"/></svg><%= course.lang %></li>
+        <li class="chip"><svg class="i i-sm" aria-hidden="true"><use href="#i-clock"/></svg><%= course.hours %> ساعة</li>
+        <li class="chip"><svg class="i i-sm" aria-hidden="true"><use href="#i-video"/></svg><%= course.lecturesNumber %> محاضرة</li>
+      </ul>
+    </header>
+
+    <% if (typeof errors !== 'undefined' && errors) { %>
+      <div class="notice notice-error" role="alert" style="margin-bottom:1.25rem">
+        <svg class="i" aria-hidden="true"><use href="#i-alert"/></svg>
+        <ul><% errors.forEach(e => { %><li><%= e.msg %></li><% }) %></ul>
+      </div>
+    <% } %>
+    <% if (typeof error !== 'undefined' && error) { %>
+      <div class="notice notice-error" role="alert" style="margin-bottom:1.25rem"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><span><%= error %></span></div>
+    <% } %>
+
+    <div class="admin-cols">
+      <div class="stack">
+        <section class="panel stack" aria-labelledby="ch-title">
+          <h2 class="panel-title" id="ch-title">إضافة فصل</h2>
+          <form method="POST" action="/manage/<%= course._id %>/add-chapter" class="form">
+<input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <div class="field">
+              <label for="chapTitle">عنوان الفصل</label>
+              <div class="cluster" style="flex-wrap:nowrap;align-items:stretch">
+                <input type="text" name="chapTitle" id="chapTitle" required class="input grow">
+                <button type="submit" class="btn">
+                  <svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>
+                  إضافة
+                </button>
+              </div>
+            </div>
+          </form>
+        </section>
+
+        <section class="panel stack" aria-labelledby="vid-title">
+          <h2 class="panel-title" id="vid-title">إضافة فيديو</h2>
+          <% if (course.chapters.length === 0) { %>
+            <p class="muted small">أضف فصلاً أولاً ثم ارفع الفيديوهات إليه.</p>
+          <% } else { %>
+          <form method="POST" action="/manage/<%= course._id %>/add-video" id="addVideoForm" class="form">
+<input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <div class="field">
+              <label for="chapterSelect">الفصل</label>
+              <select name="chapterId" id="chapterSelect" required class="select">
+                <% course.chapters.forEach(ch => { %>
+                  <option value="<%= ch._id %>"><%= ch.chapTitle %></option>
+                <% }) %>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="videoTitle">عنوان الفيديو</label>
+              <input type="text" name="videoTitle" id="videoTitle" required class="input">
+            </div>
+
+            <div class="field">
+              <label for="videoFolderInput">مجلد الفيديو المُرمّز</label>
+              <input type="file" id="videoFolderInput" webkitdirectory directory multiple required class="input">
+              <span class="hint">اختر المجلد الناتج عن سكربت الترميز.</span>
+            </div>
+
+            <input type="hidden" name="videoId">
+            <input type="hidden" name="keyHex">
+            <input type="hidden" name="durationSeconds">
+            <input type="hidden" name="qualitiesJson">
+            <p id="uploadStatus" class="upload-status" role="status"></p>
+
+            <button type="submit" class="btn btn-block" id="addVideoSubmitBtn" disabled>
+              <svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>
+              إضافة الفيديو
+            </button>
+          </form>
+          <% } %>
+        </section>
+
+        <form method="POST" action="/admin/courses/<%= course._id %>/delete"
+              data-confirm="هل أنت متأكد من حذف هذه الدورة؟ لا يمكن التراجع عن هذا الإجراء.">
+<input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="btn btn-danger btn-sm" type="submit">
+            <svg class="i" aria-hidden="true"><use href="#i-trash"/></svg>
+            حذف الدورة
+          </button>
+        </form>
+      </div>
+
+      <section class="panel stack" aria-labelledby="content-title">
+        <h2 class="panel-title" id="content-title">محتوى الدورة</h2>
+        <% if (course.chapters.length === 0) { %>
+          <p class="muted small">لا توجد فصول بعد.</p>
+        <% } %>
+        <% course.chapters.forEach((chapter, ci) => { %>
+          <div class="sub" style="<%= ci === 0 ? 'border-top:0;padding-top:0' : '' %>">
+            <h3 style="font-size:1rem">الفصل <%= ci + 1 %>: <%= chapter.chapTitle %></h3>
+            <% if (chapter.videos.length === 0) { %>
+              <p class="faint small">لا توجد فيديوهات في هذا الفصل.</p>
+            <% } %>
+            <ul class="rows">
+              <% chapter.videos.forEach((video, vi) => { %>
+              <li>
+                <span class="grow"><span class="faint num"><%= vi + 1 %></span>&nbsp; <%= video.title %></span>
+                <form method="POST"
+                      action="/manage/<%= course._id %>/delete-video/<%= chapter._id %>/<%= video._id %>"
+                      data-confirm="حذف الفيديو: <%= video.title %>؟">
+<input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                  <button type="submit" class="btn btn-danger btn-sm btn-icon" aria-label="حذف الفيديو <%= video.title %>">
+                    <svg class="i" aria-hidden="true"><use href="#i-trash"/></svg>
+                  </button>
+                </form>
+              </li>
+              <% }) %>
+            </ul>
+          </div>
+        <% }) %>
+      </section>
+    </div>
+  </main>
+
+  <script src="<%= asset('/js/videoUpload.js') %>"></script>
+  <script src="<%= asset('/js/courseManage.js') %>"></script>
+</body>
+</html>

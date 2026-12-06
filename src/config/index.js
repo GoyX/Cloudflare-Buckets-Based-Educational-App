@@ -1,0 +1,116 @@
+/**
+ * Central, validated configuration (ASVS 13.1 config documentation, 13.3 secrets).
+ * Fails fast in production on unsafe/missing values instead of failing later at
+ * request time. Pure function of `env` so it is trivially testable.
+ */
+const path = require("path");
+
+const MIN_KEY_LENGTH = 32;
+
+const toInt = (value, fallback) => {
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) ? parsed : fallback;
+};
+
+const toBool = (value, fallback) => {
+  if (value === undefined || value === "") return fallback;
+  return ["1", "true", "yes", "on"].includes(String(value).toLowerCase());
+};
+
+// Express "trust proxy": number of hops, boolean, or a named subnet.
+const parseTrustProxy = (value) => {
+  if (value === undefined || value === "") return 1;
+  if (/^\d+$/.test(value)) return Number(value);
+  if (value === "true") return true;
+  if (value === "false") return false;
+  return value;
+};
+
+function loadConfig(env = process.env) {
+  const nodeEnv = env.NODE_ENV || "development";
+  const isProd = nodeEnv === "production";
+  const isTest = nodeEnv === "test";
+  const port = toInt(env.PORT, 3000);
+  const baseUrl = (env.BASE_URL || `http://localhost:${port}`).replace(/\/+$/, "");
+
+  const r2AccountId = env.R2_ACCOUNT_ID || "";
+  const r2Endpoint =
+    env.R2_ENDPOINT ||
+    (r2AccountId ? `https://${r2AccountId}.r2.cloudflarestorage.com` : "");
+
+  const errors = [];
+  const warnings = [];
+  const require_ = (name, ok, msg) => {
+    if (ok) return;
+    (isProd ? errors : warnings).push(`${name}: ${msg}`);
+  };
+
+  require_("MONGO_URI", !!env.MONGO_URI, "is required");
+  require_(
+    "PRIVATE_KEY",
+    typeof env.PRIVATE_KEY === "string" && env.PRIVATE_KEY.length >= MIN_KEY_LENGTH,
+    `must be a random secret of at least ${MIN_KEY_LENGTH} characters (try: node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))")`,
+  );
+  require_("BASE_URL", baseUrl.startsWith("https://"), "must be an https:// URL in production");
+  for (const key of ["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET"]) {
+    require_(key, !!env[key], "is required for video upload/playback");
+  }
+  require_("RESEND_API_KEY", !!env.RESEND_API_KEY, "is required to send verification/reset email");
+
+  if (errors.length > 0) {
+    throw new Error(`Invalid configuration:\n - ${errors.join("\n - ")}`);
+  }
+
+  return Object.freeze({
+    nodeEnv,
+    isProd,
+    isTest,
+    port,
+    baseUrl,
+    trustProxy: parseTrustProxy(env.TRUST_PROXY),
+    mongoUri: env.MONGO_URI || "",
+    privateKey: env.PRIVATE_KEY || "",
+    bcryptRounds: toInt(env.BCRYPT_ROUNDS, 12),
+    logLevel: env.LOG_LEVEL || (isTest ? "silent" : "info"),
+    uploadDir: env.UPLOAD_DIR
+      ? path.resolve(env.UPLOAD_DIR)
+      : path.join(__dirname, "..", "public", "uploads"),
+    supportTelegramUrl: env.SUPPORT_TELEGRAM_URL || "https://t.me/",
+    r2: Object.freeze({
+      accountId: r2AccountId,
+      accessKeyId: env.R2_ACCESS_KEY_ID || "",
+      secretAccessKey: env.R2_SECRET_ACCESS_KEY || "",
+      bucket: env.R2_BUCKET || "",
+      endpoint: r2Endpoint,
+      uploadUrlTtlSeconds: toInt(env.R2_UPLOAD_URL_TTL_SECONDS, 7200),
+    }),
+    mail: Object.freeze({
+      resendApiKey: env.RESEND_API_KEY || "",
+      from: env.MAIL_FROM || "OHS Academy <onboarding@resend.dev>",
+      timeoutMs: toInt(env.MAIL_TIMEOUT_MS, 10000),
+    }),
+    security: Object.freeze({
+      // Enforce by default; set CSP_REPORT_ONLY=true to roll out safely.
+      cspReportOnly: toBool(env.CSP_REPORT_ONLY, false),
+      hstsIncludeSubDomains: toBool(env.HSTS_INCLUDE_SUBDOMAINS, true),
+      rateLimitEnabled: toBool(env.RATE_LIMIT_ENABLED, !isTest),
+      loginMaxFailures: toInt(env.LOGIN_MAX_FAILURES, 5),
+      loginLockMinutes: toInt(env.LOGIN_LOCK_MINUTES, 15),
+      tokenTtlMinutes: toInt(env.TOKEN_TTL_MINUTES, 30),
+    }),
+    cache: Object.freeze({
+      sessionTtlMs: toInt(env.SESSION_CACHE_TTL_MS, 10000),
+      ownershipTtlMs: toInt(env.OWNERSHIP_CACHE_TTL_MS, 30000),
+      catalogTtlMs: toInt(env.CATALOG_CACHE_TTL_MS, 30000),
+    }),
+    warnings: Object.freeze(warnings),
+  });
+}
+
+let cached = null;
+const getConfig = () => (cached = cached || loadConfig());
+const resetConfig = () => {
+  cached = null;
+};
+
+module.exports = { loadConfig, getConfig, resetConfig, MIN_KEY_LENGTH };

@@ -1,0 +1,7 @@
+{
+  "package": "jquery",
+  "version": "3.7.1",
+  "files": {
+    "jquery.min.js": "fc9a93dd241f6b045cbff0481cf4e1901becd0e12fb45166a8f17f95823f0b1a"
+  }
+}

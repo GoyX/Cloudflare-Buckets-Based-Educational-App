@@ -1,4 +1,14 @@
 const { body } = require("express-validator");
+const { checkPassword } = require("./passwordPolicy.js");
+
+// Passwords are taken exactly as typed (ASVS 6.2.8): no .trim(). Old accounts that were saved
+// trimmed are still accepted at login (see comparePassword in auth.controllers.js).
+// Policy (ASVS 6.2.4 / 6.2.11): not a commonly used password, not derived from name/e-mail.
+const policy = (emailField, nameField) => (value, { req }) => {
+  const problem = checkPassword(value, { email: req.body[emailField] || "", userName: req.body[nameField] || "" });
+  if (problem) throw new Error(problem);
+  return true;
+};
 
 const requiredMsg = (field) => `حقل ${field} مطلوب`;
 const minMsg = (field, n) => `${field} يجب أن يكون ${n} أحرف على الأقل`;
@@ -23,13 +33,13 @@ const signupValidator = [
     .normalizeEmail(),
 
   body("password")
-    .trim()
     .notEmpty()
     .withMessage(requiredMsg("كلمة المرور"))
     .isLength({ min: 8 })
     .withMessage(minMsg("كلمة المرور", 8))
     .isLength({ max: 128 })
-    .withMessage(maxMsg("كلمة المرور", 128)),
+    .withMessage(maxMsg("كلمة المرور", 128))
+    .custom(policy("email", "userName")),
 ];
 
 const loginValidator = [
@@ -41,7 +51,11 @@ const loginValidator = [
     .withMessage("صيغة البريد الالكتروني غير صحيحة")
     .normalizeEmail(),
 
-  body("password").trim().notEmpty().withMessage(requiredMsg("كلمة المرور")),
+  body("password")
+    .notEmpty()
+    .withMessage(requiredMsg("كلمة المرور"))
+    .isLength({ max: 128 })
+    .withMessage(maxMsg("كلمة المرور", 128)),
 ];
 
 const forgotPasswordValidator = [
@@ -56,29 +70,28 @@ const forgotPasswordValidator = [
 
 const resetPasswordValidator = [
   body("password")
-    .trim()
     .notEmpty()
     .withMessage(requiredMsg("كلمة المرور"))
     .isLength({ min: 8 })
     .withMessage(minMsg("كلمة المرور", 8))
     .isLength({ max: 128 })
-    .withMessage(maxMsg("كلمة المرور", 128)),
+    .withMessage(maxMsg("كلمة المرور", 128))
+    .custom(policy("email", "userName")),
 ];
 
 const changePasswordValidator = [
   body("oldPassword")
-    .trim()
     .notEmpty()
     .withMessage(requiredMsg("كلمة المرور الحالية")),
 
   body("newPassword")
-    .trim()
     .notEmpty()
     .withMessage(requiredMsg("كلمة المرور الجديدة"))
     .isLength({ min: 8 })
     .withMessage(minMsg("كلمة المرور الجديدة", 8))
     .isLength({ max: 128 })
-    .withMessage(maxMsg("كلمة المرور الجديدة", 128)),
+    .withMessage(maxMsg("كلمة المرور الجديدة", 128))
+    .custom(policy("email", "userName")),
 ];
 
 const addCourseValidator = [

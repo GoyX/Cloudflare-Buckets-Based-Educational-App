@@ -10,17 +10,36 @@ if (!process.env.UV_THREADPOOL_SIZE) process.env.UV_THREADPOOL_SIZE = "16";
 const serverLog = require("./utils/serverLog.js");
 serverLog.installConsole();
 
+const { getConfig } = require("./config");
+let config;
+try {
+  config = getConfig();
+} catch (error) {
+  // Unsafe or missing configuration is a deploy-time bug: refuse to start.
+  if (require.main === module) {
+    process.stderr.write(`${error.message}\n`);
+    process.exit(1);
+  }
+  throw error;
+}
+const logger = require("./utils/logger.js");
 const express = require("express");
 const compression = require("compression");
 const crypto = require("crypto");
 const fs = require("fs");
 const mongoose = require("mongoose");
-const morgan = require("morgan");
 const cookieParser = require("cookie-parser");
 const connectDB = require("./utils/db.js");
 const counter = require("./utils/viewsCounter.js");
 const routes = require("./routes/routes.js");
 const protectRoute = require("./utils/jwt.js");
+const { securityHeaders } = require("./middleware/security.js");
+const csrf = require("./middleware/csrfInstance.js");
+const { limit } = require("./middleware/limit.js");
+const { rejectOperatorInjection } = require("./middleware/sanitize.js");
+const { requestContext } = require("./middleware/requestContext.js");
+const { notFound: _unusedNotFound, errorHandler } = require("./middleware/errorHandlers.js");
+const { renderError } = require("./utils/respond.js");
 const path = require("path");
 
 const app = express();
@@ -28,11 +47,15 @@ const app = express();
 const isProduction = process.env.NODE_ENV === "production";
 const publicDir = path.join(__dirname, "public");
 
-app.set("trust proxy", 1);
+app.set("trust proxy", config.trustProxy);
+app.set("query parser", "simple"); // flat query strings: no nested-object injection
 app.disable("x-powered-by");
 
 app.set("view engine", "ejs");
-app.set("views", path.join(__dirname, "/public/views"));
+// Templates live OUTSIDE the static root (they used to be downloadable at /views/*.ejs).
+app.set("views", path.join(__dirname, "views"));
+app.locals.thumbAttrs = require("./utils/storageEngine.js").thumbAttrs;
+app.locals.csrfToken = ""; // overridden per request by the CSRF middleware
 
 // Cache-busting URLs for the shared CSS/JS: asset("/styles/build.css") ->
 // "/styles/build.css?v=<hash>". A changed file gets a new URL, so versioned
@@ -84,58 +107,36 @@ app.use((req, res, next) => {
   next();
 });
 
-if (process.env.NODE_ENV !== "test") {
-  // Per-request logging used to print every static file and every video
-  // segment (several lines per second per viewer) synchronously. In
-  // production only page requests and failures are logged.
-  app.use(
-    morgan(isProduction ? "tiny" : "dev", {
-      skip: (req, res) =>
-        isProduction &&
-        res.statusCode < 400 &&
-        (req.path.startsWith("/stream/") || /\.[a-z0-9]+$/i.test(req.path)),
-    }),
-  );
-}
+// Request id + structured access log (route TEMPLATE only, so reset/verify tokens that
+// travel in the path never reach the logs; morgan printed the raw URL).
+app.use(requestContext);
 
-// Basic hardening headers. (No Content-Security-Policy on purpose: the pages
-// use inline scripts and several CDNs, so a CSP needs its own careful pass.)
-app.use((req, res, next) => {
-  res.set({
-    "X-Content-Type-Options": "nosniff",
-    "X-Frame-Options": "SAMEORIGIN",
-    "Referrer-Policy": "strict-origin-when-cross-origin",
-    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
-  });
-  if (isProduction && req.secure) {
-    res.set("Strict-Transport-Security", "max-age=15552000");
-  }
-  next();
-});
+// Liveness/readiness first: before any heavy middleware, never rate limited.
+// (route registered below, next to the original implementation)
+
+app.use(securityHeaders(config));
 
 // HTML, CSS and JS shrink by ~70-80%. Video segments are skipped: they are
 // already compressed and must not be delayed.
 app.use(
   compression({
     threshold: 1024,
+    brotli: { params: { [require("zlib").constants.BROTLI_PARAM_QUALITY]: 4 } },
     filter: (req, res) =>
       !req.path.startsWith("/stream/") && compression.filter(req, res),
   }),
 );
 
-app.use(express.urlencoded({ extended: true }));
-app.use(express.json({ limit: "2mb" }));
-
-app.use(cookieParser());
-
 const DAY = 24 * 60 * 60;
 app.use(
   express.static(publicDir, {
+    dotfiles: "ignore",
+    index: false,
     setHeaders: (res, filePath) => {
       const versioned = res.req && res.req.query && res.req.query.v;
       const rel = path.relative(publicDir, filePath).split(path.sep).join("/");
-      if (versioned) {
-        // URL changes whenever the file does, so it can never go stale.
+      if (versioned || rel.startsWith("fonts/") || rel.startsWith("js/vendor/")) {
+        // URL changes whenever the file does (or the file is a pinned vendor asset).
         res.set("Cache-Control", `public, max-age=${365 * DAY}, immutable`);
       } else if (!isProduction) {
         return;
@@ -149,14 +150,33 @@ app.use(
   }),
 );
 
+app.use(cookieParser());
+// Small bodies by default; only the upload-URL endpoint may carry thousands of paths.
+// The telemetry beacons bring their own tiny parsers (below).
+const smallJson = express.json({ limit: "64kb" });
+const uploadJson = express.json({ limit: "1mb" });
+const OWN_PARSER = new Set(["/api/vitals", "/csp-report"]);
+app.use((req, res, next) => {
+  if (OWN_PARSER.has(req.path)) return next();
+  return (req.path === "/admin/videos/upload-urls" ? uploadJson : smallJson)(req, res, next);
+});
+// extended:false => flat key/value pairs only (no qs nested-object parsing)
+app.use(express.urlencoded({ extended: false, limit: "256kb", parameterLimit: 5000 }));
+app.use(rejectOperatorInjection);
+app.use((req, res, next) => (req.path.startsWith("/stream/") || req.path === "/healthz" ? next() : csrf.middleware(req, res, next)));
+app.use((req, res, next) =>
+  req.path.startsWith("/stream/")
+    ? next()
+    : limit({ name: "global", max: 600, windowMs: 60 * 1000, enabled: config.security.rateLimitEnabled })(req, res, next),
+);
+
 // From here on: remember who each request belongs to and record failures.
 app.use(serverLog.middleware);
 
-// Diagnostic endpoint: it opens outbound SMTP connections with the mail
-// credentials, so it must not be callable by the public (it was a free way to
-// make the server do slow outbound work and to probe the mail configuration).
-app.use("/smtp-test", protectRoute.isAuth, protectRoute.checkAdmin);
-app.use(require("./routes/smtp-test.route.js"));
+// NOTE: the /smtp-test diagnostic route was removed. Mail is sent through Resend (HTTP API),
+// so an SMTP probe tested nothing the app uses, and it let any admin session make the server
+// open outbound SMTP connections with the mail credentials.
+
 const pingDatabase = () => {
   let timer;
   const timeout = new Promise((_, reject) => {
@@ -177,6 +197,42 @@ app.get("/healthz", async (req, res) => {
     connectDB().catch(() => {});
     return res.status(503).json({ success: "false" });
   }
+});
+
+const WEB_VITALS = { LCP: 60000, FCP: 60000, TTFB: 60000, INP: 60000, CLS: 10 };
+const normalizeMetricPath = (p) => {
+  if (typeof p !== "string" || !/^\/[A-Za-z0-9/_.:-]{0,100}$/.test(p)) return "other";
+  const segments = p.split("/");
+  if (/^(reset-password|verify)$/.test(segments[1] || "") && segments.length > 2) return `/${segments[1]}/:token`;
+  return segments
+    .map((seg) => {
+      if (/^[0-9a-f]{24}$/i.test(seg)) return ":id";
+      if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(seg)) return ":id";
+      if (/^\d+$/.test(seg)) return ":n";
+      if (/^[A-Za-z0-9_-]{32,}$/.test(seg)) return ":token";
+      return seg;
+    })
+    .join("/");
+};
+const beaconLimit = limit({ name: "beacon", max: 60, windowMs: 60 * 1000, enabled: config.security.rateLimitEnabled, json: true });
+app.post("/api/vitals", beaconLimit, express.json({ type: ["application/json", "text/plain"], limit: "2kb" }), rejectOperatorInjection, (req, res) => {
+  const { name, value } = req.body || {};
+  const max = WEB_VITALS[name];
+  if (max === undefined || typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > max) return res.sendStatus(400);
+  logger.info("web_vital", { metric: name, value: Math.round(value * 1000) / 1000, path: normalizeMetricPath(req.body.path) });
+  return res.sendStatus(204);
+});
+app.post("/csp-report", beaconLimit, express.json({ type: ["application/csp-report", "application/json"], limit: "8kb" }), (req, res) => {
+  const r = (req.body && req.body["csp-report"]) || {};
+  const clip = (v) => (typeof v === "string" ? v.slice(0, 200) : undefined);
+  logger.warn("csp.violation", { directive: clip(r["violated-directive"]), blocked: clip(r["blocked-uri"]), page: clip(String(r["document-uri"] || "").split("?")[0]), source: clip(r["source-file"]) });
+  return res.sendStatus(204);
+});
+
+// Per-user HTML must be revalidated by the browser (media endpoints set their own policy).
+app.use((req, res, next) => {
+  if (!req.path.startsWith("/stream/") && !res.getHeader("Cache-Control")) res.setHeader("Cache-Control", "private, no-cache");
+  next();
 });
 
 app.use(counter.count);
@@ -212,83 +268,69 @@ app.use((req, res) => {
   });
 });
 
-const escapeHtml = (value) =>
-  String(value).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
+app.use(errorHandler);
 
-app.use((err, req, res, next) => {
-  console.error("Unhandled error:", err);
+// Last-resort process handlers: all route handlers are wrapped, so a stray rejection is a
+// bug in background work. Record it and keep serving; crash on truly unknown exceptions.
+process.on("unhandledRejection", (reason) =>
+  logger.error("process.unhandled_rejection", { err: reason instanceof Error ? reason : new Error(String(reason)) }),
+);
 
-  const message =
-    err.code === "LIMIT_FILE_SIZE"
-      ? "حجم الملف يتجاوز الحد المسموح به (5 MB)"
-      : err.message || "حدث خطأ داخلي";
-
-  res.status(err.status || 500);
-  const renderData = {
-    css: "error.css",
-    error: message,
-    back: req.headers.referer || "/",
-    user: req.user || null,
-  };
-
-  res.render("error", renderData, (renderErr, html) => {
-    if (renderErr) {
-      return res.send(
-        `<html><head><meta charset="utf-8"><title>Error</title></head><body><h1>${escapeHtml(message)}</h1><a href="${escapeHtml(renderData.back)}">العودة</a></body></html>`,
-      );
-    }
-    res.send(html);
-  });
-});
-
-const PORT = process.env.PORT || 3000;
-
-connectDB()
-  .then((conn) => {
-    if (!conn) {
-      console.error("Could not connect to MongoDB. Exiting.");
-      process.exit(1);
-    }
-    const server = app.listen(PORT, "0.0.0.0", () => {
-      console.log(
-        `Server running on port ${PORT} [${process.env.NODE_ENV || "development"}]`,
-      );
-    });
-
-    // Reverse proxies / load balancers keep connections open for up to a
-    // minute. Node's default (5s) closes them first, which shows up as
-    // random 502s and dropped video segments. Stay open longer than they do.
-    server.keepAliveTimeout = 65 * 1000;
-    server.headersTimeout = 66 * 1000;
-
-    // Deploys and restarts send SIGTERM: finish what's in flight, save the
-    // pending view count, then exit.
-    let shuttingDown = false;
-    const shutdown = (signal) => {
-      if (shuttingDown) return;
-      shuttingDown = true;
-      console.log(`${signal} received, shutting down gracefully...`);
-
-      const forceExit = setTimeout(() => process.exit(0), 8000);
-      forceExit.unref();
-
-      server.close(async () => {
-        try {
-          await counter.flush();
-          await mongoose.disconnect();
-        } catch (error) {
-          console.error("Shutdown cleanup error:", error);
-        }
-        process.exit(0);
-      });
-      if (typeof server.closeIdleConnections === "function") {
-        server.closeIdleConnections();
+const start = () => {
+  const PORT = config.port;
+  connectDB()
+    .then((conn) => {
+      if (!conn) {
+        console.error("Could not connect to MongoDB. Exiting.");
+        process.exit(1);
       }
-    };
-    process.on("SIGTERM", () => shutdown("SIGTERM"));
-    process.on("SIGINT", () => shutdown("SIGINT"));
-  })
-  .catch((err) => {
-    console.error("Startup error:", err);
-    process.exit(1);
-  });
+      for (const warning of config.warnings) logger.warn("config.warning", { warning });
+      const server = app.listen(PORT, "0.0.0.0", () => {
+        logger.info("server.listening", { port: PORT, env: config.nodeEnv });
+      });
+      // Reverse proxies / load balancers keep connections open for up to a
+      // minute. Node's default (5s) closes them first, which shows up as
+      // random 502s and dropped video segments. Stay open longer than they do.
+      server.keepAliveTimeout = 65 * 1000;
+      server.headersTimeout = 66 * 1000;
+      counter.start && counter.start();
+      // Deploys and restarts send SIGTERM: finish what's in flight, save the
+      // pending view count, then exit.
+      let shuttingDown = false;
+      const shutdown = (signal, exitCode = 0) => {
+        if (shuttingDown) return;
+        shuttingDown = true;
+        logger.info("server.shutting_down", { signal });
+        const forceExit = setTimeout(() => process.exit(exitCode || 1), 8000);
+        forceExit.unref();
+        server.close(async () => {
+          try {
+            await counter.flush();
+            await mongoose.disconnect();
+          } catch (error) {
+            console.error("Shutdown cleanup error:", error);
+          }
+          process.exit(exitCode);
+        });
+        if (typeof server.closeIdleConnections === "function") {
+          server.closeIdleConnections();
+        }
+      };
+      process.on("SIGTERM", () => shutdown("SIGTERM"));
+      process.on("SIGINT", () => shutdown("SIGINT"));
+      process.on("uncaughtException", (err) => {
+        logger.error("process.uncaught_exception", { err });
+        shutdown("uncaughtException", 1);
+      });
+    })
+    .catch((err) => {
+      console.error("Startup error:", err);
+      process.exit(1);
+    });
+};
+
+// Importing this file (tests) must not open ports or connect to the database.
+if (require.main === module) start();
+
+module.exports = app;
+module.exports.normalizeMetricPath = normalizeMetricPath;

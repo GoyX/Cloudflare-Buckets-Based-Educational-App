@@ -35,3 +35,8 @@ function fallbackCopy(text, done) {
   }
   document.body.removeChild(area);
 }
+
+// Replaces the inline onclick="copyToClipboard()" attributes (blocked by the CSP).
+document.addEventListener("click", (event) => {
+  if (event.target.closest && event.target.closest("[data-copy-user-id]")) copyToClipboard();
+});

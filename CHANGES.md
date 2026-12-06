@@ -1,3 +1,30 @@
+# v3: security & performance hardening (on top of the support-center update)
+
+Everything below is additive to the previous update: routes, features, the in-memory rate limiter,
+`serverLog`, app status, support center and change-password all behave as before unless noted.
+Full detail: `docs/ASSESSMENT-REPORT-v3.md`, `docs/MIGRATION-v3.md`.
+
+- **Dependencies**: 17 advisories (5 critical) -> 0 in the production tree (Express 4.22, Mongoose 7.8.14,
+  Multer 2, bcrypt 6; `morgan` and `nodemailer` removed).
+- **Browser security**: CSP (`script-src 'self'`, no inline scripts), HSTS, nosniff, frame-ancestors, COOP/CORP,
+  Permissions-Policy; CSRF token + Fetch-Metadata on every POST (21 forms); logout is POST-only.
+- **No third-party origins**: video player (`@videojs/cdn@10.7.0`, pinned), jQuery (admin add-course only) and
+  both font families (SIL OFL) are self-hosted by `scripts/copy-vendor-assets.js` with SHA-256 manifests.
+  The old `cdn.jsdelivr.net/npm/@videojs/html/cdn/...` URL does not exist in any stable release.
+- **Auth**: fails closed when the session store is down (it used to log "failing open"); reset/verify links carry a
+  256-bit random token and only its SHA-256 is stored (no schema change); uniform login timing; forgot-password
+  throttle no longer reveals which e-mails exist; password policy (common-password list, no name/e-mail) on signup,
+  reset and change-password; passwords are no longer trimmed (old trimmed passwords still log in).
+- **Admin integrity**: enrolment counters can't drift or go negative; session revoke is scoped to the user in the
+  URL; deleting a course removes its thumbnails; privileged actions write audit events.
+- **Uploads**: images are decoded with `sharp` (pixel cap, EXIF stripped) and stored as WebP 1280/480 with `srcset`.
+- **Ops**: `/smtp-test` removed; templates moved to `src/views` (they were downloadable at `/views/*.ejs`);
+  structured JSON logs + request ids; `serverLog` redacts token paths; validated config (refuses to start in
+  production with a weak `PRIVATE_KEY`, non-https `BASE_URL`, ...); `.env.example`, fixed `.gitignore`, CI, Dependabot.
+- **Tests**: 52 (`npm test`, ~5 s, no external services).
+
+---
+
 # Update: support center, player fit, profile
 
 - **Support page `/support`** (open to everyone; signed-in students are recognised automatically):

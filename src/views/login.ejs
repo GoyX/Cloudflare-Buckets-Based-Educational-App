@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<%- include("./partials/header.ejs", { pageTitle: 'تسجيل الدخول' }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
+
+  <main id="main" class="wrap-form auth">
+    <div class="panel auth-card">
+      <header class="auth-head">
+        <img src="/icons/favicon-96x96.png" width="56" height="56" alt="" />
+        <h1>تسجيل الدخول</h1>
+        <p class="muted small">أدخل بياناتك لمتابعة دروسك من حيث توقفت.</p>
+      </header>
+
+      <% if (typeof errors !== 'undefined' && errors) { %>
+        <div class="notice notice-error" role="alert">
+          <svg class="i" aria-hidden="true"><use href="#i-alert"/></svg>
+          <ul><% errors.forEach(e => { %><li><%= e.msg %></li><% }) %></ul>
+        </div>
+      <% } %>
+      <% if (typeof error !== 'undefined' && error) { %>
+        <div class="notice notice-error" role="alert"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><span><%= error %></span></div>
+      <% } %>
+      <% if (typeof note !== 'undefined' && note) { %>
+        <div class="notice notice-ok" role="status"><svg class="i" aria-hidden="true"><use href="#i-check-circle"/></svg><span><%= note %></span></div>
+      <% } %>
+
+      <form method="POST" data-submit-once action="/login" class="form">
+<input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <div class="field">
+          <label for="loginEmail">البريد الإلكتروني</label>
+          <input type="email" name="email" id="loginEmail" class="input" dir="ltr" placeholder="name@example.com"
+                 value="<%= typeof req !== 'undefined' && req.body ? (req.body.email || '') : '' %>"
+                 required autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false">
+        </div>
+
+        <div class="field">
+          <label for="loginPassword">كلمة المرور</label>
+          <div class="input-wrap">
+            <input type="password" name="password" id="loginPassword" class="input" required minlength="8" autocomplete="current-password">
+            <button type="button" class="input-toggle" data-toggle-password="#loginPassword" aria-label="إظهار كلمة المرور" aria-pressed="false">
+              <svg class="i" aria-hidden="true"><use href="#i-eye"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <a href="/forgot-password" class="link small" style="justify-self:start">نسيت كلمة المرور؟</a>
+
+        <button type="submit" class="btn btn-block">تسجيل الدخول</button>
+      </form>
+
+      <p class="auth-foot">ليس لديك حساب؟ <a href="/signup" class="link">إنشاء حساب</a></p>
+    </div>
+  </main>
+</body>
+</html>
