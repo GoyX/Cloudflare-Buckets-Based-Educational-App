@@ -38,6 +38,21 @@ function loadConfig(env = process.env) {
     env.R2_ENDPOINT ||
     (r2AccountId ? `https://${r2AccountId}.r2.cloudflarestorage.com` : "");
 
+  // Optional CDN origin for HLS segments (an R2 custom domain). Must be https.
+  // Anything else is ignored so a typo can never break playback: segments then
+  // simply keep flowing through this server.
+  let r2PublicBaseUrl = "";
+  if (env.R2_PUBLIC_BASE_URL) {
+    try {
+      const u = new URL(env.R2_PUBLIC_BASE_URL.trim());
+      if (u.protocol === "https:" && !u.username && !u.password) {
+        r2PublicBaseUrl = `${u.origin}${u.pathname.replace(/\/+$/, "")}`;
+      }
+    } catch {
+      /* ignored on purpose */
+    }
+  }
+
   const errors = [];
   const warnings = [];
   const require_ = (name, ok, msg) => {
@@ -75,6 +90,15 @@ function loadConfig(env = process.env) {
     uploadDir: env.UPLOAD_DIR
       ? path.resolve(env.UPLOAD_DIR)
       : path.join(__dirname, "..", "public", "uploads"),
+    // Where course thumbnails live. Hosts with an ephemeral disk (Render free tier,
+    // most PaaS) lose local files on every restart, so production defaults to R2.
+    // THUMBNAIL_STORAGE=disk forces the local folder (UPLOAD_DIR).
+    thumbnailStorage:
+      env.THUMBNAIL_STORAGE === "disk" || env.THUMBNAIL_STORAGE === "r2"
+        ? env.THUMBNAIL_STORAGE
+        : isProd && env.R2_BUCKET
+          ? "r2"
+          : "disk",
     supportTelegramUrl: env.SUPPORT_TELEGRAM_URL || "https://t.me/",
     r2: Object.freeze({
       accountId: r2AccountId,
@@ -82,6 +106,7 @@ function loadConfig(env = process.env) {
       secretAccessKey: env.R2_SECRET_ACCESS_KEY || "",
       bucket: env.R2_BUCKET || "",
       endpoint: r2Endpoint,
+      publicBaseUrl: r2PublicBaseUrl,
       uploadUrlTtlSeconds: toInt(env.R2_UPLOAD_URL_TTL_SECONDS, 7200),
     }),
     mail: Object.freeze({

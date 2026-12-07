@@ -6,6 +6,7 @@ const crypto = require("crypto");
 const { getConfig } = require("../config");
 const { HttpError } = require("./httpError.js");
 const logger = require("./logger.js");
+const { putObject, deleteObject } = require("./videoDelivery.js");
 
 /**
  * Course thumbnails.
@@ -33,6 +34,12 @@ const upload = multer({
 });
 
 const FILE_RE = /^[a-f0-9]{32}(-480)?\.webp$/;
+
+// R2 storage mode (see config.thumbnailStorage). Thumbnails never change once
+// written (random names), so they are cached for a year everywhere.
+const THUMB_CACHE_CONTROL = "public, max-age=31536000, immutable";
+const thumbKey = (name) => `thumbs/${name}`;
+const usesR2 = () => getConfig().thumbnailStorage === "r2";
 const smallVariantOf = (name) => name.replace(/\.webp$/, `-${SMALL_WIDTH}.webp`);
 
 const encode = (buffer, width) =>
@@ -53,9 +60,16 @@ const saveThumbnail = async (file, requestId) => {
     if (!ALLOWED_FORMATS.has(meta.format)) throw new Error(`unsupported format ${meta.format}`);
 
     const name = `${crypto.randomBytes(16).toString("hex")}.webp`;
+    const [full, small] = await Promise.all([encode(file.buffer, FULL_WIDTH), encode(file.buffer, SMALL_WIDTH)]);
+    if (usesR2()) {
+      await Promise.all([
+        putObject(thumbKey(name), full, "image/webp", THUMB_CACHE_CONTROL),
+        putObject(thumbKey(smallVariantOf(name)), small, "image/webp", THUMB_CACHE_CONTROL),
+      ]);
+      return name;
+    }
     const dir = getConfig().uploadDir;
     await fs.mkdir(dir, { recursive: true });
-    const [full, small] = await Promise.all([encode(file.buffer, FULL_WIDTH), encode(file.buffer, SMALL_WIDTH)]);
     await Promise.all([
       fs.writeFile(path.join(dir, name), full, { flag: "wx" }),
       fs.writeFile(path.join(dir, smallVariantOf(name)), small, { flag: "wx" }),
@@ -70,9 +84,19 @@ const saveThumbnail = async (file, requestId) => {
 /** Best-effort removal (course deleted / save failed). Only touches names we generated. */
 const deleteThumbnail = async (name) => {
   if (typeof name !== "string" || !FILE_RE.test(name)) return; // legacy/unknown names are left alone
+  const variants = [name, smallVariantOf(name)];
+  // Remove from both places: a course made before the switch to R2 may still
+  // have local files, and a missing object is not an error.
+  if (usesR2()) {
+    await Promise.all(
+      variants.map((f) =>
+        deleteObject(thumbKey(f)).catch((err) => logger.warn("upload.delete_failed", { file: f, err })),
+      ),
+    );
+  }
   const dir = getConfig().uploadDir;
   await Promise.all(
-    [name, smallVariantOf(name)].map((f) =>
+    variants.map((f) =>
       fs.unlink(path.join(dir, f)).catch((err) => err.code !== "ENOENT" && logger.warn("upload.delete_failed", { file: f, err })),
     ),
   );
@@ -91,4 +115,4 @@ const thumbAttrs = (name, sizes) => {
   return set ? `srcset="${set}" sizes="${String(sizes).replace(/"/g, "")}"` : "";
 };
 
-module.exports = { thumbAttrs, upload, saveThumbnail, deleteThumbnail, thumbSrc, thumbSrcset, MAX_BYTES };
+module.exports = { thumbAttrs, upload, saveThumbnail, deleteThumbnail, thumbSrc, thumbSrcset, thumbKey, usesR2, FILE_RE, THUMB_CACHE_CONTROL, MAX_BYTES };

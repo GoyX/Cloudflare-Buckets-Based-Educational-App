@@ -14,6 +14,7 @@ const WatchControllers = wrapController(require("../controllers/watch.controller
 const StreamControllers = wrapController(require("../controllers/stream.controllers.js"));
 const UploadControllers = wrapController(require("../controllers/upload.controllers.js"));
 const SecurityControllers = wrapController(require("../controllers/security.controllers.js"));
+const DiagnosticsControllers = wrapController(require("../controllers/diagnostics.controllers.js"));
 
 const validator = require("../utils/validator.js");
 const rawProtect = require("../utils/jwt.js");
@@ -136,6 +137,14 @@ router.post(
   ...adminGuardApi,
   limit({ name: "admin-api", max: 300, windowMs: 60 * 1000, enabled: getConfig().security.rateLimitEnabled, json: true }),
   UploadControllers.getUploadUrlsPOST,
+);
+
+// Makes outbound connections to R2: admin only and throttled.
+router.get(
+  "/admin/diagnostics",
+  ...adminGuard,
+  limit({ name: "admin-diagnostics", max: 6, windowMs: 60 * 1000, enabled: getConfig().security.rateLimitEnabled }),
+  DiagnosticsControllers.diagnosticsGET,
 );
 
 router.get("/dashboard", ...adminGuard, AdminControllers.dashboardGET);

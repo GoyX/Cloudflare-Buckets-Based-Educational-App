@@ -150,6 +150,12 @@ app.use(
   }),
 );
 
+// Thumbnails stored in R2 (ephemeral-disk hosts). Placed with the static files,
+// before cookies/CSRF/rate limiting, because it is just as public and cheap.
+app.get("/uploads/:name", (req, res, next) =>
+  require("./controllers/thumbnail.controllers.js").thumbnailGET(req, res, next).catch(next),
+);
+
 app.use(cookieParser());
 // Small bodies by default; only the upload-URL endpoint may carry thousands of paths.
 // The telemetry beacons bring their own tiny parsers (below).

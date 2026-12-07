@@ -16,6 +16,8 @@ const helmet = require("helmet");
  */
 const buildCsp = (config) => {
   const r2Origin = config.r2.endpoint ? new URL(config.r2.endpoint).origin : null;
+  // Optional CDN for HLS segments: hls.js fetches them with XHR/fetch.
+  const cdnOrigin = config.r2.publicBaseUrl ? new URL(config.r2.publicBaseUrl).origin : null;
   const directives = {
     defaultSrc: ["'self'"],
     scriptSrc: ["'self'"],
@@ -24,7 +26,7 @@ const buildCsp = (config) => {
     fontSrc: ["'self'", "data:"],
     imgSrc: ["'self'", "data:", "blob:"],
     mediaSrc: ["'self'", "blob:"],
-    connectSrc: ["'self'", ...(r2Origin ? [r2Origin] : [])],
+    connectSrc: ["'self'", ...(r2Origin ? [r2Origin] : []), ...(cdnOrigin ? [cdnOrigin] : [])],
     workerSrc: ["'self'", "blob:"],
     manifestSrc: ["'self'"],
     frameSrc: ["'none'"],

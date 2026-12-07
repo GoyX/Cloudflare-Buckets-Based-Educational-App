@@ -50,6 +50,19 @@ async function main() {
             AllowedHeaders: ["content-type"],
             MaxAgeSeconds: 3600,
           },
+          // Only when segments are served from an R2 custom domain (R2_PUBLIC_BASE_URL):
+          // the player then reads encrypted segments straight from that domain.
+          ...(process.env.R2_PUBLIC_BASE_URL
+            ? [
+                {
+                  AllowedOrigins: origins,
+                  AllowedMethods: ["GET", "HEAD"],
+                  AllowedHeaders: ["range"],
+                  ExposeHeaders: ["content-length", "content-range", "etag"],
+                  MaxAgeSeconds: 86400,
+                },
+              ]
+            : []),
         ],
       },
     }),

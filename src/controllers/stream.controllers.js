@@ -1,4 +1,5 @@
 const { pipeline } = require("stream");
+const { getConfig } = require("../config");
 const Course = require("../models/course.js");
 const User = require("../models/user.js");
 const connectDB = require("../utils/db.js");
@@ -145,7 +146,7 @@ const noStore = (res) => res.set("Cache-Control", "no-store, private");
 // or sends it without the login cookie, and playback dies at the key. The key
 // is always served by this app for this video, so pin it to a same-origin path
 // at serve time. The key URI of any other video is never honoured.
-const rewritePlaylist = (buf, prefix, videoId) => {
+const rewritePlaylist = (buf, prefix, videoId, segmentPrefix) => {
   const keyUri = `/stream/${videoId}/key`;
   return buf
     .toString("utf8")
@@ -159,6 +160,8 @@ const rewritePlaylist = (buf, prefix, videoId) => {
         }
         return line;
       }
+      // Optional CDN: only media segments move; playlists and the key stay here.
+      if (segmentPrefix && /\.ts(\?.*)?$/.test(trimmed)) return `${segmentPrefix}${trimmed}`;
       return `${prefix}${trimmed}`;
     })
     .join("\n");
@@ -194,7 +197,11 @@ const qualityPlaylistGET = async (req, res) => {
     const buf = await getPlaylistBuffer(
       videoObjectKey(videoId, `${quality}/playlist.m3u8`),
     );
-    const rewritten = rewritePlaylist(buf, `/stream/${videoId}/${quality}/`, videoId);
+    const publicBase = getConfig().r2.publicBaseUrl;
+    const segmentPrefix = publicBase
+      ? `${publicBase}/${videoObjectKey(videoId, `${quality}/`)}`
+      : undefined;
+    const rewritten = rewritePlaylist(buf, `/stream/${videoId}/${quality}/`, videoId, segmentPrefix);
 
     noStore(res).type("application/vnd.apple.mpegurl").send(rewritten);
   } catch (error) {
