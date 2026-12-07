@@ -139,16 +139,30 @@ const loadOwnedVideo = async (req, videoId) => {
 
 const noStore = (res) => res.set("Cache-Control", "no-store, private");
 
-const rewritePlaylist = (buf, prefix) =>
-  buf
+// Playlists are encoded once with an absolute key URL built from BASE_URL at
+// that moment. If the site is later opened on another host (www vs apex, an old
+// domain, http), the browser blocks that key request (CSP connect-src 'self')
+// or sends it without the login cookie, and playback dies at the key. The key
+// is always served by this app for this video, so pin it to a same-origin path
+// at serve time. The key URI of any other video is never honoured.
+const rewritePlaylist = (buf, prefix, videoId) => {
+  const keyUri = `/stream/${videoId}/key`;
+  return buf
     .toString("utf8")
     .split("\n")
     .map((line) => {
       const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith("#")) return line;
+      if (!trimmed) return line;
+      if (trimmed.startsWith("#")) {
+        if (/^#EXT-X-(SESSION-)?KEY:/.test(trimmed) && /URI="/.test(line)) {
+          return line.replace(/URI="[^"]*"/, `URI="${keyUri}"`);
+        }
+        return line;
+      }
       return `${prefix}${trimmed}`;
     })
     .join("\n");
+};
 
 const masterPlaylistGET = async (req, res) => {
   try {
@@ -158,7 +172,7 @@ const masterPlaylistGET = async (req, res) => {
     if (!owned) return res.sendStatus(403);
 
     const buf = await getPlaylistBuffer(videoObjectKey(videoId, "master.m3u8"));
-    const rewritten = rewritePlaylist(buf, `/stream/${videoId}/`);
+    const rewritten = rewritePlaylist(buf, `/stream/${videoId}/`, videoId);
 
     noStore(res).type("application/vnd.apple.mpegurl").send(rewritten);
   } catch (error) {
@@ -180,7 +194,7 @@ const qualityPlaylistGET = async (req, res) => {
     const buf = await getPlaylistBuffer(
       videoObjectKey(videoId, `${quality}/playlist.m3u8`),
     );
-    const rewritten = rewritePlaylist(buf, `/stream/${videoId}/${quality}/`);
+    const rewritten = rewritePlaylist(buf, `/stream/${videoId}/${quality}/`, videoId);
 
     noStore(res).type("application/vnd.apple.mpegurl").send(rewritten);
   } catch (error) {
@@ -232,4 +246,4 @@ const keyGET = async (req, res) => {
   }
 };
 
-module.exports = { masterPlaylistGET, qualityPlaylistGET, segmentGET, keyGET };
+module.exports = { masterPlaylistGET, qualityPlaylistGET, segmentGET, keyGET, rewritePlaylist };
