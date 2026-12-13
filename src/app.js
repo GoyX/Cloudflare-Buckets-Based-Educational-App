@@ -150,6 +150,22 @@ app.use(
   }),
 );
 
+// Self-removing service worker. A worker from an earlier test build may still be installed in some
+// browsers; with /sw.js returning 404 it just lingers and keeps asking. This version unregisters
+// itself, clears its caches and reloads open tabs, then nothing asks for it again.
+app.get("/sw.js", (req, res) => {
+  res.set({ "Cache-Control": "no-store", "Content-Type": "text/javascript; charset=utf-8", "Service-Worker-Allowed": "/" });
+  res.send(`self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (event) => {
+  event.waitUntil((async () => {
+    for (const key of await caches.keys()) await caches.delete(key);
+    await self.registration.unregister();
+    for (const client of await self.clients.matchAll({ type: "window" })) client.navigate(client.url).catch(() => {});
+  })());
+});
+`);
+});
+
 // Thumbnails stored in R2 (ephemeral-disk hosts). Placed with the static files,
 // before cookies/CSRF/rate limiting, because it is just as public and cheap.
 app.get("/uploads/:name", (req, res, next) =>
@@ -197,7 +213,9 @@ const pingDatabase = () => {
 app.get("/healthz", async (req, res) => {
   try {
     await pingDatabase();
-    return res.status(200).json({ success: "true" });
+    // R2 state is informational only: failing health on a Cloudflare incident would just make the host
+      // restart-loop a healthy process.
+      return res.status(200).json({ success: "true", r2: require("./utils/videoDelivery.js").getHealth() });
   } catch (error) {
     console.error("healthz: database check failed:", error.message);
     connectDB().catch(() => {});

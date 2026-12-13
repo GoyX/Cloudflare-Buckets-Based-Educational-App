@@ -29,8 +29,11 @@ for (const key of [
 // meant 2-3 attempts took 16-24s, longer than the player waits (hls.js gives up
 // on a manifest after 10s and on a segment after 20s), so viewers saw a black
 // screen even when the next attempt would have worked. Fail fast, retry more.
-const CONNECTION_TIMEOUT_MS = 3000; // time allowed to open a socket to R2
-const REQUEST_TIMEOUT_MS = 30000; // idle-socket timeout while talking to R2
+// 8 s by default. A 3 s limit failed requests on a path that was merely slow to connect (your support
+// ticket: "did not establish a connection ... within the configured timeout of 3000 ms"), and every
+// retry then waited another 3 s. Tune with R2_CONNECT_TIMEOUT_MS (e.g. 3000 restores the old value).
+const CONNECTION_TIMEOUT_MS = Number(process.env.R2_CONNECT_TIMEOUT_MS) || 8000; // time allowed to open a socket to R2
+const REQUEST_TIMEOUT_MS = Number(process.env.R2_REQUEST_TIMEOUT_MS) || 30000; // idle-socket timeout while talking to R2
 
 // Our own retry loop (the SDK's built-in one is disabled below, see maxAttempts).
 const MAX_ATTEMPTS = 4;
@@ -52,7 +55,8 @@ const PLAYLIST_CACHE_MAX_ENTRIES = 1000;
 // ---------------------------------------------------------------------------
 // R2 client (one shared instance)
 // ---------------------------------------------------------------------------
-const r2 = new S3Client({
+let makeClient = () =>
+  new S3Client({
   region: "auto",
   endpoint:
     process.env.R2_ENDPOINT ||
@@ -79,9 +83,71 @@ const r2 = new S3Client({
     connectionTimeout: CONNECTION_TIMEOUT_MS,
     requestTimeout: REQUEST_TIMEOUT_MS,
   }),
-});
+  });
+// `let`, because it is REPLACED when the connection pool looks broken (see "Self-healing" below).
+// Every use reads this binding at call time, so a rebuilt client is picked up immediately.
+let r2 = makeClient();
 
 const BUCKET = process.env.R2_BUCKET;
+
+// ---------------------------------------------------------------------------
+// Self-healing
+// ---------------------------------------------------------------------------
+// Before, one client and one connection pool lived for the whole process: if that pool went bad the
+// only cure was a restart. After a run of CONNECTION failures (timeouts, resets, DNS errors) we throw
+// the client and its pool away and build a fresh one. R2 answering with an HTTP error (404/5xx) does
+// NOT count: that means the connection works.
+const HEAL_AFTER_FAILURES = Number(process.env.R2_HEAL_AFTER_FAILURES) || 5;
+const HEAL_WINDOW_MS = 30000;
+const HEAL_COOLDOWN_MS = 20000;
+const OLD_CLIENT_GRACE_MS = 30000; // let in-flight streams on the old pool finish before closing it
+const health = { failures: [], resets: 0, lastResetAt: 0, lastFailureAt: 0, lastSuccessAt: 0 };
+
+const isConnectivityError = (error) =>
+  !!error && statusOf(error) === undefined && (error.name === "TimeoutError" || TRANSIENT_CODES.has(error.code));
+
+const resetClient = (reason) => {
+  const old = r2;
+  r2 = makeClient();
+  health.resets += 1;
+  health.lastResetAt = Date.now();
+  health.failures = [];
+  console.warn(`[r2] rebuilt the R2 client and connection pool (${reason}); reset #${health.resets}`);
+  const timer = setTimeout(() => {
+    try {
+      old.destroy();
+    } catch (error) {
+      console.warn("[r2] closing the old client failed:", error.message);
+    }
+  }, OLD_CLIENT_GRACE_MS);
+  if (timer.unref) timer.unref();
+};
+
+const noteFailure = (error) => {
+  if (!isConnectivityError(error)) return;
+  const now = Date.now();
+  health.lastFailureAt = now;
+  health.failures = health.failures.filter((t) => now - t < HEAL_WINDOW_MS);
+  health.failures.push(now);
+  if (health.failures.length >= HEAL_AFTER_FAILURES && now - health.lastResetAt > HEAL_COOLDOWN_MS) {
+    resetClient(`${health.failures.length} connection failures in ${HEAL_WINDOW_MS / 1000}s`);
+  }
+};
+
+const noteSuccess = () => {
+  health.lastSuccessAt = Date.now();
+  health.failures = [];
+};
+
+/** For /healthz and diagnostics. */
+const getHealth = () => ({
+  resets: health.resets,
+  recentFailures: health.failures.length,
+  lastFailureAt: health.lastFailureAt || null,
+  lastSuccessAt: health.lastSuccessAt || null,
+  lastResetAt: health.lastResetAt || null,
+  connectTimeoutMs: CONNECTION_TIMEOUT_MS,
+});
 
 // Every R2 call goes through here so tests can swap the network out.
 let send = (command) => r2.send(command);
@@ -148,10 +214,14 @@ const withRetry = async (label, fn) => {
   let lastError;
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    const attemptStartedAt = Date.now();
     try {
-      return await fn();
+      const result = await fn();
+      noteSuccess();
+      return result;
     } catch (error) {
       lastError = error;
+      noteFailure(error);
 
       const outOfAttempts = attempt === MAX_ATTEMPTS;
       const outOfBudget = Date.now() - startedAt >= RETRY_BUDGET_MS;
@@ -161,7 +231,7 @@ const withRetry = async (label, fn) => {
         Math.min(RETRY_BASE_DELAY_MS * 2 ** (attempt - 1), RETRY_MAX_DELAY_MS) +
         Math.random() * 150;
       console.warn(
-        `[r2] ${label} failed (${error.name || error.code}); retry ${attempt}/${MAX_ATTEMPTS - 1} in ${Math.round(delay)}ms`,
+        `[r2] ${label} failed (${error.name || error.code}) after ${Date.now() - attemptStartedAt}ms; retry ${attempt}/${MAX_ATTEMPTS - 1} in ${Math.round(delay)}ms`,
       );
       await sleep(delay);
     }
@@ -324,6 +394,16 @@ const invalidatePlaylistCache = (videoId) => {
 };
 
 module.exports = {
+  getHealth,
+  resetClient,
+  _setClientFactoryForTests: (factory) => {
+    makeClient = factory;
+    r2 = factory();
+    send = (command) => r2.send(command);
+    health.failures = [];
+    health.resets = 0;
+    health.lastResetAt = 0;
+  },
   videoObjectKey,
   sanitizeRelativePath,
   getUploadUrl,

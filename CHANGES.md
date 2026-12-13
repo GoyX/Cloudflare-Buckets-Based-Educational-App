@@ -1,3 +1,18 @@
+# v3.1: merge fixes on top of the latest snapshot
+
+- **Regression fixed:** `src/public/views` (29 stale template copies) was back inside the static web root, so
+  `/views/login.ejs` etc. returned **200** again. Removed; a test now guards it. Also removed the dead
+  `src/routes/smtp-test.route.js` (unmounted, and it `require`d the no-longer-installed `nodemailer`).
+- **R2 self-healing re-applied** to the current `videoDelivery.js` (it was missing from the latest snapshot): after
+  `R2_HEAL_AFTER_FAILURES` (default 5) *connection* failures within 30 s the client and connection pool are rebuilt;
+  HTTP answers from R2 never trigger it. `/healthz` now includes `r2: { resets, recentFailures, ... }` (informational).
+- **Connect timeout:** default is 8000 ms again (the snapshot had 3000 ms, which is what your support ticket shows
+  failing). Set `R2_CONNECT_TIMEOUT_MS=3000` to restore the old value. Failed attempts now log how long they took.
+- `/sw.js` serves a self-removing service worker (cleans up leftovers from earlier test builds).
+- Tests: 75 (added resilience + regression tests).
+
+---
+
 # v3: security & performance hardening (on top of the support-center update)
 
 Everything below is additive to the previous update: routes, features, the in-memory rate limiter,
