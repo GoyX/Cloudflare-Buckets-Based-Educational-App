@@ -4,6 +4,16 @@ const EXCLUDED_UPLOAD_FILENAMES = new Set([
   "keyinfo.txt",
 ]);
 
+// The server rejects any POST without the CSRF token (403). It is published in the page <head>.
+// Only for our own endpoint: the presigned PUTs to R2 must not carry extra headers.
+function presignHeaders() {
+  const meta = document.querySelector('meta[name="csrf-token"]');
+  return {
+    "Content-Type": "application/json",
+    "X-CSRF-Token": meta ? meta.content : "",
+  };
+}
+
 async function uploadEncodedVideo(fileList, { onProgress } = {}) {
   const files = Array.from(fileList);
   if (files.length === 0) {
@@ -47,7 +57,7 @@ async function uploadEncodedVideo(fileList, { onProgress } = {}) {
   try {
     presignRes = await fetch("/admin/videos/upload-urls", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: presignHeaders(),
       body: presignBody,
     });
   } catch (networkErr) {
@@ -78,7 +88,7 @@ async function uploadEncodedVideo(fileList, { onProgress } = {}) {
   async function resignOne(relativePath) {
     const res = await fetch("/admin/videos/upload-urls", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: presignHeaders(),
       body: JSON.stringify({ videoId: manifest.videoId, files: [relativePath] }),
     });
     const data = await res.json().catch(() => null);
