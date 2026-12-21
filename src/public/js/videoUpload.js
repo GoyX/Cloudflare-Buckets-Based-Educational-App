@@ -66,6 +66,11 @@ async function uploadEncodedVideo(fileList, { onProgress } = {}) {
   } catch {
     throw new Error(`استجابة غير متوقعة من الخادم (${presignRes.status})`);
   }
+  if (presignRes.status === 401) {
+    throw new Error(
+      `انتهت الجلسة أو غير مصرح (${presignData.reason || "401"}) — أعد تسجيل الدخول ثم حاول مجدداً`,
+    );
+  }
   if (!presignRes.ok) {
     throw new Error(presignData.error || "فشل توليد روابط الرفع");
   }

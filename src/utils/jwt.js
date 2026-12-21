@@ -77,7 +77,12 @@ const isAuthApi = async (req, res, next) => {
     req.user = user;
     return next();
   }
-  return res.sendStatus(state === "unavailable" ? 503 : 401);
+  if (state === "unavailable") return res.sendStatus(503);
+  // Say *why* (no cookie / bad token / revoked session) so a 401 is diagnosable.
+  logger.warn("auth.api_401", { requestId: req.id, method: req.method, path: req.originalUrl, reason: state });
+  return res
+    .status(401)
+    .json({ error: "انتهت الجلسة أو غير مصرح، أعد تسجيل الدخول", reason: state });
 };
 
 const lookupAdmin = async (email) => {

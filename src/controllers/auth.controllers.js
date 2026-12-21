@@ -167,9 +167,18 @@ const signupPOST = async (req, res) => {
     if (!saveUser) throw new Error("could not allocate a unique userId");
     logger.audit("auth.signup", { requestId: req.id, ip: req.ip, userRef: String(saveUser._id), outcome: "success" });
     const otpForLink = await issueToken(saveUser._id);
-    mailer.sendMail(email, otpForLink, saveUser._id).catch((mailErr) => {
-      console.error("sendMail (background) error:", mailErr);
-    });
+    try {
+      await mailer.sendMail(email, otpForLink, saveUser._id);
+    } catch (mailErr) {
+      console.error("signup sendMail failed:", mailErr);
+      await Promise.all([
+        User.findByIdAndDelete(saveUser._id),
+        Otp.deleteMany({ otpUser: saveUser._id }),
+      ]);
+      return renderSignup(res, req, {
+        error: "تعذر إرسال رسالة التوثيق حالياً، أعد المحاولة بعد قليل",
+      });
+    }
 
     return renderSignup(res, req, {
       note: "تم تسجيل الحساب، تحقق من بريدك الالكتروني للتوثيق (صالح 10 دقائق)",
