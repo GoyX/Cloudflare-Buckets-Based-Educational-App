@@ -25,7 +25,7 @@
     "@fontsource/ibm-plex-sans-arabic": "5.2.5",
     "@fontsource/readex-pro": "5.2.5",
     "@smithy/node-http-handler": "^4.9.13",
-    "@videojs/cdn": "10.7.0",
+    "@videojs/cdn": "10.10.0",
     "bcrypt": "^6.0.0",
     "compression": "^1.8.2",
     "cookie-parser": "^1.4.7",
