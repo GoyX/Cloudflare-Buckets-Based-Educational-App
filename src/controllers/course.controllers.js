@@ -21,7 +21,7 @@ const courseShopGET = async (req, res) => {
     const courses = await Course.find(
       {},
       "title description price thumbnail lang hours lecturesNumber students",
-    );
+    ).lean();
     return res.render("courseShop", {
       css: "courseShop.css",
       courses,
@@ -60,7 +60,22 @@ const courseGET = async (req, res) => {
       });
     }
 
-    const course = await Course.findById(courseId);
+    // The public page shows the course outline (chapter and lesson titles and
+    // durations) but never the stream keys. Use an INCLUSION projection:
+    // `.select("-chapters")` made Mongoose also send `-chapters.videos.keyHex`
+    // (keyHex is `select: false` in the schema), and MongoDB rejects the two
+    // overlapping exclusions with "Path collision at chapters.videos.keyHex".
+    // The course and the viewer's purchases are looked up at the same time.
+    const [course, userDoc] = await Promise.all([
+      Course.findById(
+        courseId,
+        "title description price learnPoint thumbnail students lang hours lecturesNumber " +
+          "chapters._id chapters.chapTitle chapters.videos._id chapters.videos.title chapters.videos.durationSeconds",
+      ).lean(),
+      req.user
+        ? User.findOne({ email: req.user.data }, "courses").lean()
+        : Promise.resolve(null),
+    ]);
     if (!course) {
       return res.render("error", {
         css: "error.css",
@@ -70,13 +85,9 @@ const courseGET = async (req, res) => {
       });
     }
 
-    let userOwns = false;
-    if (req.user) {
-      const userDoc = await User.findOne({ email: req.user.data }, "courses");
-      userOwns = userDoc
-        ? userDoc.courses.some((id) => id.toString() === courseId)
-        : false;
-    }
+    const userOwns = userDoc
+      ? userDoc.courses.some((id) => id.toString() === courseId)
+      : false;
 
     return res.render("course", {
       css: "course.css",
@@ -117,7 +128,12 @@ const coursePayment = async (req, res) => {
       });
     }
 
-    const course = await Course.findById(courseId, "title price thumbnail");
+    const [course, userDoc] = await Promise.all([
+      Course.findById(courseId, "title price thumbnail").lean(),
+      req.user
+        ? User.findOne({ email: req.user.data }, "courses userId").lean()
+        : Promise.resolve(null),
+    ]);
     if (!course) {
       return res.render("error", {
         css: "error.css",
@@ -127,21 +143,20 @@ const coursePayment = async (req, res) => {
       });
     }
 
-    if (req.user) {
-      const userDoc = await User.findOne({ email: req.user.data }, "courses");
-      const alreadyOwns = userDoc
-        ? userDoc.courses.some((id) => id.toString() === courseId)
-        : false;
-
-      if (alreadyOwns) {
-        return res.redirect(`/watch/${courseId}`);
-      }
+    const alreadyOwns = userDoc
+      ? userDoc.courses.some((id) => id.toString() === courseId)
+      : false;
+    if (alreadyOwns) {
+      return res.redirect(`/watch/${courseId}`);
     }
 
     return res.render("payment", {
       css: "payment.css",
       course,
       user: req.user,
+      // The number admins search by (same one shown on the profile page).
+      // The payment page used to show the e-mail address instead.
+      studentId: userDoc ? userDoc.userId : null,
     });
   } catch (error) {
     console.error("coursePayment error:", error);

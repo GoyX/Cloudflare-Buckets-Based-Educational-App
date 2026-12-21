@@ -1,24 +1,25 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-theme="black">
+<html lang="ar" dir="rtl">
 
-<%- include("./partials/header.ejs", { pageTitle: 'خطأ' }) %>
+<%- include("./partials/header.ejs", { pageTitle: 'حدث خطأ' }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
 
-<body class="min-h-screen bg-black">
-     <%- include("./partials/navbar.ejs") %>
-
-     <div class="min-h-screen flex items-center justify-center px-4 pb-24 pt-10 md:pt-24 md:pb-10">
-          <div class="w-full max-w-md text-center">
-               <div class="card bg-blur border border-error/30 shadow-xl">
-                    <div class="card-body items-center gap-4">
-                         <i class="fi fi-sr-triangle-warning text-5xl text-error"></i>
-                         <p class="text-white/80"><%= error %></p>
-                         <a href="<%= back %>" class="btn btn-soft btn-primary">
-                              <i class="fi fi-sr-arrow-right text-sm"></i>
-                              العودة
-                         </a>
-                    </div>
-               </div>
-          </div>
-     </div>
+  <main id="main" class="wrap-form auth">
+    <div class="panel auth-card" style="justify-items:center;text-align:center">
+      <div class="state-icon is-error"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg></div>
+      <div style="display:grid;gap:.375rem">
+        <h1 style="font-size:1.25rem">تعذّر إكمال الطلب</h1>
+        <p class="muted"><%= error %></p>
+      </div>
+      <div class="cluster" style="justify-content:center">
+        <a href="<%= back %>" class="btn">
+          <svg class="i" aria-hidden="true"><use href="#i-arrow"/></svg>
+          العودة
+        </a>
+        <a href="/" class="btn btn-line">الصفحة الرئيسية</a>
+      </div>
+    </div>
+  </main>
 </body>
 </html>

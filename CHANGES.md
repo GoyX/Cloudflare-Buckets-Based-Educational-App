@@ -1,0 +1,140 @@
+# v3.1: merge fixes on top of the latest snapshot
+
+- **Regression fixed:** `src/public/views` (29 stale template copies) was back inside the static web root, so
+  `/views/login.ejs` etc. returned **200** again. Removed; a test now guards it. Also removed the dead
+  `src/routes/smtp-test.route.js` (unmounted, and it `require`d the no-longer-installed `nodemailer`).
+- **R2 self-healing re-applied** to the current `videoDelivery.js` (it was missing from the latest snapshot): after
+  `R2_HEAL_AFTER_FAILURES` (default 5) *connection* failures within 30 s the client and connection pool are rebuilt;
+  HTTP answers from R2 never trigger it. `/healthz` now includes `r2: { resets, recentFailures, ... }` (informational).
+- **Connect timeout:** default is 8000 ms again (the snapshot had 3000 ms, which is what your support ticket shows
+  failing). Set `R2_CONNECT_TIMEOUT_MS=3000` to restore the old value. Failed attempts now log how long they took.
+- `/sw.js` serves a self-removing service worker (cleans up leftovers from earlier test builds).
+- Tests: 75 (added resilience + regression tests).
+
+---
+
+# v3: security & performance hardening (on top of the support-center update)
+
+Everything below is additive to the previous update: routes, features, the in-memory rate limiter,
+`serverLog`, app status, support center and change-password all behave as before unless noted.
+Full detail: `docs/ASSESSMENT-REPORT-v3.md`, `docs/MIGRATION-v3.md`.
+
+- **Dependencies**: 17 advisories (5 critical) -> 0 in the production tree (Express 4.22, Mongoose 7.8.14,
+  Multer 2, bcrypt 6; `morgan` and `nodemailer` removed).
+- **Browser security**: CSP (`script-src 'self'`, no inline scripts), HSTS, nosniff, frame-ancestors, COOP/CORP,
+  Permissions-Policy; CSRF token + Fetch-Metadata on every POST (21 forms); logout is POST-only.
+- **No third-party origins**: video player (`@videojs/cdn@10.7.0`, pinned), jQuery (admin add-course only) and
+  both font families (SIL OFL) are self-hosted by `scripts/copy-vendor-assets.js` with SHA-256 manifests.
+  The old `cdn.jsdelivr.net/npm/@videojs/html/cdn/...` URL does not exist in any stable release.
+- **Auth**: fails closed when the session store is down (it used to log "failing open"); reset/verify links carry a
+  256-bit random token and only its SHA-256 is stored (no schema change); uniform login timing; forgot-password
+  throttle no longer reveals which e-mails exist; password policy (common-password list, no name/e-mail) on signup,
+  reset and change-password; passwords are no longer trimmed (old trimmed passwords still log in).
+- **Admin integrity**: enrolment counters can't drift or go negative; session revoke is scoped to the user in the
+  URL; deleting a course removes its thumbnails; privileged actions write audit events.
+- **Uploads**: images are decoded with `sharp` (pixel cap, EXIF stripped) and stored as WebP 1280/480 with `srcset`.
+- **Ops**: `/smtp-test` removed; templates moved to `src/views` (they were downloadable at `/views/*.ejs`);
+  structured JSON logs + request ids; `serverLog` redacts token paths; validated config (refuses to start in
+  production with a weak `PRIVATE_KEY`, non-https `BASE_URL`, ...); `.env.example`, fixed `.gitignore`, CI, Dependabot.
+- **Tests**: 52 (`npm test`, ~5 s, no external services).
+
+---
+
+# Update: support center, player fit, profile
+
+- **Support page `/support`** (open to everyone; signed-in students are recognised automatically):
+  - "الفيديو لا يعمل؟" troubleshooting guide for problems that are usually on the user's side (internet, VPN/DNS,
+    extensions, browser, device time, one-device-per-account).
+  - "كيف تشترك في دورة" moved here from the home page (the home page now just links to the support center).
+  - Report form: **page** drop-down, then an **issue** drop-down that follows the chosen page (catalogue in
+    `utils/supportCatalog.js`, also used to validate on the server), plus the message. Guests give a name and a
+    contact instead. Limit: 5 reports per student (or IP) per hour.
+- **What the admin receives** (Dashboard -> رسائل الدعم -> `/admin/support`): sender name, account ID (linked to the
+  student's admin page), e-mail, page, issue, message, device/connection details, the **browser console log**
+  (errors, warnings, failed requests, player errors, pages opened; kept in `sessionStorage`, URL paths only) and the
+  **server log** for that student (failed requests and `console.error` raised while serving them, kept in memory by
+  `utils/serverLog.js`; e-mails masked, secrets removed). "نسخ التقرير كاملاً" copies everything as text.
+  Optional e-mail alert: set `SUPPORT_NOTIFY_EMAIL` (comma separated).
+- **Telegram link is now a setting**: set `TELEGRAM_URL` (e.g. `https://t.me/your_username`). It was the bare
+  `https://t.me/` placeholder before; it is used on the payment and support pages.
+- **Player no longer leaves a black band** under (or beside) videos that are not 16:9: the box now takes the real
+  video shape (reserves 16:9 while loading) and never grows taller than the screen.
+- **Profile**: the hard-coded blue picture is replaced by a letter avatar (first letter of the name, colour from the ID).
+  A `westkern.github.io` link was added to the footer of the profile page only.
+- Navbar has a "الدعم" entry; the watch page links to the video troubleshooting + report form.
+
+# Update: status notice, password change, navbar
+
+- **Features list removed** from the home page.
+- **App status notice.** Dashboard -> "حالة التطبيق": choose a type (إعلان / تنبيه / صيانة), write the text (max 400
+  characters) and publish. It shows at the top of the home page for everyone; "إخفاء الحالة" hides it and keeps the text
+  for next time. Stored in one MongoDB document (`models/appStatus.js`, `utils/appStatus.js`), cached for 15 s
+  (`APP_STATUS_CACHE_MS` to change), updated instantly when you save. Route: `POST /admin/app-status` (admins only).
+- **Password change for signed-in students.** New page `/change-password` asks for the current and the new password.
+  Wrong current password is rejected, 10 attempts per account per 15 min, the new password must differ, and all OTHER
+  devices are signed out while the current one stays signed in. Signed-in users who open `/forgot-password` are sent
+  there; the profile link points to it. Signed-out users keep the e-mail reset flow unchanged.
+- **Navbar looked signed-out on some pages.** `/forgot-password`, `/reset-password/...`, `/verify/...` and the 404 page
+  never looked the visitor up, so the login buttons appeared. They now run `checkAuth`.
+- Requests for missing files (e.g. an old thumbnail) now get a tiny plain 404 instead of a full rendered error page.
+
+# Redesign + course page fix
+
+## Bug fix: "تعذّر تحميل الكورس" on every course page
+`Course.findById(id).select("-chapters")` combined with `keyHex: { select: false }` in the schema made Mongoose send
+`-chapters` **and** `-chapters.videos.keyHex`; MongoDB rejects that with `Path collision at chapters.videos.keyHex`.
+`courseGET` now uses an inclusion projection (same style as the watch page) and also loads chapter/lesson titles and
+durations for the new course outline. Stream keys are never selected.
+
+## Also fixed
+- Payment page showed the student's **e-mail** as "معرّفك", but admins look students up by the 6-digit `userId`.
+  It now shows the same ID as the profile page, with a copy button.
+- `manifest.json` used `shortname` (invalid); it is `short_name` now, with `lang`/`dir`.
+- Delete confirmations used inline `confirm('...<%= title %>...')` which breaks on titles containing an apostrophe;
+  they now use `data-confirm`.
+- Missing thumbnails (404 after a redeploy, because `/uploads` is on the server disk) now show a placeholder instead
+  of a broken image. The real fix is to store thumbnails in R2 like the videos.
+
+## UI / UX redesign (all pages)
+- One hand-written stylesheet: `src/public/css/ohs.css` (tokens, components, pages). `build.css`, Tailwind and FlyonUI are
+  no longer linked by any page (files left in place so `npm run build:css` still works; they can be removed).
+- Light "ward" theme by default, dark by system preference, and the watch page is always dark ("lights down").
+- Brand blue kept from the logo. The dashed "stitch" line (echoing the logo ring) is used for dividers, lesson progress
+  and the continue-watching ring.
+- Fonts: IBM Plex Sans Arabic (UI) + Readex Pro (headings). Icons: one inline SVG sprite (no icon-font CDN requests).
+- Navigation: bottom tab bar on phones, top bar on desktop, skip link, active state by `aria-current`.
+- Full-screen blur loader replaced by a thin loading line at the top of the page.
+- Course page: sticky buy panel, outline of chapters/lessons (lock icon until purchased, links once owned).
+- Visible labels on every field, 44px touch targets, `prefers-reduced-motion`, hover only on hover-capable pointers.
+- Removed: `flyonui.js`, `home.css`, `navbar.css` (unused now).
+
+# Update notes — performance, security, UX
+
+All changes are backwards compatible: no schema changes, no data migration, same env vars, same routes.
+Run `npm install` (adds `compression`) and deploy. `build.css` is already rebuilt.
+
+## Security (please deploy this part first)
+- **Password-reset account takeover fixed.** `POST /reset-password/:email/:otp` never checked the token in the link, so anyone who knew an email could request a reset and set a new password. The token is now verified (constant-time), is single-use, and a reset signs the account out everywhere.
+- `/smtp-test` was public (made the server open outbound SMTP connections on demand). Now admin-only.
+- Login: 10 wrong passwords per account+IP → 15 min pause (keyed by account+IP so students sharing a carrier IP are not affected). Verification/reset e-mails limited to 3 per 10 min per target; sign-ups 60/hour/IP.
+- Security headers (nosniff, frame, referrer, HSTS on HTTPS). Error fallback page now escapes output.
+
+## Performance
+- Session check cached 15 s (was 2 DB queries on every request and every video segment). Logout, admin revoke, new login, reset and blocks evict the cache immediately. `SESSION_CACHE_TTL_MS=0` disables it.
+- View counter batched (one DB write per 10 s instead of one per page view); flushed on shutdown.
+- Home page loaded the whole catalogue to show one course and fetched an unused counter; course/watch pages load only needed fields, use `.lean()` and parallel queries.
+- gzip compression for HTML/CSS/JS (not video), versioned immutable caching for CSS/JS, long caching for thumbnails/icons.
+- Removed: 1.7 MB `favicon.svg` fetched by every page, unused Font Awesome kit, unused Montserrat, jQuery (watch page), duplicate manifest/icon tags. Thumbnails now lazy-load.
+- Production logging no longer prints every static file/video segment. Thread pool 4→16 so login bursts can't stall static/video. Keep-alive tuned for proxies. Graceful SIGTERM.
+- `npm start` now runs `node` (nodemon moved to `npm run start:dev`).
+- Index added on `Otp.otpUser`.
+
+## Features / UX
+- Watch page: lesson sidebar, previous/next, auto-play next (with cancel), resume from last position, per-lesson progress + course completion (stored in the browser only).
+- "Continue watching" card on home; course search on shop page (5+ courses); active nav item; Cairo font actually applied; show/hide password; double-submit protection on auth forms; offline banner; fixed loader overlay sticking on Ctrl/middle-click; `/offline` page fixed.
+
+## Not changed (recommendations)
+- Thumbnails are served at upload size; resize on upload (e.g. `sharp`) for further savings.
+- No Content-Security-Policy yet (inline scripts + CDNs need a dedicated pass).
+- Uploads are stored on local disk; move to R2 if the host filesystem is ephemeral.
+- Service worker was never registered, so it was removed rather than enabled.

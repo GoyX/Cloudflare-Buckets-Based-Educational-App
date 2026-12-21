@@ -18,4 +18,7 @@ const otpSchema = new mongoose.Schema({
   },
 });
 
+// Every verify / reset / resend looks the code up by user.
+otpSchema.index({ otpUser: 1 });
+
 module.exports = mongoose.model("Otp", otpSchema);

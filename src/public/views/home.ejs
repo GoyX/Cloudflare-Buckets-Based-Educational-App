@@ -1,46 +1,99 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-theme="black">
+<html lang="ar" dir="rtl">
 
 <%- include("./partials/header.ejs", { pageTitle: 'الصفحة الرئيسية' }) %>
-<body class="min-h-screen bg-black pb-24 md:pb-10 md:pt-15">
-    <%- include("./partials/loader.ejs") %>
-    <%- include("./partials/navbar.ejs") %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
 
-    <div class="max-w-2xl mx-auto px-4">
-        <header class="pt-10 flex flex-col justify-center items-center text-center">
-            <h4 class="text-white text-xl font-bold mb-2">Operative High Class</h4>
-            <div class="w-full border-b max-w-72 radial-border mb-2"></div>
-            <p class="text-white/50 text-sm mt-2">دورات تعليمية احترافية بأسعار تبدأ من 12 دولاراً</p>
-        </header>
+  <main id="main" class="wrap">
 
-        <% if (courses && courses.length > 0) { %>
-        <div class="w-full mt-8">
-            <p class="text-white/70 text-sm mb-3">آخر الدورات</p>
-            <a class="block w-full max-w-md mx-auto" href="/course/<%= courses[courses.length - 1]._id %>">
-                <div class="bg-blur border border-neutral-600 w-full rounded-box overflow-hidden h-48 relative bg-cover bg-center"
-                     style="background-image: url('/uploads/<%= courses[courses.length - 1].thumbnail %>');">
-                    <span class="absolute top-0 inset-s-0 py-2 px-3 text-xs bg-neutral-900">آخر الدورات</span>
-                    <p class="w-full bg-blur radial-border border-t absolute bottom-0 py-2 px-3 text-white text-sm"><%= courses[courses.length - 1].title %></p>
-                    <p class="absolute inset-e-0 bottom-0 py-2 px-3 text-primary font-medium">$<%= courses[courses.length - 1].price %></p>
-                </div>
-            </a>
+    <% if (typeof appStatus !== 'undefined' && appStatus) { %>
+    <%
+      const statusTitles = { info: 'إعلان', warning: 'تنبيه', maintenance: 'المنصة تحت الصيانة' };
+      const statusIcons = { info: 'info', warning: 'alert', maintenance: 'wrench' };
+    %>
+    <section class="status status-<%= appStatus.level %>" role="status" aria-label="حالة التطبيق">
+      <svg class="i i-lg" aria-hidden="true"><use href="#i-<%= statusIcons[appStatus.level] || 'info' %>"/></svg>
+      <div class="grow">
+        <strong><%= statusTitles[appStatus.level] || 'إعلان' %></strong>
+        <p><%= appStatus.message %></p>
+      </div>
+    </section>
+    <% } %>
+
+    <% if (user) { %>
+    <%# Filled in by app.js from this browser's saved progress; stays hidden when there is none. %>
+    <section id="continue-watching" data-uk="<%= userKey(user) %>" aria-label="تابع المشاهدة" hidden style="padding-top:.5rem">
+      <a href="/profile" class="resume">
+        <span class="ring" data-cw-ring>
+          <svg class="ring-svg" viewBox="0 0 48 48" aria-hidden="true">
+            <circle class="track" cx="24" cy="24" r="20"/>
+            <circle class="fill" cx="24" cy="24" r="20"/>
+          </svg>
+          <svg class="i" aria-hidden="true"><use href="#i-play"/></svg>
+        </span>
+        <span class="grow">
+          <span class="small faint" style="display:block">تابع من حيث توقفت</span>
+          <strong data-cw-title class="truncate" style="display:block;font-weight:600"></strong>
+          <span data-cw-course class="small muted truncate" style="display:block"></span>
+        </span>
+        <svg class="i flip" aria-hidden="true" style="color:var(--ink-3)"><use href="#i-arrow"/></svg>
+      </a>
+    </section>
+    <% } %>
+
+    <% const latest = (courses && courses.length > 0) ? courses[courses.length - 1] : null; %>
+    <section class="hero">
+      <div class="hero-copy">
+        <h1>كورسات طبية لكافة المراحل الدراسية</h1>
+        <p class="lede">شاهد محاضراتك بجودة تناسب سرعة اتصالك، وتابع في أي وقت من اللحظة التي توقفت عندها. الأسعار تبدأ من 12 دولاراً.</p>
+        <div class="hero-actions">
+          <a class="btn" href="/courses">
+            تصفّح الدورات
+            <svg class="i flip" aria-hidden="true"><use href="#i-arrow"/></svg>
+          </a>
+          <% if (!user) { %>
+          <a class="btn btn-line" href="/signup">إنشاء حساب</a>
+          <% } %>
         </div>
-        <% } %>
+      </div>
 
-        <div class="w-full mt-8 mb-8 flex justify-center">
-            <a href="/courses" class="btn btn-soft btn-primary btn-sm">
-                تصفّح جميع الدورات
-                <i class="fi fi-sr-e-learning text-xs"></i>
-            </a>
+      <% if (latest) { %>
+      <a class="plate hero-plate" href="/course/<%= latest._id %>">
+        <div class="cover">
+          <svg class="i cover-ph" aria-hidden="true"><use href="#i-book"/></svg>
+          <% if (latest.thumbnail) { %><img src="/uploads/<%= latest.thumbnail %>" alt="" fetchpriority="high" decoding="async" data-cover /><% } %>
         </div>
+        <div class="plate-body">
+          <span class="badge badge-brand" style="justify-self:start">أحدث دورة</span>
+          <h2 class="plate-title"><%= latest.title %></h2>
+          <div class="between">
+            <span class="price">$<%= latest.price %></span>
+            <span class="plate-go">عرض الدورة <svg class="i flip" aria-hidden="true"><use href="#i-arrow"/></svg></span>
+          </div>
+        </div>
+      </a>
+      <% } %>
+    </section>
+
+    <hr class="seam seam-draw" style="margin-block:2rem 0" />
+
+    <section class="band" aria-labelledby="help-title">
+      <div class="between" style="align-items:flex-start;flex-wrap:wrap">
+        <div style="max-width:34rem">
+          <h2 class="section-title" id="help-title">تحتاج مساعدة؟</h2>
+          <p class="muted">طريقة الاشتراك في الدورات، وحلول مشاكل تشغيل الفيديو، ونموذج للإبلاغ عن أي خلل.</p>
+        </div>
+        <a class="btn btn-quiet" href="/support">
+          مركز الدعم
+          <svg class="i flip" aria-hidden="true"><use href="#i-arrow"/></svg>
+        </a>
+      </div>
+    </section>
+
+    <div style="padding-top:2rem">
+      <%- include("./partials/install.ejs") %>
     </div>
-
-    <div class="w-full flex justify-center">
-
-    <%- include("./partials/install.ejs") %>
-    </div>
-
-    <%- include("./partials/scripts.ejs") %>
-    <br><br><br><br>
+  </main>
 </body>
 </html>

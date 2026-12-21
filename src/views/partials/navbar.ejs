@@ -1,0 +1,51 @@
+<%
+  const here = typeof currentPath !== 'undefined' ? currentPath : '';
+  const starts = (p) => here === p || here.indexOf(p + '/') === 0;
+  const items = [
+    { href: '/', label: 'الرئيسية', icon: 'home', on: here === '/' },
+    { href: '/courses', label: 'الدورات', icon: 'book', on: starts('/courses') || starts('/course') || starts('/payment') },
+  ];
+  items.push({ href: '/support', label: 'الدعم', icon: 'help', on: starts('/support') });
+  if (user) {
+    items.push({ href: '/profile', label: 'حسابي', icon: 'user', on: starts('/profile') || starts('/watch') });
+    if (user.admin) items.push({ href: '/dashboard', label: 'اللوحة', icon: 'grid', on: starts('/dashboard') || starts('/admin') || starts('/manage') });
+  } else {
+    items.push({ href: '/login', label: 'دخول', icon: 'login', on: starts('/login') || starts('/signup') || starts('/forgot-password') || starts('/reset-password') || starts('/verify') });
+  }
+%>
+<%- include("./icons.ejs") %>
+<a class="skip-link" href="#main">انتقل إلى المحتوى</a>
+<div id="page-loader" class="loader loader-hidden" role="presentation"><span></span></div>
+
+<header class="topbar">
+  <div class="wrap topbar-in">
+    <a class="brand" href="/" aria-label="OHS Academy، الصفحة الرئيسية">
+      <img src="/icons/favicon-96x96.png" width="32" height="32" alt="" />
+      <span>OHS Academy</span>
+    </a>
+
+    <nav class="topnav" aria-label="التنقل الرئيسي">
+      <% items.forEach(function (it) { %>
+        <a href="<%= it.href %>" <%- it.on ? 'aria-current="page"' : '' %>>
+          <svg class="i <%= it.icon === 'login' ? 'flip' : '' %>" aria-hidden="true"><use href="#i-<%= it.icon %>"/></svg>
+          <%= it.label %>
+        </a>
+      <% }) %>
+    </nav>
+
+    <div class="topbar-actions">
+      <% if (!user) { %>
+        <a class="btn btn-sm btn-quiet" href="/signup">إنشاء حساب</a>
+      <% } %>
+    </div>
+  </div>
+</header>
+
+<nav class="tabbar" aria-label="التنقل السفلي">
+  <% items.forEach(function (it) { %>
+    <a class="tab" href="<%= it.href %>" <%- it.on ? 'aria-current="page"' : '' %>>
+      <span class="tab-icon"><svg class="i <%= it.icon === 'login' ? 'flip' : '' %> <%= it.on ? 'i-fill' : '' %>" aria-hidden="true"><use href="#i-<%= it.icon %>"/></svg></span>
+      <span><%= it.label %></span>
+    </a>
+  <% }) %>
+</nav>

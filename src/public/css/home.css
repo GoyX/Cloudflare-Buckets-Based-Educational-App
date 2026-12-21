@@ -45,13 +45,168 @@ body {
   display: none !important;
 }
 
-.collapsible-list {
-  display: none;
-}
-
 .media-container {
   position: relative;
   display: block;
   width: 100%;
   aspect-ratio: 16 / 9;
+}
+
+/* ---------- typography: Cairo was always downloaded but never applied ---------- */
+body {
+  font-family: "Cairo", system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* ---------- accessibility ---------- */
+:focus-visible {
+  outline: 2px solid #4d9bff;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---------- connection banner ---------- */
+.net-banner {
+  position: fixed;
+  top: 0.75rem;
+  left: 50%;
+  z-index: 100001;
+  max-width: min(92vw, 28rem);
+  padding: 0.6rem 1rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  color: #fff;
+  text-align: center;
+  background: rgba(30, 30, 30, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  transform: translate(-50%, -150%);
+  transition: transform 0.25s ease;
+  pointer-events: none;
+}
+.net-banner[data-visible="true"] {
+  transform: translate(-50%, 0);
+}
+.net-banner[data-kind="offline"] {
+  border-color: rgba(255, 90, 90, 0.7);
+}
+.net-banner[data-kind="online"] {
+  border-color: rgba(60, 200, 120, 0.7);
+}
+
+/* ---------- password show/hide ---------- */
+.input-floating {
+  position: relative;
+}
+.pw-toggle {
+  position: absolute;
+  inset-inline-end: 0.5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 999px;
+  color: rgba(255, 255, 255, 0.55);
+  cursor: pointer;
+}
+.pw-toggle:hover {
+  color: #fff;
+}
+.input-floating .input.has-pw-toggle {
+  padding-inline-end: 2.9rem;
+}
+
+/* ---------- course images (lazy <img> instead of CSS backgrounds) ---------- */
+.cover-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  background: #111;
+}
+
+/* ---------- watch page ---------- */
+.lesson-item {
+  position: relative;
+}
+.lesson-item [data-lesson-bar] {
+  position: absolute;
+  inset-inline-start: 0;
+  bottom: 0;
+  height: 2px;
+  width: 0;
+  background: #006ff8;
+  transition: width 0.3s ease;
+}
+.lesson-item .lesson-check {
+  display: none;
+  color: #3cc878;
+}
+.lesson-item[data-done="true"] .lesson-check {
+  display: inline-block;
+}
+.lesson-item[data-done="true"] .lesson-play {
+  display: none;
+}
+
+.player-shell {
+  position: relative;
+  border-radius: 1rem;
+  background: #000;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.player-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 1rem;
+  text-align: center;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.78);
+  backdrop-filter: blur(4px);
+}
+.player-overlay[hidden],
+.resume-toast[hidden] {
+  display: none !important;
+}
+.resume-toast {
+  position: absolute;
+  inset-inline-start: 0.75rem;
+  bottom: 4.5rem;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.9rem;
+  border-radius: 0.75rem;
+  font-size: 0.8rem;
+  color: #fff;
+  background: rgba(20, 20, 20, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+.resume-toast button {
+  color: #4d9bff;
+  cursor: pointer;
+  text-decoration: underline;
 }

@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<%- include("./partials/header.ejs", { pageTitle: 'لوحة التحكم' }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
+
+  <main id="main" class="wrap">
+    <header class="page-head">
+      <h1>لوحة التحكم</h1>
+    </header>
+
+    <div class="stack" style="gap:1.5rem">
+      <nav class="tiles" aria-label="إجراءات سريعة">
+        <a href="/admin/add-course" class="tile">
+          <span class="tile-icon"><svg class="i i-lg" aria-hidden="true"><use href="#i-plus"/></svg></span>
+          إضافة دورة
+        </a>
+        <a href="/admin/courses" class="tile">
+          <span class="tile-icon"><svg class="i i-lg" aria-hidden="true"><use href="#i-list"/></svg></span>
+          إدارة الدورات
+        </a>
+        <a href="/admin/support" class="tile">
+          <span class="tile-icon"><svg class="i i-lg" aria-hidden="true"><use href="#i-help"/></svg></span>
+          <span class="grow">رسائل الدعم</span>
+          <% if (typeof openTickets !== 'undefined' && openTickets > 0) { %><span class="badge badge-warn num"><%= openTickets %> جديدة</span><% } %>
+        </a>
+        <a href="/admin/security" class="tile">
+          <span class="tile-icon"><svg class="i i-lg" aria-hidden="true"><use href="#i-shield"/></svg></span>
+          أمان الجلسات
+        </a>
+      </nav>
+
+      <section class="panel stack" id="app-status" style="max-width:34rem" aria-labelledby="status-title">
+        <div class="between">
+          <h2 class="panel-title" id="status-title">حالة التطبيق</h2>
+          <% if (typeof appStatus !== 'undefined' && appStatus && appStatus.active) { %>
+            <span class="badge badge-ok">ظاهرة للطلاب</span>
+          <% } else { %>
+            <span class="badge">مخفية</span>
+          <% } %>
+        </div>
+        <p class="muted small">تظهر في أعلى الصفحة الرئيسية، مثل إشعار الصيانة أو إعلان مهم.</p>
+
+        <% if (typeof statusNote !== 'undefined' && statusNote) { %>
+          <div class="notice notice-ok" role="status"><svg class="i" aria-hidden="true"><use href="#i-check-circle"/></svg><span><%= statusNote %></span></div>
+        <% } %>
+        <% if (typeof statusError !== 'undefined' && statusError) { %>
+          <div class="notice notice-error" role="alert">
+            <svg class="i" aria-hidden="true"><use href="#i-alert"/></svg>
+            <ul><% statusError.forEach(function (m) { %><li><%= m %></li><% }) %></ul>
+          </div>
+        <% } %>
+
+        <%
+          const draft = (typeof statusDraft !== 'undefined' && statusDraft) ? statusDraft : appStatus;
+          const curLevel = (draft && draft.level) || 'info';
+          const curMessage = (draft && draft.message) || '';
+        %>
+        <form method="POST" action="/admin/app-status" class="form">
+<input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <fieldset class="field" style="border:0;padding:0;margin:0;min-width:0">
+            <legend class="label" style="padding:0;margin-bottom:.375rem">نوع الحالة</legend>
+            <div class="seg">
+              <label><input type="radio" name="level" value="info" <%= curLevel === 'info' ? 'checked' : '' %>><svg class="i i-sm" aria-hidden="true"><use href="#i-info"/></svg>إعلان</label>
+              <label><input type="radio" name="level" value="warning" <%= curLevel === 'warning' ? 'checked' : '' %>><svg class="i i-sm" aria-hidden="true"><use href="#i-alert"/></svg>تنبيه</label>
+              <label><input type="radio" name="level" value="maintenance" <%= curLevel === 'maintenance' ? 'checked' : '' %>><svg class="i i-sm" aria-hidden="true"><use href="#i-wrench"/></svg>صيانة</label>
+            </div>
+          </fieldset>
+
+          <div class="field">
+            <label for="statusMessage">نص الحالة</label>
+            <textarea name="message" id="statusMessage" class="textarea" rows="3" maxlength="400" placeholder="مثال: المنصة تحت الصيانة حتى الساعة 9 مساءً، ونعتذر عن الإزعاج."><%= curMessage %></textarea>
+            <span class="hint">حتى 400 حرف.</span>
+          </div>
+
+          <div class="cluster">
+            <button type="submit" name="action" value="publish" class="btn">
+              <svg class="i" aria-hidden="true"><use href="#i-check"/></svg>
+              <%= (typeof appStatus !== 'undefined' && appStatus && appStatus.active) ? 'تحديث الحالة' : 'نشر الحالة' %>
+            </button>
+            <% if (typeof appStatus !== 'undefined' && appStatus && appStatus.active) { %>
+            <button type="submit" name="action" value="clear" class="btn btn-line" formnovalidate>إخفاء الحالة</button>
+            <% } %>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel stack" style="max-width:34rem" aria-labelledby="find-title">
+        <h2 class="panel-title" id="find-title">البحث عن طالب</h2>
+        <form method="POST" action="/dashboard" class="form">
+<input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <div class="field">
+            <label for="findUser">معرّف الطالب</label>
+            <div class="cluster" style="flex-wrap:nowrap;align-items:stretch">
+              <input type="number" name="userId" id="findUser" class="input grow" placeholder="123456" min="100000" max="999999" inputmode="numeric" required>
+              <button type="submit" class="btn">
+                <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+                بحث
+              </button>
+            </div>
+            <span class="hint">رقم من 6 خانات يجده الطالب في صفحة حسابه.</span>
+          </div>
+        </form>
+
+        <% if (typeof error !== 'undefined' && error) { %>
+          <div class="notice notice-error" role="alert"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><span><%= error %></span></div>
+        <% } %>
+
+        <% if (typeof foundUser !== 'undefined' && foundUser) { %>
+          <hr class="divider" />
+          <div class="between">
+            <div class="grow">
+              <p style="font-weight:600"><%= foundUser.userName %></p>
+              <p class="small muted" dir="ltr" style="text-align:right"><%= foundUser.email %></p>
+              <p class="small faint">المعرّف <span class="num"><%= foundUser.userId %></span></p>
+            </div>
+            <a href="/admin/manage/<%= foundUser.userId %>" class="btn btn-quiet btn-sm">
+              إدارة الطالب
+              <svg class="i flip" aria-hidden="true"><use href="#i-arrow"/></svg>
+            </a>
+          </div>
+        <% } %>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

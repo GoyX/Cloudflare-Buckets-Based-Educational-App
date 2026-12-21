@@ -1,6 +1,8 @@
 const connectDB = require("../utils/db.js");
 const Block = require("../models/block.js");
 const User = require("../models/user.js");
+const sessionManager = require("../utils/sessionManager.js");
+const logger = require("../utils/logger.js");
 
 const securityGET = async (req, res) => {
   try {
@@ -14,7 +16,7 @@ const securityGET = async (req, res) => {
       });
     }
 
-    const blocks = await Block.find({}).sort({ createdAt: -1 });
+    const blocks = await Block.find({}).sort({ createdAt: -1 }).lean();
 
     return res.render("security", {
       css: "security.css",
@@ -77,6 +79,10 @@ const blockPOST = async (req, res) => {
       },
       { upsert: true },
     );
+
+    // A new block must take effect immediately, so drop cached sessions.
+    sessionManager.invalidateAllSessions();
+    logger.audit("admin.block_changed", { requestId: req.id, admin: (req.user && req.user.data) || "unknown", outcome: "success" });
 
     return res.redirect("/admin/security");
   } catch (error) {

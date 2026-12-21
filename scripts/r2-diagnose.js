@@ -59,7 +59,7 @@ async function main() {
   );
   console.log("R2_BUCKET:          ", process.env.R2_BUCKET || "(empty)");
   console.log("R2_ACCESS_KEY_ID:   ", mask(process.env.R2_ACCESS_KEY_ID));
-  console.log("R2_SECRET_ACCESS_KEY:", mask(process.env.R2_SECRET_ACCESS_KEY));
+  console.log("R2_SECRET_ACCESS_KEY:", process.env.R2_SECRET_ACCESS_KEY ? `(set, ${process.env.R2_SECRET_ACCESS_KEY.length} chars)` : "(missing)");
 
   if (
     !process.env.R2_ACCOUNT_ID ||

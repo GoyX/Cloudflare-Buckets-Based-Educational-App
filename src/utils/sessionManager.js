@@ -12,6 +12,65 @@ const requireDb = async () => {
 
 const MAX_SESSIONS = 1;
 
+// ---------------------------------------------------------------------------
+// Short-lived cache of *successful* session validations.
+//
+// Every authenticated request (and every video segment, i.e. several per
+// viewer every few seconds) used to cost two database queries just to answer
+// "is this session still valid?". Valid answers are now remembered briefly.
+//
+// Safety properties:
+//  - only positive results are cached; a missing/revoked session is always
+//    re-checked against the database;
+//  - the cache key includes the client IP, because blocks are IP-based;
+//  - every local change that could invalidate a session (logout, admin
+//    revoke, new login replacing the old session, a new block) evicts the
+//    affected entries immediately, so on a single server nothing lags;
+//  - on multiple servers a change made elsewhere is picked up within the TTL.
+// Set SESSION_CACHE_TTL_MS=0 to turn the cache off completely.
+// ---------------------------------------------------------------------------
+const parsedTtl = Number(process.env.SESSION_CACHE_TTL_MS);
+const SESSION_CACHE_TTL_MS = Number.isFinite(parsedTtl) && process.env.SESSION_CACHE_TTL_MS !== undefined && process.env.SESSION_CACHE_TTL_MS !== ""
+  ? Math.max(0, parsedTtl)
+  : 15 * 1000;
+const SESSION_CACHE_MAX_ENTRIES = 5000;
+const sessionCache = new Map(); // "sessionId|ip" -> { session, userId, expiresAt }
+
+const readSessionCache = (key) => {
+  const entry = sessionCache.get(key);
+  if (!entry) return null;
+  if (entry.expiresAt <= Date.now()) {
+    sessionCache.delete(key);
+    return null;
+  }
+  return entry.session;
+};
+
+const writeSessionCache = (key, session, userId) => {
+  if (SESSION_CACHE_TTL_MS <= 0) return;
+  sessionCache.delete(key);
+  if (sessionCache.size >= SESSION_CACHE_MAX_ENTRIES) {
+    sessionCache.delete(sessionCache.keys().next().value);
+  }
+  sessionCache.set(key, {
+    session,
+    userId: String(userId),
+    expiresAt: Date.now() + SESSION_CACHE_TTL_MS,
+  });
+};
+
+const evictWhere = (predicate) => {
+  for (const [key, entry] of sessionCache) {
+    if (predicate(key, entry)) sessionCache.delete(key);
+  }
+};
+
+const invalidateSession = (sessionId) =>
+  evictWhere((key) => key.startsWith(`${sessionId}|`));
+const invalidateUser = (userId) =>
+  evictWhere((key, entry) => entry.userId === String(userId));
+const invalidateAllSessions = () => sessionCache.clear();
+
 const DEVICE_COOKIE = "deviceId";
 const DEVICE_COOKIE_MAX_AGE = 365 * 24 * 60 * 60 * 1000; // 1 year
 
@@ -66,11 +125,19 @@ const createSession = async ({ userId, ip, deviceId, userAgent, exempt }) => {
     { upsert: true },
   );
 
+  // The $slice above may have just pushed this user's previous session out;
+  // make sure a cached copy of it can't keep working.
+  invalidateUser(userId);
+
   return sessionId;
 };
 
 const validateSession = async (sessionId, currentIp) => {
   if (!sessionId) return null;
+
+  const cacheKey = `${sessionId}|${currentIp || ""}`;
+  const cachedSession = readSessionCache(cacheKey);
+  if (cachedSession) return cachedSession;
 
   await requireDb();
 
@@ -88,6 +155,7 @@ const validateSession = async (sessionId, currentIp) => {
       { userId: group.userId },
       { $pull: { sessions: { sessionId } } },
     );
+    invalidateSession(sessionId);
     return null;
   }
 
@@ -101,6 +169,7 @@ const validateSession = async (sessionId, currentIp) => {
     });
   }
 
+  writeSessionCache(cacheKey, session, group.userId);
   return session;
 };
 
@@ -111,12 +180,14 @@ const revokeSession = async (sessionId) => {
     { "sessions.sessionId": sessionId },
     { $pull: { sessions: { sessionId } } },
   );
+  invalidateSession(sessionId);
 };
 
 const revokeAllSessions = async (userId) => {
   await requireDb();
 
   await SessionGroup.updateOne({ userId }, { $set: { sessions: [] } });
+  invalidateUser(userId);
 };
 
 const getActiveSessions = async (userId) => {
@@ -139,4 +210,5 @@ module.exports = {
   revokeSession,
   revokeAllSessions,
   getActiveSessions,
+  invalidateAllSessions,
 };

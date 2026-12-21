@@ -5,6 +5,34 @@ const connectDB = require("../utils/db.js");
 const Course = require("../models/course.js");
 const User = require("../models/user.js");
 const sessionManager = require("../utils/sessionManager.js");
+const appStatus = require("../utils/appStatus.js");
+const SupportTicket = require("../models/supportTicket.js");
+const logger = require("../utils/logger.js");
+const { saveThumbnail, deleteThumbnail } = require("../utils/storageEngine.js");
+const actor = (req) => (req.user && req.user.data) || "unknown";
+
+// One place renders the dashboard so every state (search result, errors,
+// status notice) also carries the current app status.
+const renderDashboard = async (req, res, extra = {}) => {
+  const [courses, status, openTickets] = await Promise.all([
+    Course.find({}, "title students"),
+    appStatus.getRaw(),
+    SupportTicket.countDocuments({ status: "open" }).catch(() => 0),
+  ]);
+  return res.render("dashboard", {
+    css: "dashboard.css",
+    courses,
+    user: req.user,
+    foundUser: null,
+    error: null,
+    appStatus: status,
+    openTickets,
+    statusNote: null,
+    statusError: null,
+    statusDraft: null,
+    ...extra,
+  });
+};
 
 const dashboardGET = async (req, res) => {
   try {
@@ -18,13 +46,12 @@ const dashboardGET = async (req, res) => {
       });
     }
 
-    const courses = await Course.find({}, "title students");
-    return res.render("dashboard", {
-      css: "dashboard.css",
-      courses,
-      user: req.user,
-      foundUser: null,
-      error: null,
+    const notes = {
+      published: "تم نشر الحالة على الصفحة الرئيسية",
+      cleared: "تم إخفاء الحالة من الصفحة الرئيسية",
+    };
+    return await renderDashboard(req, res, {
+      statusNote: notes[req.query.status] || null,
     });
   } catch (error) {
     console.error("dashboardGET error:", error);
@@ -51,26 +78,15 @@ const dashboardPOST = async (req, res) => {
 
     const { userId } = req.body;
     if (!userId || isNaN(Number(userId))) {
-      const courses = await Course.find({}, "title students");
-      return res.render("dashboard", {
-        css: "dashboard.css",
-        courses,
-        user: req.user,
-        foundUser: null,
-        error: "رقم المستخدم غير صالح",
-      });
+      return await renderDashboard(req, res, { error: "رقم المستخدم غير صالح" });
     }
 
     const foundUser = await User.findOne(
       { userId: Number(userId) },
       "userName email userId admin verified courses",
     );
-    const courses = await Course.find({}, "title students");
 
-    return res.render("dashboard", {
-      css: "dashboard.css",
-      courses,
-      user: req.user,
+    return await renderDashboard(req, res, {
       foundUser: foundUser || null,
       error: foundUser ? null : "لا يوجد مستخدم بهذا الرقم",
     });
@@ -79,6 +95,54 @@ const dashboardPOST = async (req, res) => {
     return res.render("error", {
       css: "error.css",
       error: "فشل البحث",
+      back: "/dashboard",
+      user: req.user,
+    });
+  }
+};
+
+// Publish, update or hide the notice shown on the home page.
+const appStatusPOST = async (req, res) => {
+  try {
+    const connect = await connectDB();
+    if (!connect) {
+      return res.render("error", {
+        css: "error.css",
+        error: "فشل الاتصال بالخدمة",
+        back: "/dashboard",
+        user: req.user,
+      });
+    }
+
+    const { action } = req.body;
+    const level = String(req.body.level || "");
+    const message = String(req.body.message || "").trim();
+
+    if (action === "clear") {
+      await appStatus.save({ active: false });
+      return res.redirect("/dashboard?status=cleared#app-status");
+    }
+
+    const problems = [];
+    if (!appStatus.LEVELS.includes(level)) problems.push("اختر نوع الحالة");
+    if (!message) problems.push("اكتب نص الحالة");
+    if (message.length > appStatus.MAX_MESSAGE) {
+      problems.push(`نص الحالة يجب ألا يتجاوز ${appStatus.MAX_MESSAGE} حرفاً`);
+    }
+    if (problems.length > 0) {
+      return await renderDashboard(req, res, {
+        statusError: problems,
+        statusDraft: { level, message },
+      });
+    }
+
+    await appStatus.save({ active: true, level, message });
+    return res.redirect("/dashboard?status=published#app-status");
+  } catch (error) {
+    console.error("appStatusPOST error:", error);
+    return res.render("error", {
+      css: "error.css",
+      error: "تعذّر حفظ حالة التطبيق",
       back: "/dashboard",
       user: req.user,
     });
@@ -203,19 +267,26 @@ const addCoursePOST = async (req, res) => {
     let learnPoints = learnPoint || [];
     if (!Array.isArray(learnPoints)) learnPoints = [learnPoints];
 
-    const newCourse = new Course({
+    const thumbnailName = await saveThumbnail(req.file, req.id);
+    const newCourse = ({
       title,
       description,
       price: parseFloat(price),
       lang,
       hours: parseFloat(hours),
       learnPoint: learnPoints,
-      thumbnail: req.file.filename,
+      thumbnail: thumbnailName,
       lecturesNumber: videoTitle.length,
       chapters,
     });
 
-    await newCourse.save();
+    try {
+      await Course.create(newCourse);
+    } catch (saveError) {
+      await deleteThumbnail(thumbnailName);
+      throw saveError;
+    }
+    logger.audit("admin.course_created", { requestId: req.id, admin: actor(req), videos: videoTitle.length, outcome: "success" });
     return res.redirect("/admin/courses");
   } catch (error) {
     console.error("addCoursePOST error:", error);
@@ -223,7 +294,7 @@ const addCoursePOST = async (req, res) => {
       css: "addCourse.css",
       user: req.user,
       errors: null,
-      error: "فشل إضافة الكورس، أعد المحاولة",
+      error: error && error.expose ? error.message : "فشل إضافة الكورس، أعد المحاولة",
     });
   }
 };
@@ -279,12 +350,13 @@ const deleteCoursePOST = async (req, res) => {
       });
     }
 
-    await Course.findByIdAndDelete(courseId);
-
+    const deleted = await Course.findByIdAndDelete(courseId, { projection: "thumbnail" }).lean();
     await User.updateMany(
       { courses: courseId },
       { $pull: { courses: new mongoose.Types.ObjectId(courseId) } },
     );
+    if (deleted) await deleteThumbnail(deleted.thumbnail);
+    logger.audit("admin.course_deleted", { requestId: req.id, admin: actor(req), courseId, outcome: deleted ? "success" : "not_found" });
 
     return res.redirect("/admin/courses");
   } catch (error) {
@@ -390,18 +462,17 @@ const userManagePOST = async (req, res) => {
     const courseObjectId = new mongoose.Types.ObjectId(courseId);
 
     if (action === "add") {
-      await User.findByIdAndUpdate(targetUser._id, {
-        $addToSet: { courses: courseObjectId },
-      });
-      await Course.findByIdAndUpdate(courseId, { $inc: { students: 1 } });
+      if (!(await Course.exists({ _id: courseObjectId }))) {
+        return res.status(404).render("error", { error: "الكورس غير موجود", back: `/admin/manage/${userId}`, user: req.user });
+      }
+      // count a student only when enrolment really changed
+      const r = await User.updateOne({ _id: targetUser._id, courses: { $ne: courseObjectId } }, { $addToSet: { courses: courseObjectId } });
+      if (r.modifiedCount === 1) await Course.updateOne({ _id: courseObjectId }, { $inc: { students: 1 } });
     } else if (action === "remove") {
-      await User.findByIdAndUpdate(targetUser._id, {
-        $pull: { courses: courseObjectId },
-      });
-      await Course.findByIdAndUpdate(courseId, {
-        $inc: { students: -1 },
-      });
+      const r = await User.updateOne({ _id: targetUser._id, courses: courseObjectId }, { $pull: { courses: courseObjectId } });
+      if (r.modifiedCount === 1) await Course.updateOne({ _id: courseObjectId, students: { $gt: 0 } }, { $inc: { students: -1 } });
     }
+    logger.audit("admin.enrolment_changed", { requestId: req.id, admin: actor(req), action, targetRef: String(targetUser._id), courseId, outcome: "success" });
 
     return res.redirect(`/admin/manage/${userId}`);
   } catch (error) {
@@ -439,8 +510,8 @@ const toggleSessionExemptPOST = async (req, res) => {
       });
     }
 
-    targetUser.sessionLimitExempt = !targetUser.sessionLimitExempt;
-    await targetUser.save();
+    await User.updateOne({ _id: targetUser._id }, { $set: { sessionLimitExempt: !targetUser.sessionLimitExempt } });
+    logger.audit("admin.session_exempt_toggled", { requestId: req.id, admin: actor(req), targetRef: String(targetUser._id), outcome: "success" });
 
     return res.redirect(`/admin/manage/${userId}`);
   } catch (error) {
@@ -467,7 +538,13 @@ const revokeSessionPOST = async (req, res) => {
     }
 
     const { userId, sessionId } = req.params;
+    const target = await User.findOne({ userId: Number(userId) }, "_id").lean();
+    const owned = target ? await sessionManager.getActiveSessions(target._id) : [];
+    if (!owned.some((s) => s.sessionId === sessionId)) {
+      return res.status(404).render("error", { error: "الجلسة غير موجودة", back: `/admin/manage/${userId}`, user: req.user });
+    }
     await sessionManager.revokeSession(sessionId);
+    logger.audit("admin.session_revoked", { requestId: req.id, admin: actor(req), targetRef: String(target._id), outcome: "success" });
 
     return res.redirect(`/admin/manage/${userId}`);
   } catch (error) {
@@ -484,6 +561,7 @@ const revokeSessionPOST = async (req, res) => {
 module.exports = {
   dashboardGET,
   dashboardPOST,
+  appStatusPOST,
   addCourseGET,
   addCoursePOST,
   manageCoursesGET,

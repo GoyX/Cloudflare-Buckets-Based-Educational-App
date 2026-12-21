@@ -8,8 +8,56 @@ const connectDB = require("../utils/db.js");
 const User = require("../models/user.js");
 const Otp = require("../models/otp.js");
 const sessionManager = require("../utils/sessionManager.js");
+const rateLimit = require("../utils/rateLimit.js");
+const crypto = require("crypto");
+const { randomToken, sha256Hex, randomInt } = require("../utils/tokens.js");
+const { checkPassword: passwordProblem } = require("../utils/passwordPolicy.js");
+const logger = require("../utils/logger.js");
+// bcrypt cost: 12 by default; lower only in tests (BCRYPT_ROUNDS)
+const ROUNDS = require("../config").getConfig().bcryptRounds;
+const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/; // 32 random bytes, base64url
 
-const generateOtp = () => Math.floor(100000 + Math.random() * 900000);
+// Constant-time string comparison for secrets carried in links.
+const safeEqual = (a, b) => {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+};
+
+// Generous limits: they only stop scripts, not students who mistype.
+const LOGIN_MAX_FAILS = 10; // wrong passwords per account+IP ...
+const LOGIN_WINDOW_MS = 15 * 60 * 1000; // ... per 15 minutes
+const MAIL_MAX = 3; // verification / reset e-mails per target ...
+const MAIL_WINDOW_MS = 10 * 60 * 1000; // ... per 10 minutes
+const SIGNUP_MAX_PER_IP = 60; // sign-ups per IP ...
+const SIGNUP_WINDOW_MS = 60 * 60 * 1000; // ... per hour
+
+// Links carry a 256-bit random token; only its SHA-256 is stored (a database read no longer
+// yields usable reset/verify links). The `Otp` schema is unchanged: `otp` just holds the hash.
+const issueToken = async (userId) => {
+  const raw = randomToken(32);
+  await Otp.findOneAndDelete({ otpUser: userId });
+  await Otp.create({ otp: sha256Hex(raw), otpUser: userId });
+  return raw;
+};
+
+// A real bcrypt hash of a random value: spend the same CPU when the account does not exist,
+// so response time does not reveal which e-mails are registered (ASVS 6.3.8).
+let dummyHashPromise = null;
+const dummyHash = () => (dummyHashPromise = dummyHashPromise || bcrypt.hash(randomToken(16), ROUNDS));
+
+// Before v3 passwords were trimmed before hashing (ASVS 6.2.8 forbids altering passwords).
+// New passwords are stored exactly as typed; the trimmed form is still accepted for old accounts.
+const comparePassword = async (password, hash) => {
+  if (await bcrypt.compare(password, hash)) return true;
+  const trimmed = password.trim();
+  return trimmed !== password && bcrypt.compare(trimmed, hash);
+};
+
+const notifyPasswordChanged = (email) =>
+  mailer.sendPasswordChangedMail(email).catch((err) => console.error("password-changed mail failed:", err.message));
 
 const renderSignup = (res, req, overrides = {}) =>
   res.render("signup", {
@@ -64,6 +112,16 @@ const renderReset = (res, req, overrides = {}) =>
     ...overrides,
   });
 
+const renderChange = (res, req, overrides = {}) =>
+  res.render("changePassword", {
+    css: "changePassword.css",
+    errors: null,
+    error: null,
+    note: null,
+    user: req.user,
+    ...overrides,
+  });
+
 const signupGET = (req, res) => renderSignup(res, req);
 const loginGET = (req, res) => renderLogin(res, req);
 
@@ -86,30 +144,29 @@ const signupPOST = async (req, res) => {
 
     const { userName, email, password } = req.body;
 
-    const oldUser = await User.findOne({ email });
+    if (rateLimit.throttle("signup-ip", rateLimit.ipOf(req), SIGNUP_MAX_PER_IP, SIGNUP_WINDOW_MS)) {
+      return renderSignup(res, req, {
+        error: "محاولات تسجيل كثيرة من هذه الشبكة، أعد المحاولة لاحقاً",
+      });
+    }
+
+    const oldUser = await User.findOne({ email }, "_id").lean();
     if (oldUser) {
       return renderSignup(res, req, { error: "البريد الالكتروني مسجل بالفعل" });
     }
-
-    const SALT_ROUNDS = 12;
-    const hashedPassword = await bcrypt.hash(password, SALT_ROUNDS);
-
-    const newUser = new User({
-      userName,
-      email,
-      password: hashedPassword,
-      userId: Math.floor(100000 + Math.random() * 900000),
-    });
-
-    const saveUser = await newUser.save();
-
-    const otp = generateOtp();
-    const otpHashed = await bcrypt.hash(otp.toString(), SALT_ROUNDS);
-    const newOtp = new Otp({ otp: otpHashed, otpUser: saveUser._id });
-    await newOtp.save();
-
-    const otpForLink = otpHashed.replace(/\//g, "slash");
-
+    const hashedPassword = await bcrypt.hash(password, ROUNDS);
+    // 6-digit random ids collide at ~1k users (birthday bound): retry on a duplicate id.
+    let saveUser = null;
+    for (let attempt = 0; attempt < 8 && !saveUser; attempt++) {
+      try {
+        saveUser = await User.create({ userName, email, password: hashedPassword, userId: randomInt(100000, 999999) });
+      } catch (err) {
+        if (!(err.code === 11000 && err.keyPattern && err.keyPattern.userId)) throw err;
+      }
+    }
+    if (!saveUser) throw new Error("could not allocate a unique userId");
+    logger.audit("auth.signup", { requestId: req.id, ip: req.ip, userRef: String(saveUser._id), outcome: "success" });
+    const otpForLink = await issueToken(saveUser._id);
     try {
       await mailer.sendMail(email, otpForLink, saveUser._id);
     } catch (mailErr) {
@@ -178,8 +235,7 @@ const verify = async (req, res) => {
       });
     }
 
-    otp = otp.replace(/slash/g, "/");
-    const isValid = checkOtp.otp === otp;
+    const isValid = TOKEN_RE.test(otp) && safeEqual(checkOtp.otp, sha256Hex(otp));
     if (!isValid) {
       return renderVerify(res, req, {
         error: "فشل التوثيق: الرمز غير صالح",
@@ -187,8 +243,13 @@ const verify = async (req, res) => {
       });
     }
 
+    // single use, race-safe: only one request can delete the matching token
+    const consumed = await Otp.findOneAndDelete({ _id: checkOtp._id, otp: sha256Hex(otp) });
+    if (!consumed) {
+      return renderVerify(res, req, { error: "فشل التوثيق: الرمز غير صالح", newCode: user._id });
+    }
     await User.findByIdAndUpdate(user._id, { verified: true });
-    await Otp.findOneAndDelete({ _id: checkOtp._id });
+    logger.audit("auth.email_verified", { requestId: req.id, userRef: String(user._id), outcome: "success" });
 
     return renderVerify(res, req, {
       note: "تم توثيق الحساب بنجاح! يمكنك تسجيل الدخول الآن",
@@ -231,15 +292,19 @@ const newVerify = async (req, res) => {
       });
     }
 
-    await Otp.findOneAndDelete({ otpUser: checkUser._id });
+    const waitSeconds = rateLimit.throttle(
+      "verify-mail",
+      String(checkUser._id),
+      MAIL_MAX,
+      MAIL_WINDOW_MS,
+    );
+    if (waitSeconds) {
+      return renderVerify(res, req, {
+        error: `تم إرسال عدة رسائل مؤخراً، انتظر ${rateLimit.minutesLabel(waitSeconds)} ثم أعد المحاولة`,
+      });
+    }
 
-    const SALT_ROUNDS = 12;
-    const otp = generateOtp();
-    const otpHashed = await bcrypt.hash(otp.toString(), SALT_ROUNDS);
-    const newOtp = new Otp({ otp: otpHashed, otpUser: checkUser._id });
-    await newOtp.save();
-
-    const otpForLink = otpHashed.replace(/\//g, "slash");
+    const otpForLink = await issueToken(checkUser._id);
     await mailer.sendMail(checkUser.email, otpForLink, checkUser._id);
 
     return renderVerify(res, req, {
@@ -272,24 +337,29 @@ const loginPOST = async (req, res) => {
 
     const { email, password } = req.body;
 
-    const user = await User.findOne({ email });
-    if (!user) {
+    const loginKey = `${rateLimit.ipOf(req)}|${rateLimit.normalizeEmail(email)}`;
+    const lockedSeconds = rateLimit.lockedFor("login-fail", loginKey, LOGIN_MAX_FAILS);
+    if (lockedSeconds) {
       return renderLogin(res, req, {
-        error: "البريد الالكتروني أو كلمة المرور خاطئة",
-      });
-    }
-    if (!user.verified) {
-      return renderLogin(res, req, {
-        error: "يجب تأكيد البريد الالكتروني أولاً، تحقق من بريدك الالكتروني",
+        error: `محاولات دخول خاطئة كثيرة، انتظر ${rateLimit.minutesLabel(lockedSeconds)} ثم أعد المحاولة`,
       });
     }
 
-    const checkPassword = await bcrypt.compare(password, user.password);
-    if (!checkPassword) {
-      return renderLogin(res, req, {
-        error: "البريد الالكتروني أو كلمة المرور خاطئة",
-      });
+    const user = await User.findOne({ email }).select("+password");
+    // Exactly one bcrypt comparison on every path (unknown account included), and the
+    // verification state is revealed only after a CORRECT password (ASVS 6.3.8).
+    const passwordOk = user
+      ? await comparePassword(password, user.password)
+      : (await bcrypt.compare(password, await dummyHash()), false);
+    if (!user || !passwordOk) {
+      rateLimit.hit(`login-fail|${loginKey}`, LOGIN_WINDOW_MS);
+      logger.audit("auth.login_failed", { requestId: req.id, ip: req.ip, userRef: user ? String(user._id) : undefined, outcome: "denied" });
+      return renderLogin(res, req, { error: "البريد الالكتروني أو كلمة المرور خاطئة" });
     }
+    if (!user.verified) {
+      return renderLogin(res, req, { error: "يجب تأكيد البريد الالكتروني أولاً، تحقق من بريدك الالكتروني" });
+    }
+    rateLimit.clear(`login-fail|${loginKey}`);
 
     const clientIp = sessionManager.getClientIp(req);
     const deviceId = sessionManager.getOrCreateDeviceId(req, res);
@@ -312,8 +382,9 @@ const loginPOST = async (req, res) => {
     const token = jwt.sign(
       { data: user.email, admin: user.admin, sessionId },
       process.env.PRIVATE_KEY,
-      { expiresIn: "7d" },
+      { algorithm: "HS256", expiresIn: "7d" },
     );
+    logger.audit("auth.login", { requestId: req.id, ip: clientIp, userRef: String(user._id), admin: !!user.admin, outcome: "success" });
 
     res.cookie("toJtkn", token, {
       httpOnly: true,
@@ -331,7 +402,12 @@ const loginPOST = async (req, res) => {
   }
 };
 
-const forgotPasswordGET = (req, res) => renderForgot(res, req);
+// A signed-in student already proves who they are, so they change the
+// password with the old one instead of going through the e-mail link.
+const forgotPasswordGET = (req, res) => {
+  if (req.user) return res.redirect("/change-password");
+  return renderForgot(res, req);
+};
 
 const forgotPasswordPOST = async (req, res) => {
   const errors = validationResult(req);
@@ -351,24 +427,22 @@ const forgotPasswordPOST = async (req, res) => {
     }
 
     const { email } = req.body;
+    const NEUTRAL = "إذا كان البريد مسجلاً وموثقاً، ستصلك رسالة لإعادة التعيين";
+    // The throttle applies to EVERY address, and a throttled request gets the same neutral
+    // answer: before, only registered addresses ever saw "wait 10 minutes", which let anyone
+    // test whether an e-mail has an account (ASVS 6.3.8).
+    const waitSeconds = rateLimit.throttle("reset-mail", rateLimit.normalizeEmail(email), MAIL_MAX, MAIL_WINDOW_MS);
+    if (waitSeconds) {
+      logger.audit("ratelimit.exceeded", { limiter: "reset-mail", requestId: req.id, ip: req.ip, outcome: "denied" });
+      return renderForgot(res, req, { note: NEUTRAL });
+    }
     const user = await User.findOne({ email });
-
     if (!user || !user.verified) {
-      return renderForgot(res, req, {
-        note: "إذا كان البريد مسجلاً وموثقاً، ستصلك رسالة لإعادة التعيين",
-      });
+      return renderForgot(res, req, { note: NEUTRAL });
     }
 
-    await Otp.findOneAndDelete({ otpUser: user._id });
-
-    const SALT_ROUNDS = 12;
-    const otp = generateOtp();
-    const otpHashed = await bcrypt.hash(otp.toString(), SALT_ROUNDS);
-    const otpForLink = otpHashed.replace(/\//g, "slash");
-
-    const newOtp = new Otp({ otp: otpHashed, otpUser: user._id });
-    await newOtp.save();
-
+    const otpForLink = await issueToken(user._id);
+    logger.audit("auth.reset_requested", { requestId: req.id, ip: req.ip, userRef: String(user._id), outcome: "success" });
     mailer.sendResetMail(user.email, otpForLink).catch((mailErr) => {
       console.error("sendResetMail (background) error:", mailErr);
     });
@@ -397,7 +471,6 @@ const resetPasswordGET = async (req, res) => {
     }
 
     const { email, otp } = req.params;
-    const decodedOtp = otp.replace(/slash/g, "/");
 
     const findUser = await User.findOne({ email });
     if (!findUser) {
@@ -413,7 +486,7 @@ const resetPasswordGET = async (req, res) => {
       });
     }
 
-    if (findOtp.otp !== decodedOtp) {
+    if (!TOKEN_RE.test(String(otp || "")) || !safeEqual(findOtp.otp, sha256Hex(otp))) {
       return renderReset(res, req, {
         error: "الجلسة غير صالحة، أعد الإرسال مرة أخرى",
       });
@@ -445,8 +518,20 @@ const resetPasswordPOST = async (req, res) => {
       });
     }
 
-    const { email } = req.params;
+    const { email, otp } = req.params;
     const { password } = req.body;
+
+    const waitSeconds = rateLimit.throttle(
+      "reset-submit",
+      `${rateLimit.ipOf(req)}|${rateLimit.normalizeEmail(email)}`,
+      10,
+      MAIL_WINDOW_MS,
+    );
+    if (waitSeconds) {
+      return renderReset(res, req, {
+        error: `محاولات كثيرة، انتظر ${rateLimit.minutesLabel(waitSeconds)} ثم أعد المحاولة`,
+      });
+    }
 
     const user = await User.findOne({ email });
     if (!user) {
@@ -462,7 +547,22 @@ const resetPasswordPOST = async (req, res) => {
       });
     }
 
-    const hashedPassword = await bcrypt.hash(password, 12);
+    // SECURITY: the reset token in the link MUST match the stored one.
+    // Previously this step only checked that *some* reset request existed
+    // for the account, so anyone who knew a student's e-mail could request a
+    // reset and then set a new password without ever seeing the e-mail link.
+    if (!TOKEN_RE.test(String(otp || "")) || !safeEqual(otpCheck.otp, sha256Hex(otp))) {
+      logger.audit("auth.reset_rejected", { requestId: req.id, ip: req.ip, outcome: "denied", reason: "invalid_token" });
+      return renderReset(res, req, { error: "الجلسة غير صالحة، أعد الإرسال مرة أخرى" });
+    }
+    // Policy is checked BEFORE the token is consumed, so a rejected password does not burn the link.
+    const problem = passwordProblem(password, { email: user.email, userName: user.userName });
+    if (problem) return renderReset(res, req, { errors: [{ msg: problem }] });
+    const consumed = await Otp.findOneAndDelete({ _id: otpCheck._id, otp: sha256Hex(otp) });
+    if (!consumed) {
+      return renderReset(res, req, { error: "الجلسة غير صالحة، أعد الإرسال مرة أخرى" });
+    }
+    const hashedPassword = await bcrypt.hash(password, ROUNDS);
 
     const updatePassword = await User.findOneAndUpdate(
       { email: user.email },
@@ -475,7 +575,14 @@ const resetPasswordPOST = async (req, res) => {
       });
     }
 
-    await Otp.findOneAndDelete({ otpUser: user._id });
+    // Anyone who held the old password (or a stolen session) is signed out.
+    try {
+      await sessionManager.revokeAllSessions(user._id);
+    } catch (revokeError) {
+      console.error("resetPasswordPOST: revoking sessions failed:", revokeError);
+    }
+    logger.audit("auth.password_reset", { requestId: req.id, ip: req.ip, userRef: String(user._id), outcome: "success" });
+    notifyPasswordChanged(user.email);
 
     return renderReset(res, req, {
       note: "تم إعادة تعيين كلمة المرور، سجل دخولك الآن",
@@ -488,6 +595,86 @@ const resetPasswordPOST = async (req, res) => {
   }
 };
 
+const changePasswordGET = (req, res) => renderChange(res, req);
+
+const changePasswordPOST = async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return renderChange(res, req, { errors: errors.array() });
+  }
+
+  try {
+    const connect = await connectDB();
+    if (!connect) {
+      return res.render("error", {
+        css: "error.css",
+        error: "فشل الاتصال بالخدمة",
+        back: "/profile",
+        user: req.user,
+      });
+    }
+
+    const { oldPassword, newPassword } = req.body;
+
+    // Guessing the old password from a stolen session must not be possible
+    // at speed: 10 attempts per account per 15 minutes.
+    const waitSeconds = rateLimit.throttle(
+      "change-password",
+      rateLimit.normalizeEmail(req.user.data),
+      10,
+      LOGIN_WINDOW_MS,
+    );
+    if (waitSeconds) {
+      return renderChange(res, req, {
+        error: `محاولات كثيرة، انتظر ${rateLimit.minutesLabel(waitSeconds)} ثم أعد المحاولة`,
+      });
+    }
+
+    const account = await User.findOne({ email: req.user.data }).select("+password");
+    if (!account) {
+      return renderChange(res, req, { error: "تعذّر العثور على حسابك" });
+    }
+
+    const matches = await comparePassword(oldPassword, account.password);
+    if (!matches) {
+      return renderChange(res, req, { error: "كلمة المرور الحالية غير صحيحة" });
+    }
+
+    if (oldPassword === newPassword) {
+      return renderChange(res, req, {
+        error: "كلمة المرور الجديدة يجب أن تختلف عن الحالية",
+      });
+    }
+
+    const problem = passwordProblem(newPassword, { email: account.email, userName: account.userName });
+    if (problem) return renderChange(res, req, { errors: [{ msg: problem }] });
+    const hashedPassword = await bcrypt.hash(newPassword, ROUNDS);
+    await User.updateOne({ _id: account._id }, { $set: { password: hashedPassword } });
+    logger.audit("auth.password_changed", { requestId: req.id, userRef: String(account._id), outcome: "success" });
+    notifyPasswordChanged(account.email);
+
+    // Sign out every OTHER device (someone may have the old password), but
+    // keep this one signed in.
+    try {
+      const sessions = await sessionManager.getActiveSessions(account._id);
+      for (const session of sessions) {
+        if (session.sessionId !== req.user.sessionId) {
+          await sessionManager.revokeSession(session.sessionId);
+        }
+      }
+    } catch (revokeError) {
+      console.error("changePasswordPOST: revoking other sessions failed:", revokeError);
+    }
+
+    return renderChange(res, req, { note: "تم تغيير كلمة المرور بنجاح" });
+  } catch (error) {
+    console.error("changePasswordPOST error:", error);
+    return renderChange(res, req, {
+      error: "فشل تغيير كلمة المرور، جرب مرة أخرى في وقت لاحق",
+    });
+  }
+};
+
 const logout = async (req, res) => {
   try {
     if (req.user && req.user.sessionId) {
@@ -496,8 +683,9 @@ const logout = async (req, res) => {
   } catch (error) {
     console.error("logout session revoke failed:", error);
   }
-  res.clearCookie("toJtkn");
-  return res.redirect("/login");
+  logger.audit("auth.logout", { requestId: req.id, outcome: "success" });
+    res.clearCookie("toJtkn");
+    return res.redirect("/login");
 };
 
 module.exports = {
@@ -511,5 +699,7 @@ module.exports = {
   forgotPasswordPOST,
   resetPasswordGET,
   resetPasswordPOST,
+  changePasswordGET,
+  changePasswordPOST,
   logout,
 };

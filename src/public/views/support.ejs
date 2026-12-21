@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<%- include("./partials/header.ejs", { pageTitle: 'مركز الدعم' }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
+
+  <%
+    const selPage = draft ? draft.page : prefill.page;
+    const selIssue = draft ? draft.issue : prefill.issue;
+    const fromPath = draft ? draft.from : prefill.from;
+    const catalogJson = JSON.stringify(pages).replace(/</g, '\\u003c');
+  %>
+
+  <main id="main" class="wrap-narrow">
+    <header class="page-head">
+      <h1>مركز الدعم</h1>
+      <p class="lede">حلول لأشهر مشاكل التشغيل، وطريقة الاشتراك في الدورات، ونموذج للإبلاغ عن أي خلل.</p>
+    </header>
+
+    <nav class="cluster" aria-label="أقسام الصفحة" style="margin-bottom:1.5rem">
+      <a class="btn btn-quiet btn-sm" href="#video-help">الفيديو لا يعمل</a>
+      <a class="btn btn-quiet btn-sm" href="#subscribe">كيف أشترك في دورة</a>
+      <a class="btn btn-quiet btn-sm" href="#report">أبلغ عن مشكلة</a>
+    </nav>
+
+    <div class="stack" style="gap:2.5rem">
+
+      <section class="stack" id="video-help" aria-labelledby="video-help-title" style="gap:.875rem">
+        <div>
+          <h2 class="section-title" id="video-help-title">الفيديو لا يعمل؟ جرّب هذا أولاً</h2>
+          <p class="muted">أغلب مشاكل التشغيل سببها الإنترنت أو المتصفح أو إعدادات الجهاز، وليست من المنصة. جرّب الخطوات بالترتيب، فهي تحلّ معظم الحالات.</p>
+        </div>
+
+        <div class="chapters">
+          <details class="chapter" open>
+            <summary><span>افحص الاتصال بالإنترنت<span class="chapter-sub">السبب الأكثر شيوعاً</span></span><svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
+            <div class="help-body">
+              <ul>
+                <li>افتح موقعاً آخر أو فيديو من مكان آخر. إن كان بطيئاً أيضاً فالمشكلة في اتصالك.</li>
+                <li>بدّل بين شبكة Wi‑Fi وبيانات الهاتف وجرّب مجدداً.</li>
+                <li>أعد تشغيل الراوتر، وابتعد عن الأجهزة التي تحمّل ملفات كبيرة في الوقت نفسه.</li>
+                <li>للمشاهدة المريحة تحتاج اتصالاً مستقراً بسرعة لا تقل عن 2 ميغابت في الثانية تقريباً.</li>
+              </ul>
+            </div>
+          </details>
+
+          <details class="chapter">
+            <summary><span>اخفض جودة الفيديو يدوياً<span class="chapter-sub">إذا كان يتقطّع أو يتوقف</span></span><svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
+            <div class="help-body">
+              <ul>
+                <li>اضغط على أيقونة الإعدادات (الترس) في مشغّل الفيديو واختر جودة أقل.</li>
+                <li>الجودة الأقل تستهلك إنترنت أقل وتعمل جيداً مع الشبكات الضعيفة.</li>
+                <li>أوقف الفيديو دقيقة ليحمّل جزءاً مقدماً ثم شغّله.</li>
+              </ul>
+            </div>
+          </details>
+
+          <details class="chapter">
+            <summary><span>أوقف VPN والبروكسي والـ DNS الخاص<span class="chapter-sub">قد يبطئ البث أو يحجبه</span></span><svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
+            <div class="help-body">
+              <ul>
+                <li>أوقف أي VPN أو بروكسي، وجرّب من دونه.</li>
+                <li>على الهاتف: عطّل «DNS الخاص» (Private DNS) أو تطبيقات الحماية وحجب الإعلانات مؤقتاً.</li>
+                <li>بعض الشبكات (المدارس والجامعات والشركات) تحجب أجزاء من البث؛ جرّب بيانات الهاتف.</li>
+              </ul>
+            </div>
+          </details>
+
+          <details class="chapter">
+            <summary><span>المشغّل لا يظهر أو الصفحة فارغة مكانه<span class="chapter-sub">غالباً بسبب الشبكة أو الإضافات</span></span><svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
+            <div class="help-body">
+              <ul>
+                <li>المشغّل يُحمَّل من موقع خارجي. إن حجبته شبكتك أو أحد برامج الحماية فلن يظهر؛ جرّب شبكة أخرى.</li>
+                <li>عطّل إضافات المتصفح، خصوصاً حاجب الإعلانات وبرامج تحميل الفيديو (مثل IDM)، أو افتح المنصة في نافذة التصفح الخاص.</li>
+                <li>حدّث الصفحة بالضغط على Ctrl + Shift + R، أو اسحب لتحديثها على الهاتف.</li>
+              </ul>
+            </div>
+          </details>
+
+          <details class="chapter">
+            <summary><span>حدّث المتصفح وجرّب متصفحاً آخر<span class="chapter-sub">Chrome أو Edge أو Safari حديث</span></span><svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
+            <div class="help-body">
+              <ul>
+                <li>المتصفحات القديمة قد لا تشغّل البث. حدّث المتصفح أو نظام الهاتف.</li>
+                <li>جرّب متصفحاً آخر. إن عمل فيه فالمشكلة في المتصفح الأول.</li>
+                <li>تجنّب المتصفحات المدمجة داخل التطبيقات (مثل متصفح فيسبوك أو تيليغرام)، وافتح الرابط في المتصفح نفسه.</li>
+              </ul>
+            </div>
+          </details>
+
+          <details class="chapter">
+            <summary><span>تحقق من إعدادات الجهاز<span class="chapter-sub">الوقت والذاكرة وتوفير الطاقة</span></span><svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
+            <div class="help-body">
+              <ul>
+                <li>اجعل التاريخ والوقت «تلقائيين». الوقت الخاطئ يعطّل الاتصال الآمن بالمنصة.</li>
+                <li>أغلق التبويبات والتطبيقات الثقيلة، وعطّل وضع توفير الطاقة أو توفير البيانات أثناء المشاهدة.</li>
+                <li>امسح بيانات الموقع المخزّنة في المتصفح ثم سجّل الدخول من جديد.</li>
+              </ul>
+            </div>
+          </details>
+
+          <details class="chapter">
+            <summary><span>هل سُجّل خروجك من الحساب؟<span class="chapter-sub">الحساب يعمل على جهاز واحد</span></span><svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
+            <div class="help-body">
+              <ul>
+                <li>عند تسجيل الدخول من جهاز آخر يُسجَّل خروجك من الجهاز الأول، فتتوقف الفيديوهات عنده.</li>
+                <li>سجّل الدخول من جديد على الجهاز الذي تشاهد عليه، ولا تشارك حسابك.</li>
+              </ul>
+            </div>
+          </details>
+        </div>
+
+        <p class="muted small">جرّبت كل هذا ولم تُحل المشكلة؟ أبلغنا من النموذج أدناه، وسيصلنا تقرير تقني تلقائياً يساعدنا على معرفة السبب.
+          <a class="link" href="/support?page=watch&issue=video-not-playing#report">الإبلاغ عن مشكلة في الفيديو</a></p>
+      </section>
+
+      <section class="stack" id="subscribe" aria-labelledby="subscribe-title" style="gap:.875rem">
+        <h2 class="section-title" id="subscribe-title">كيف تشترك في دورة</h2>
+        <div class="panel stack">
+          <ol class="steps">
+            <li><div><strong>اختر الدورة</strong><span class="muted">افتح صفحة الدورة واضغط «اشترِ الدورة».</span></div></li>
+            <li><div><strong>تواصل معنا عبر تيليغرام</strong><span class="muted">أرسل المعرّف الظاهر في <a class="link" href="/profile">صفحة حسابك</a> مع اسم الدورة.</span></div></li>
+            <li><div><strong>تُفعَّل الدورة في حسابك</strong><span class="muted">خلال 24 ساعة من إتمام الدفع.</span></div></li>
+          </ol>
+          <a href="<%= telegramUrl %>" target="_blank" rel="noopener noreferrer" class="btn btn-telegram btn-block">
+            <svg class="i" aria-hidden="true"><use href="#i-send"/></svg>
+            تواصل عبر تيليغرام
+          </a>
+        </div>
+      </section>
+
+      <section class="stack" id="report" aria-labelledby="report-title" style="gap:.875rem">
+        <div>
+          <h2 class="section-title" id="report-title">أبلغ عن مشكلة</h2>
+          <p class="muted">اختر الصفحة ثم المشكلة، واكتب ما حدث. نرسل معها تلقائياً بيانات تقنية تساعد الفريق على الحل.</p>
+        </div>
+
+        <% if (sent) { %>
+          <div class="notice notice-ok" role="status">
+            <svg class="i" aria-hidden="true"><use href="#i-check-circle"/></svg>
+            <span>وصلت رسالتك إلى فريق الدعم. رقم المتابعة <b class="num">#<%= sent %></b>. سنراجعها ونتواصل معك عند الحاجة.</span>
+          </div>
+        <% } %>
+        <% if (errors) { %>
+          <div class="notice notice-error" role="alert">
+            <svg class="i" aria-hidden="true"><use href="#i-alert"/></svg>
+            <ul><% errors.forEach(function (m) { %><li><%= m %></li><% }) %></ul>
+          </div>
+        <% } %>
+        <% if (error) { %>
+          <div class="notice notice-error" role="alert"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><span><%= error %></span></div>
+        <% } %>
+        <% if (senderError) { %>
+          <div class="notice notice-error" role="alert"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><span>تعذّر تحميل بيانات حسابك الآن. حدّث الصفحة وأعد المحاولة.</span></div>
+        <% } %>
+
+        <form id="support-form" method="POST" action="/support" class="panel form" data-submit-once data-uk="<%= userKey(user) %>">
+          <% if (sender) { %>
+            <p class="small muted">سترسَل الرسالة باسم <strong style="color:var(--ink)"><%= sender.userName %></strong>، المعرّف <span class="num"><%= sender.userId %></span>.</p>
+          <% } else if (!user) { %>
+            <div class="notice">
+              <svg class="i" aria-hidden="true"><use href="#i-info"/></svg>
+              <span>لست مسجّلاً الدخول. اكتب اسمك ووسيلة تواصل لنرد عليك، أو <a class="link" href="/login">سجّل الدخول</a> ليصلنا معرّف حسابك تلقائياً.</span>
+            </div>
+            <div class="field">
+              <label for="guestName">اسمك</label>
+              <input type="text" name="guestName" id="guestName" class="input" maxlength="60" autocomplete="name" value="<%= draft ? draft.guestName : '' %>">
+            </div>
+            <div class="field">
+              <label for="guestContact">وسيلة التواصل</label>
+              <input type="text" name="guestContact" id="guestContact" class="input" dir="ltr" maxlength="120" placeholder="البريد الإلكتروني أو رقم أو @معرّف_تيليغرام" autocomplete="off" value="<%= draft ? draft.guestContact : '' %>">
+            </div>
+          <% } %>
+
+          <div class="field">
+            <label for="supportPage">الصفحة</label>
+            <select name="page" id="supportPage" class="select" required>
+              <option value="">اختر الصفحة</option>
+              <% pages.forEach(function (p) { %>
+                <option value="<%= p.key %>" <%= selPage === p.key ? 'selected' : '' %>><%= p.label %></option>
+              <% }) %>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="supportIssue">المشكلة</label>
+            <select name="issue" id="supportIssue" class="select" required data-selected="<%= selIssue %>">
+              <option value="">اختر الصفحة أولاً</option>
+              <% pages.forEach(function (p) { if (p.key !== selPage) return; %>
+                <% p.issues.forEach(function (i) { %>
+                  <option value="<%= i.key %>" <%= selIssue === i.key ? 'selected' : '' %>><%= i.label %></option>
+                <% }) %>
+              <% }) %>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="supportMessage">اشرح ما حدث</label>
+            <textarea name="message" id="supportMessage" class="textarea" rows="5" required minlength="10" maxlength="1500" placeholder="مثال: عند فتح المحاضرة الثالثة تظهر شاشة سوداء بعد 10 ثوانٍ."><%= draft ? draft.message : '' %></textarea>
+            <span class="hint" id="msg-count" aria-live="off">0 / 1500</span>
+          </div>
+
+          <input type="hidden" name="from" value="<%= fromPath %>">
+          <input type="hidden" name="diag" value="">
+
+          <details class="small muted">
+            <summary style="cursor:pointer;font-weight:600;color:var(--ink)">ما البيانات التي تُرسل مع رسالتي؟</summary>
+            <ul style="margin-top:.5rem;display:grid;gap:.25rem;list-style:disc;padding-inline-start:1.25rem">
+              <li>اسمك ومعرّف حسابك<% if (!user) { %> (أو ما كتبته أعلاه)<% } %>.</li>
+              <li>سجل بآخر الأخطاء التي ظهرت في المتصفح وفشل تحميل الملفات، وآخر الصفحات التي فتحتها.</li>
+              <li>نوع الجهاز والمتصفح وحجم الشاشة وحالة الاتصال.</li>
+              <li>الأخطاء التي سجّلها الخادم لحسابك مؤخراً.</li>
+              <li>لا تُرسل كلمات المرور ولا محتوى الحقول التي كتبتها في صفحات أخرى.</li>
+            </ul>
+          </details>
+
+          <button type="submit" class="btn btn-block">
+            <svg class="i" aria-hidden="true"><use href="#i-send"/></svg>
+            إرسال إلى فريق الدعم
+          </button>
+        </form>
+        <script type="application/json" id="support-catalog"><%- catalogJson %></script>
+      </section>
+    </div>
+  </main>
+
+  <script src="<%= asset('/js/support.js') %>" defer></script>
+</body>
+</html>

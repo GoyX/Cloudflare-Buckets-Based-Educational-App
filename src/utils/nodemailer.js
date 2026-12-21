@@ -1,6 +1,21 @@
 const { Resend } = require("resend");
 
-const resend = new Resend(process.env.RESEND_API_KEY);
+let resend = null;
+let transportOverride = null;
+/** Tests (or another provider) can replace the transport: ({from,to,subject,text,html}) => Promise<{error?}> */
+const setTransport = (fn) => {
+  transportOverride = fn;
+};
+const send = (message) => {
+  if (transportOverride) return transportOverride(message);
+  resend = resend || new Resend(process.env.RESEND_API_KEY);
+  // never let a slow mail provider hold a request/worker indefinitely
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error("mail provider timed out")), Number(process.env.MAIL_TIMEOUT_MS) || 10000);
+  });
+  return Promise.race([resend.emails.send(message), timeout]).finally(() => clearTimeout(timer));
+};
 
 const FROM_ADDRESS = process.env.MAIL_FROM || "OHS Academy <onboarding@resend.dev>";
 
@@ -13,7 +28,7 @@ const sendMail = async (to, otp, userId) => {
   const baseUrl = process.env.BASE_URL || "http://localhost:3000";
   const verifyLink = `${baseUrl}/verify/${userId}/${otp}`;
 
-  const { error } = await resend.emails.send({
+  const { error } = await send({
     from: FROM_ADDRESS,
     to,
     subject: "توثيق البريد الالكتروني - Operative High Class",
@@ -45,9 +60,9 @@ const sendMail = async (to, otp, userId) => {
  */
 const sendResetMail = async (to, otp) => {
   const baseUrl = process.env.BASE_URL || "http://localhost:3000";
-  const resetLink = `${baseUrl}/reset-password/${to}/${otp}`;
+  const resetLink = `${baseUrl}/reset-password/${encodeURIComponent(to)}/${otp}`;
 
-  const { error } = await resend.emails.send({
+  const { error } = await send({
     from: FROM_ADDRESS,
     to,
     subject: "إعادة تعيين كلمة المرور - Operative High Class",
@@ -72,4 +87,16 @@ const sendResetMail = async (to, otp) => {
   }
 };
 
-module.exports = { sendMail, sendResetMail };
+/** ASVS 6.3.7: tell the owner when credentials change so a takeover is noticed. */
+const sendPasswordChangedMail = async (to) => {
+  const { error } = await send({
+    from: FROM_ADDRESS,
+    to,
+    subject: "تم تغيير كلمة المرور - Operative High Class",
+    text: "تم تغيير كلمة مرور حسابك. إذا لم تكن أنت من قام بذلك، أعد تعيين كلمة المرور فوراً وتواصل مع الدعم.",
+    html: `<div dir="rtl" style="font-family: Arial, sans-serif; max-width: 540px; margin: auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 8px;"><h2 style="color: #1d4ed8;">تم تغيير كلمة المرور</h2><p style="color: #374151; line-height: 1.7;">تم تغيير كلمة مرور حسابك. إذا لم تكن أنت من قام بذلك، أعد تعيين كلمة المرور فوراً وتواصل مع الدعم.</p></div>`,
+  });
+  if (error) throw new Error(error.message || "Failed to send notification email");
+};
+
+module.exports = { sendMail, sendResetMail, sendPasswordChangedMail, setTransport };

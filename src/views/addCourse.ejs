@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<%- include("./partials/header.ejs", { pageTitle: 'إضافة دورة جديدة' }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
+
+  <main id="main" class="wrap-narrow">
+    <header class="page-head">
+      <p class="small"><a href="/dashboard" class="link">لوحة التحكم</a></p>
+      <h1>إضافة دورة جديدة</h1>
+    </header>
+
+    <form method="POST" enctype="multipart/form-data" action="/admin/add-course" class="stack" id="courseForm">
+<input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <% if (typeof errors !== 'undefined' && errors) { %>
+        <div class="notice notice-error" role="alert">
+          <svg class="i" aria-hidden="true"><use href="#i-alert"/></svg>
+          <ul><% errors.forEach(e => { %><li><%= e.msg %></li><% }) %></ul>
+        </div>
+      <% } %>
+      <% if (typeof error !== 'undefined' && error) { %>
+        <div class="notice notice-error" role="alert"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><span><%= error %></span></div>
+      <% } %>
+
+      <section class="panel form" aria-labelledby="basics-title">
+        <h2 class="panel-title" id="basics-title">بيانات الدورة</h2>
+
+        <div class="field">
+          <label for="courseTitle">الاسم الكامل للدورة</label>
+          <input type="text" name="title" id="courseTitle" class="input" placeholder="مثال: Second Semester" required minlength="8" maxlength="256">
+        </div>
+
+        <div class="field">
+          <label for="courseDescription">وصف الدورة</label>
+          <textarea name="description" id="courseDescription" rows="6" class="textarea" required minlength="8" maxlength="2400"></textarea>
+        </div>
+
+        <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(10rem,1fr))">
+          <div class="field">
+            <label for="courseLang">لغة الدورة</label>
+            <input type="text" name="lang" id="courseLang" class="input" placeholder="اللغة العربية" required>
+          </div>
+          <div class="field">
+            <label for="courseHours">عدد الساعات</label>
+            <input type="number" name="hours" id="courseHours" class="input" min="0" step="0.5" inputmode="decimal" required>
+          </div>
+          <div class="field">
+            <label for="coursePrice">السعر بالدولار</label>
+            <input type="number" name="price" id="coursePrice" class="input" min="0" step="0.01" inputmode="decimal" required>
+          </div>
+        </div>
+
+        <fieldset class="field" style="border:0;padding:0;margin:0;min-width:0">
+          <legend class="label" style="padding:0;margin-bottom:.375rem">ما الذي سيتعلمه الطالب</legend>
+          <div class="stack" style="gap:.5rem">
+            <% for (let i = 1; i <= 5; i++) { %>
+            <input type="text" maxlength="120" name="learnPoint" class="input" aria-label="النقطة <%= i %>" placeholder="النقطة <%= i %>">
+            <% } %>
+          </div>
+        </fieldset>
+
+        <div class="field">
+          <label for="thumbnail">غلاف الدورة</label>
+          <input type="file" name="thumbnail" id="thumbnail" accept="image/*" class="input" required>
+          <span class="hint">JPEG أو PNG أو WebP، حتى 5 MB.</span>
+        </div>
+      </section>
+
+      <section class="panel stack" aria-labelledby="chapters-title">
+        <div class="subhead">
+          <h2 class="panel-title" id="chapters-title">الفصول والفيديوهات</h2>
+          <button type="button" id="addChapter" class="btn btn-quiet btn-sm">
+            <svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>
+            إضافة فصل
+          </button>
+        </div>
+        <p class="muted small" id="chaptersEmpty">يمكنك إضافة الفصول الآن أو لاحقاً من صفحة إدارة الدورة.</p>
+        <div id="chaptersContainer" class="stack"></div>
+      </section>
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn-block">
+          <svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>
+          رفع الدورة
+        </button>
+      </div>
+    </form>
+  </main>
+
+
+  <script src="<%= asset('/js/vendor/jquery/jquery.min.js') %>"></script>
+  <script src="<%= asset('/js/videoUpload.js') %>"></script>
+  <script src="<%= asset('/js/addCourse.js') %>"></script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<%- include("./partials/header.ejs", { pageTitle: 'لا يوجد اتصال' }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
+
+  <main id="main" class="wrap-form auth">
+    <div class="panel auth-card" style="justify-items:center;text-align:center">
+      <div class="state-icon"><svg class="i" aria-hidden="true"><use href="#i-wifi-off"/></svg></div>
+      <div style="display:grid;gap:.375rem">
+        <h1 style="font-size:1.25rem">لا يوجد اتصال بالإنترنت</h1>
+        <p class="muted">تحقق من الشبكة ثم أعد المحاولة. تقدّمك في الدروس محفوظ على جهازك.</p>
+      </div>
+      <a href="/" class="btn">
+        <svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>
+        إعادة المحاولة
+      </a>
+    </div>
+  </main>
+</body>
+</html>
