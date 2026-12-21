@@ -26,7 +26,17 @@ const watchGET = async (req, res) => {
       });
     }
 
-    const userDoc = await User.findOne({ email: req.user.data }, "courses");
+    // Ownership check and course load are independent: run them together.
+    // Only the fields the player page renders are loaded (no quality lists,
+    // and the stream keys are never selected).
+    const [userDoc, course] = await Promise.all([
+      User.findOne({ email: req.user.data }, "courses").lean(),
+      Course.findById(
+        courseId,
+        "title chapters._id chapters.chapTitle chapters.videos._id chapters.videos.title chapters.videos.videoId chapters.videos.durationSeconds",
+      ).lean(),
+    ]);
+
     if (!userDoc) {
       return res.render("error", {
         css: "error.css",
@@ -43,7 +53,6 @@ const watchGET = async (req, res) => {
       return res.redirect(`/course/${courseId}`);
     }
 
-    const course = await Course.findById(courseId);
     if (!course) {
       return res.render("error", {
         css: "error.css",
@@ -92,11 +101,28 @@ const watchGET = async (req, res) => {
       }
     }
 
+    // Previous / next lesson, in course order across chapters.
+    const lessons = [];
+    for (const chapter of course.chapters) {
+      for (const video of chapter.videos) lessons.push(video);
+    }
+    const currentIndex = currentVideo
+      ? lessons.findIndex((v) => v._id.toString() === currentVideo._id.toString())
+      : -1;
+    const prevVideo = currentIndex > 0 ? lessons[currentIndex - 1] : null;
+    const nextVideo =
+      currentIndex >= 0 && currentIndex < lessons.length - 1
+        ? lessons[currentIndex + 1]
+        : null;
+
     return res.render("watch", {
       css: "watch.css",
       course,
       currentVideo,
       currentChapter,
+      prevVideo,
+      nextVideo,
+      lessonCount: lessons.length,
       user: req.user,
     });
   } catch (error) {

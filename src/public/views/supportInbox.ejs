@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<%- include("./partials/header.ejs", { pageTitle: 'رسائل الدعم' }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
+
+  <main id="main" class="wrap-narrow">
+    <header class="page-head">
+      <p class="small"><a href="/dashboard" class="link">لوحة التحكم</a></p>
+      <h1>رسائل الدعم</h1>
+    </header>
+
+    <nav class="cluster" aria-label="تصفية الرسائل" style="margin-bottom:1.25rem">
+      <a class="btn btn-sm <%= filter === 'open' ? '' : 'btn-line' %>" href="/admin/support?status=open" <%- filter === 'open' ? 'aria-current="page"' : '' %>>مفتوحة <span class="num">(<%= openCount %>)</span></a>
+      <a class="btn btn-sm <%= filter === 'resolved' ? '' : 'btn-line' %>" href="/admin/support?status=resolved" <%- filter === 'resolved' ? 'aria-current="page"' : '' %>>تم حلّها <span class="num">(<%= resolvedCount %>)</span></a>
+      <a class="btn btn-sm <%= filter === 'all' ? '' : 'btn-line' %>" href="/admin/support?status=all" <%- filter === 'all' ? 'aria-current="page"' : '' %>>الكل</a>
+    </nav>
+
+    <% if (!tickets || tickets.length === 0) { %>
+      <div class="empty">
+        <svg class="i i-xl" aria-hidden="true"><use href="#i-check-circle"/></svg>
+        <h2><%= filter === 'open' ? 'لا توجد رسائل مفتوحة' : 'لا توجد رسائل' %></h2>
+      </div>
+    <% } else { %>
+      <ul class="stack" style="gap:.75rem">
+        <% tickets.forEach(function (t) { %>
+        <li>
+          <a class="ticket" href="/admin/support/<%= t._id %>">
+            <div class="between">
+              <strong class="truncate"><%= t.userName || 'زائر' %><% if (t.userId) { %> <span class="faint num" style="font-weight:400">#<%= t.userId %></span><% } %></strong>
+              <span class="badge <%= t.status === 'open' ? 'badge-warn' : 'badge-ok' %>"><%= t.status === 'open' ? 'مفتوحة' : 'تم حلّها' %></span>
+            </div>
+            <p class="small"><%= t.pageLabel %>: <span class="muted"><%= t.issueLabel %></span></p>
+            <p class="small muted clamp-2"><%= t.message %></p>
+            <p class="small faint"><%= new Date(t.createdAt).toLocaleString('ar-EG') %></p>
+          </a>
+        </li>
+        <% }) %>
+      </ul>
+    <% } %>
+  </main>
+</body>
+</html>

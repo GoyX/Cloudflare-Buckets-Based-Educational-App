@@ -23,9 +23,12 @@ const userSchema = new mongoose.Schema(
       type: String,
       minLength: 8,
       maxLength: 256,
-      trim: true,
-    },
-    courses: {
+        trim: true,
+        // Never selected unless asked for (`.select("+password")`): the hash can no longer
+        // leak through a user document handed to a template or JSON response.
+        select: false,
+      },
+      courses: {
       type: [mongoose.Schema.Types.ObjectId],
       ref: "Course",
       default: [],

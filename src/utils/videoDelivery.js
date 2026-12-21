@@ -3,6 +3,7 @@ const {
   PutObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
+  DeleteObjectCommand,
 } = require("@aws-sdk/client-s3");
 const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
 const { NodeHttpHandler } = require("@smithy/node-http-handler");
@@ -24,25 +25,38 @@ for (const key of [
 // ---------------------------------------------------------------------------
 // Tunables
 // ---------------------------------------------------------------------------
-const CONNECTION_TIMEOUT_MS = 8000; // time allowed to open a socket to R2
-const REQUEST_TIMEOUT_MS = 30000; // idle-socket timeout while talking to R2
+// A healthy connect to R2 takes well under a second. Waiting 8s per attempt
+// meant 2-3 attempts took 16-24s, longer than the player waits (hls.js gives up
+// on a manifest after 10s and on a segment after 20s), so viewers saw a black
+// screen even when the next attempt would have worked. Fail fast, retry more.
+// 8 s by default. A 3 s limit failed requests on a path that was merely slow to connect (your support
+// ticket: "did not establish a connection ... within the configured timeout of 3000 ms"), and every
+// retry then waited another 3 s. Tune with R2_CONNECT_TIMEOUT_MS (e.g. 3000 restores the old value).
+const CONNECTION_TIMEOUT_MS = Number(process.env.R2_CONNECT_TIMEOUT_MS) || 8000; // time allowed to open a socket to R2
+const REQUEST_TIMEOUT_MS = Number(process.env.R2_REQUEST_TIMEOUT_MS) || 30000; // idle-socket timeout while talking to R2
 
 // Our own retry loop (the SDK's built-in one is disabled below, see maxAttempts).
-const MAX_ATTEMPTS = 3;
-const RETRY_BASE_DELAY_MS = 250;
-const RETRY_MAX_DELAY_MS = 2000;
-const RETRY_BUDGET_MS = 15000; // never start another retry after this long
+const MAX_ATTEMPTS = 4;
+const RETRY_BASE_DELAY_MS = 150;
+const RETRY_MAX_DELAY_MS = 800;
+// Total time before giving up. Must stay below the player's own timeouts so the
+// player receives a clean 502/504 (and retries) instead of timing out blind.
+const RETRY_BUDGET_MS = 12000;
 
 // Playlists are tiny and shared by every viewer of a video, so they are kept
 // in memory. Segments are NOT cached (too big) — they are streamed.
-const PLAYLIST_TTL_MS = 5 * 60 * 1000; // serve from memory this long
-const PLAYLIST_STALE_MAX_MS = 6 * 60 * 60 * 1000; // if R2 fails, serve a stale copy up to this old
+// Playlists of a published video never change (a new upload gets a new videoId),
+// so a long TTL is safe; expired copies are still served instantly while a
+// background refresh runs (stale-while-revalidate).
+let playlistTtlMs = 30 * 60 * 1000; // treated as fresh this long
+const PLAYLIST_STALE_MAX_MS = 24 * 60 * 60 * 1000; // serve a stale copy up to this old
 const PLAYLIST_CACHE_MAX_ENTRIES = 1000;
 
 // ---------------------------------------------------------------------------
 // R2 client (one shared instance)
 // ---------------------------------------------------------------------------
-const r2 = new S3Client({
+let makeClient = () =>
+  new S3Client({
   region: "auto",
   endpoint:
     process.env.R2_ENDPOINT ||
@@ -69,9 +83,74 @@ const r2 = new S3Client({
     connectionTimeout: CONNECTION_TIMEOUT_MS,
     requestTimeout: REQUEST_TIMEOUT_MS,
   }),
-});
+  });
+// `let`, because it is REPLACED when the connection pool looks broken (see "Self-healing" below).
+// Every use reads this binding at call time, so a rebuilt client is picked up immediately.
+let r2 = makeClient();
 
 const BUCKET = process.env.R2_BUCKET;
+
+// ---------------------------------------------------------------------------
+// Self-healing
+// ---------------------------------------------------------------------------
+// Before, one client and one connection pool lived for the whole process: if that pool went bad the
+// only cure was a restart. After a run of CONNECTION failures (timeouts, resets, DNS errors) we throw
+// the client and its pool away and build a fresh one. R2 answering with an HTTP error (404/5xx) does
+// NOT count: that means the connection works.
+const HEAL_AFTER_FAILURES = Number(process.env.R2_HEAL_AFTER_FAILURES) || 5;
+const HEAL_WINDOW_MS = 30000;
+const HEAL_COOLDOWN_MS = 20000;
+const OLD_CLIENT_GRACE_MS = 30000; // let in-flight streams on the old pool finish before closing it
+const health = { failures: [], resets: 0, lastResetAt: 0, lastFailureAt: 0, lastSuccessAt: 0 };
+
+const isConnectivityError = (error) =>
+  !!error && statusOf(error) === undefined && (error.name === "TimeoutError" || TRANSIENT_CODES.has(error.code));
+
+const resetClient = (reason) => {
+  const old = r2;
+  r2 = makeClient();
+  health.resets += 1;
+  health.lastResetAt = Date.now();
+  health.failures = [];
+  console.warn(`[r2] rebuilt the R2 client and connection pool (${reason}); reset #${health.resets}`);
+  const timer = setTimeout(() => {
+    try {
+      old.destroy();
+    } catch (error) {
+      console.warn("[r2] closing the old client failed:", error.message);
+    }
+  }, OLD_CLIENT_GRACE_MS);
+  if (timer.unref) timer.unref();
+};
+
+const noteFailure = (error) => {
+  if (!isConnectivityError(error)) return;
+  const now = Date.now();
+  health.lastFailureAt = now;
+  health.failures = health.failures.filter((t) => now - t < HEAL_WINDOW_MS);
+  health.failures.push(now);
+  if (health.failures.length >= HEAL_AFTER_FAILURES && now - health.lastResetAt > HEAL_COOLDOWN_MS) {
+    resetClient(`${health.failures.length} connection failures in ${HEAL_WINDOW_MS / 1000}s`);
+  }
+};
+
+const noteSuccess = () => {
+  health.lastSuccessAt = Date.now();
+  health.failures = [];
+};
+
+/** For /healthz and diagnostics. */
+const getHealth = () => ({
+  resets: health.resets,
+  recentFailures: health.failures.length,
+  lastFailureAt: health.lastFailureAt || null,
+  lastSuccessAt: health.lastSuccessAt || null,
+  lastResetAt: health.lastResetAt || null,
+  connectTimeoutMs: CONNECTION_TIMEOUT_MS,
+});
+
+// Every R2 call goes through here so tests can swap the network out.
+let send = (command) => r2.send(command);
 
 // ---------------------------------------------------------------------------
 // Error classification
@@ -135,10 +214,14 @@ const withRetry = async (label, fn) => {
   let lastError;
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    const attemptStartedAt = Date.now();
     try {
-      return await fn();
+      const result = await fn();
+      noteSuccess();
+      return result;
     } catch (error) {
       lastError = error;
+      noteFailure(error);
 
       const outOfAttempts = attempt === MAX_ATTEMPTS;
       const outOfBudget = Date.now() - startedAt >= RETRY_BUDGET_MS;
@@ -148,7 +231,7 @@ const withRetry = async (label, fn) => {
         Math.min(RETRY_BASE_DELAY_MS * 2 ** (attempt - 1), RETRY_MAX_DELAY_MS) +
         Math.random() * 150;
       console.warn(
-        `[r2] ${label} failed (${error.name || error.code}); retry ${attempt}/${MAX_ATTEMPTS - 1} in ${Math.round(delay)}ms`,
+        `[r2] ${label} failed (${error.name || error.code}) after ${Date.now() - attemptStartedAt}ms; retry ${attempt}/${MAX_ATTEMPTS - 1} in ${Math.round(delay)}ms`,
       );
       await sleep(delay);
     }
@@ -187,9 +270,9 @@ const getUploadUrl = async (videoId, relativePath, expiresIn = 21600) => {
   return getSignedUrl(r2, command, { expiresIn });
 };
 
-const getObjectBuffer = (key) =>
+const fetchObjectBuffer = (key) =>
   withRetry(`GET ${key}`, async () => {
-    const obj = await r2.send(
+    const obj = await send(
       new GetObjectCommand({ Bucket: BUCKET, Key: key }),
     );
     const chunks = [];
@@ -197,19 +280,53 @@ const getObjectBuffer = (key) =>
     return Buffer.concat(chunks);
   });
 
+let objectFetcher = fetchObjectBuffer; // swappable so tests need no network
+const getObjectBuffer = (key) => objectFetcher(key);
+
 // Only the "open the connection and get the headers" part is retried here.
 // Once the body starts flowing to the viewer it can't be restarted.
 const getObjectStream = (key) =>
   withRetry(`STREAM ${key}`, async () => {
-    const obj = await r2.send(
+    const obj = await send(
       new GetObjectCommand({ Bucket: BUCKET, Key: key }),
     );
     return { stream: obj.Body, contentLength: obj.ContentLength };
   });
 
+// Small immutable objects written by the server itself (course thumbnails).
+const putObject = (key, body, contentType, cacheControl) =>
+  withRetry(`PUT ${key}`, () =>
+    send(
+      new PutObjectCommand({
+        Bucket: BUCKET,
+        Key: key,
+        Body: body,
+        ContentType: contentType,
+        CacheControl: cacheControl,
+      }),
+    ),
+  );
+
+const deleteObject = (key) =>
+  withRetry(`DELETE ${key}`, () =>
+    send(new DeleteObjectCommand({ Bucket: BUCKET, Key: key })),
+  );
+
+// Diagnostics: ONE request, no retries, so timings are what a viewer's request
+// really experiences. A 404 still proves R2 was reached, so it counts as success.
+const probeR2 = async () => {
+  try {
+    await send(
+      new HeadObjectCommand({ Bucket: BUCKET, Key: "hls/__diagnostic__/probe" }),
+    );
+  } catch (error) {
+    if (!isNotFoundError(error)) throw error;
+  }
+};
+
 const objectExists = async (key) => {
   try {
-    await r2.send(new HeadObjectCommand({ Bucket: BUCKET, Key: key }));
+    await send(new HeadObjectCommand({ Bucket: BUCKET, Key: key }));
     return true;
   } catch (error) {
     return false;
@@ -234,11 +351,7 @@ const storePlaylist = (key, buf) => {
   playlistCache.set(key, { buf, fetchedAt: Date.now() });
 };
 
-const getPlaylistBuffer = async (key) => {
-  const now = Date.now();
-  const cached = playlistCache.get(key);
-  if (cached && now - cached.fetchedAt < PLAYLIST_TTL_MS) return cached.buf;
-
+const refreshPlaylist = (key) => {
   let pending = playlistInFlight.get(key);
   if (!pending) {
     pending = getObjectBuffer(key)
@@ -249,22 +362,27 @@ const getPlaylistBuffer = async (key) => {
       .finally(() => playlistInFlight.delete(key));
     playlistInFlight.set(key, pending);
   }
+  return pending;
+};
 
-  try {
-    return await pending;
-  } catch (error) {
-    if (
-      cached &&
-      isTransientError(error) &&
-      now - cached.fetchedAt < PLAYLIST_STALE_MAX_MS
-    ) {
+const getPlaylistBuffer = async (key) => {
+  const now = Date.now();
+  const cached = playlistCache.get(key);
+
+  if (cached && now - cached.fetchedAt < playlistTtlMs) return cached.buf;
+
+  // Expired but still usable: answer immediately, refresh behind the scenes.
+  // The viewer never waits on R2 for something we already hold.
+  if (cached && now - cached.fetchedAt < PLAYLIST_STALE_MAX_MS) {
+    refreshPlaylist(key).catch((error) => {
       console.warn(
-        `[r2] serving stale playlist for ${key} (${error.name || error.code})`,
+        `[r2] background refresh of ${key} failed (${error.name || error.code}); keeping cached copy`,
       );
-      return cached.buf;
-    }
-    throw error;
+    });
+    return cached.buf;
   }
+
+  return refreshPlaylist(key);
 };
 
 // Call this if you ever overwrite playlists of an existing videoId.
@@ -276,6 +394,16 @@ const invalidatePlaylistCache = (videoId) => {
 };
 
 module.exports = {
+  getHealth,
+  resetClient,
+  _setClientFactoryForTests: (factory) => {
+    makeClient = factory;
+    r2 = factory();
+    send = (command) => r2.send(command);
+    health.failures = [];
+    health.resets = 0;
+    health.lastResetAt = 0;
+  },
   videoObjectKey,
   sanitizeRelativePath,
   getUploadUrl,
@@ -283,6 +411,20 @@ module.exports = {
   getObjectStream,
   getPlaylistBuffer,
   invalidatePlaylistCache,
+  probeR2,
+  putObject,
+  deleteObject,
+  __setSend: (fn) => {
+    send = fn || ((command) => r2.send(command));
+  },
+  __setObjectFetcher: (fn) => {
+    objectFetcher = fn || fetchObjectBuffer;
+    playlistCache.clear();
+    playlistInFlight.clear();
+  },
+  __setPlaylistTtl: (ms) => {
+    playlistTtlMs = ms;
+  },
   objectExists,
   isNotFoundError,
   isTransientError,

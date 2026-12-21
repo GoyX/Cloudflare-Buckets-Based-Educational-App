@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<%- include("./partials/header.ejs", { pageTitle: 'الدورات' }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
+
+  <main id="main" class="wrap">
+    <header class="page-head">
+      <h1>الدورات</h1>
+      <p class="lede">اختر الدورة المناسبة لمرحلتك الدراسية.</p>
+    </header>
+
+    <% if (!courses || courses.length === 0) { %>
+      <div class="empty">
+        <svg class="i i-xl" aria-hidden="true"><use href="#i-book"/></svg>
+        <h2>لا توجد دورات متاحة حالياً</h2>
+        <p>سنضيف دورات جديدة قريباً، تفقّد هذه الصفحة لاحقاً.</p>
+      </div>
+    <% } else { %>
+      <% if (courses.length > 4) { %>
+        <div class="search" style="max-width:26rem;margin-bottom:1.25rem">
+          <label for="course-search" class="sr-only">ابحث عن دورة</label>
+          <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+          <input type="search" id="course-search" class="input" placeholder="ابحث باسم الدورة" autocomplete="off" />
+        </div>
+      <% } %>
+
+      <ul class="grid" id="course-grid">
+        <% courses.forEach(course => { %>
+        <li data-course-card data-title="<%= course.title %>">
+          <a href="/course/<%= course._id %>" class="plate" style="height:100%;align-content:start">
+            <div class="cover">
+              <svg class="i cover-ph" aria-hidden="true"><use href="#i-book"/></svg>
+              <% if (course.thumbnail) { %><img src="/uploads/<%= course.thumbnail %>" <%- thumbAttrs(course.thumbnail, "(min-width: 64rem) 22rem, (min-width: 40rem) 45vw, 100vw") %> alt="" loading="lazy" decoding="async" data-cover /><% } %>
+              <span class="price">$<%= course.price %></span>
+            </div>
+            <div class="plate-body">
+              <h2 class="plate-title"><%= course.title %></h2>
+              <ul class="chips">
+                <li class="chip"><svg class="i i-sm" aria-hidden="true"><use href="#i-users"/></svg><%= course.students %> طالب</li>
+                <% if (course.hours > 0) { %><li class="chip"><svg class="i i-sm" aria-hidden="true"><use href="#i-clock"/></svg><%= course.hours %> ساعة</li><% } %>
+                <% if (course.lecturesNumber > 0) { %><li class="chip"><svg class="i i-sm" aria-hidden="true"><use href="#i-video"/></svg><%= course.lecturesNumber %> محاضرة</li><% } %>
+              </ul>
+              <span class="plate-go">عرض الدورة <svg class="i flip" aria-hidden="true"><use href="#i-arrow"/></svg></span>
+            </div>
+          </a>
+        </li>
+        <% }) %>
+      </ul>
+      <p id="course-search-empty" class="empty" role="status" hidden>لا توجد دورة بهذا الاسم. جرّب كلمة أخرى.</p>
+    <% } %>
+  </main>
+
+  <script src="<%= asset('/js/courseShop.js') %>"></script>
+</body>
+</html>

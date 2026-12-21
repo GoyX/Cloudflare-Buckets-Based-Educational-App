@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<%- include("./partials/header.ejs", { pageTitle: 'توثيق البريد الإلكتروني' }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
+
+  <main id="main" class="wrap-form auth">
+    <div class="panel auth-card">
+      <header class="auth-head">
+        <div class="state-icon"><svg class="i" aria-hidden="true"><use href="#i-mail-open"/></svg></div>
+        <h1>توثيق البريد الإلكتروني</h1>
+      </header>
+
+      <% if (typeof errors !== 'undefined' && errors) { %>
+        <div class="notice notice-error" role="alert">
+          <svg class="i" aria-hidden="true"><use href="#i-alert"/></svg>
+          <ul><% errors.forEach(e => { %><li><%= e.msg %></li><% }) %></ul>
+        </div>
+      <% } %>
+      <% if (typeof error !== 'undefined' && error) { %>
+        <div class="notice notice-error" role="alert"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><span><%= error %></span></div>
+      <% } %>
+      <% if (typeof note !== 'undefined' && note) { %>
+        <div class="notice notice-ok" role="status"><svg class="i" aria-hidden="true"><use href="#i-check-circle"/></svg><span><%= note %></span></div>
+      <% } %>
+
+      <% if (!error && typeof note !== 'undefined' && note) { %>
+        <a href="/login" class="btn btn-block">تسجيل الدخول الآن</a>
+      <% } %>
+
+      <% if (typeof newCode !== 'undefined' && newCode) { %>
+        <form method="POST" data-submit-once action="/verify/<%= newCode %>">
+<input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button type="submit" class="btn btn-quiet btn-block">
+            <svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>
+            إعادة إرسال رمز التوثيق
+          </button>
+        </form>
+      <% } %>
+    </div>
+  </main>
+</body>
+</html>

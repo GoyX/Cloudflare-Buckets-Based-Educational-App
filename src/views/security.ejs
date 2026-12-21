@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<%- include("./partials/header.ejs", { pageTitle: 'أمان الجلسات' }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
+
+  <main id="main" class="wrap">
+    <header class="page-head">
+      <h1>أمان الجلسات</h1>
+      <p class="lede">احظر عنواناً أو جهازاً لمنعه من تسجيل الدخول.</p>
+    </header>
+
+    <% if (typeof error !== 'undefined' && error) { %>
+      <div class="notice notice-error" role="alert" style="margin-bottom:1.25rem"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><span><%= error %></span></div>
+    <% } %>
+
+    <div class="admin-cols">
+      <section class="panel stack" aria-labelledby="block-title">
+        <h2 class="panel-title" id="block-title">حظر جديد</h2>
+        <form method="POST" action="/admin/security/block" class="form">
+<input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <div class="field">
+            <label for="blockType">النوع</label>
+            <select name="type" id="blockType" required class="select">
+              <option value="ip">عنوان IP</option>
+              <option value="device">جهاز</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="blockValue">القيمة</label>
+            <input type="text" name="value" id="blockValue" required class="input mono" dir="ltr" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="blockReason">السبب <span class="faint" style="font-weight:400">(اختياري)</span></label>
+            <input type="text" name="reason" id="blockReason" class="input">
+          </div>
+          <button type="submit" class="btn btn-block">
+            <svg class="i" aria-hidden="true"><use href="#i-ban"/></svg>
+            حظر
+          </button>
+        </form>
+      </section>
+
+      <section class="panel stack" aria-labelledby="list-title">
+        <h2 class="panel-title" id="list-title">قائمة الحظر الحالية</h2>
+
+        <% if (!blocks || blocks.length === 0) { %>
+          <p class="muted">لا توجد عناوين أو أجهزة محظورة حالياً.</p>
+        <% } else { %>
+          <ul class="rows">
+            <% blocks.forEach(block => { %>
+            <li>
+              <div class="grow" style="min-width:0">
+                <div class="cluster" style="gap:.5rem">
+                  <span class="badge <%= block.type === 'ip' ? 'badge-brand' : '' %>"><%= block.type === 'ip' ? 'IP' : 'جهاز' %></span>
+                  <span class="mono small" style="overflow-wrap:anywhere"><%= block.value %></span>
+                </div>
+                <% if (block.reason) { %><p class="small muted"><%= block.reason %></p><% } %>
+                <p class="small faint"><%= new Date(block.createdAt).toLocaleString('ar-EG') %></p>
+              </div>
+              <form method="POST" action="/admin/security/unblock/<%= block._id %>">
+<input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                <button type="submit" class="btn btn-danger btn-sm">إلغاء الحظر</button>
+              </form>
+            </li>
+            <% }) %>
+          </ul>
+        <% } %>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<%- include("./partials/header.ejs", { pageTitle: 'إنشاء حساب' }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
+
+  <main id="main" class="wrap-form auth">
+    <div class="panel auth-card">
+      <header class="auth-head">
+        <img src="/icons/favicon-96x96.png" width="56" height="56" alt="" />
+        <h1>إنشاء حساب جديد</h1>
+        <p class="muted small">سنرسل رابط توثيق إلى بريدك الإلكتروني بعد التسجيل.</p>
+      </header>
+
+      <% if (typeof errors !== 'undefined' && errors) { %>
+        <div class="notice notice-error" role="alert">
+          <svg class="i" aria-hidden="true"><use href="#i-alert"/></svg>
+          <ul><% errors.forEach(e => { %><li><%= e.msg %></li><% }) %></ul>
+        </div>
+      <% } %>
+      <% if (typeof error !== 'undefined' && error) { %>
+        <div class="notice notice-error" role="alert"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><span><%= error %></span></div>
+      <% } %>
+      <% if (typeof note !== 'undefined' && note) { %>
+        <div class="notice notice-ok" role="status"><svg class="i" aria-hidden="true"><use href="#i-check-circle"/></svg><span><%= note %></span></div>
+      <% } %>
+
+      <form method="POST" data-submit-once action="/signup" class="form">
+<input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <div class="field">
+          <label for="signupName">اسم المستخدم</label>
+          <input type="text" name="userName" id="signupName" class="input" required minlength="3" maxlength="30" autocomplete="name">
+          <span class="hint">من 3 إلى 30 حرفاً.</span>
+        </div>
+
+        <div class="field">
+          <label for="signupEmail">البريد الإلكتروني</label>
+          <input type="email" name="email" id="signupEmail" class="input" dir="ltr" placeholder="name@example.com"
+                 required autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false">
+        </div>
+
+        <div class="field">
+          <label for="signupPassword">كلمة المرور</label>
+          <div class="input-wrap">
+            <input type="password" name="password" id="signupPassword" class="input" required minlength="8" maxlength="128" autocomplete="new-password" aria-describedby="pwHint">
+            <button type="button" class="input-toggle" data-toggle-password="#signupPassword" aria-label="إظهار كلمة المرور" aria-pressed="false">
+              <svg class="i" aria-hidden="true"><use href="#i-eye"/></svg>
+            </button>
+          </div>
+          <span class="hint" id="pwHint">8 أحرف على الأقل.</span>
+        </div>
+
+        <button type="submit" class="btn btn-block">إنشاء الحساب</button>
+      </form>
+
+      <p class="auth-foot">لديك حساب بالفعل؟ <a href="/login" class="link">تسجيل الدخول</a></p>
+    </div>
+  </main>
+</body>
+</html>

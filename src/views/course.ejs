@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<%- include("./partials/header.ejs", { pageTitle: course.title }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
+
+  <%
+    const chapters = course.chapters || [];
+    const lessonTotal = chapters.reduce((n, ch) => n + (ch.videos ? ch.videos.length : 0), 0);
+  %>
+
+  <main id="main" class="wrap">
+    <div class="detail">
+
+      <header class="detail-head">
+        <div class="cover">
+          <svg class="i cover-ph" aria-hidden="true"><use href="#i-book"/></svg>
+          <% if (course.thumbnail) { %><img src="/uploads/<%= course.thumbnail %>" alt="" fetchpriority="high" decoding="async" data-cover /><% } %>
+        </div>
+        <h1><%= course.title %></h1>
+        <ul class="chips">
+          <li class="chip"><svg class="i i-sm" aria-hidden="true"><use href="#i-users"/></svg><%= course.students %> طالب</li>
+          <li class="chip"><svg class="i i-sm" aria-hidden="true"><use href="#i-globe"/></svg><%= course.lang %></li>
+          <li class="chip"><svg class="i i-sm" aria-hidden="true"><use href="#i-clock"/></svg><%= course.hours %> ساعة مشاهدة</li>
+          <li class="chip"><svg class="i i-sm" aria-hidden="true"><use href="#i-video"/></svg><%= course.lecturesNumber %> محاضرة</li>
+        </ul>
+      </header>
+
+      <aside class="buy panel" aria-label="الاشتراك في الدورة">
+        <% if (userOwns) { %>
+          <span class="badge badge-ok" style="justify-self:start">
+            <svg class="i i-sm" aria-hidden="true" style="--sw:2.5"><use href="#i-check"/></svg>
+            أنت مشترك في هذه الدورة
+          </span>
+          <a class="btn btn-block" href="/watch/<%= course._id %>">
+            ابدأ المشاهدة
+            <svg class="i" aria-hidden="true"><use href="#i-play"/></svg>
+          </a>
+        <% } else { %>
+          <div class="buy-price">
+            <span class="muted small">سعر الدورة</span>
+            <strong>$<%= course.price %></strong>
+          </div>
+          <a class="btn btn-block" href="/payment/<%= course._id %>">
+            اشترِ الدورة
+            <svg class="i flip" aria-hidden="true"><use href="#i-arrow"/></svg>
+          </a>
+          <p class="small faint">الدفع عبر تيليغرام، وتُفعَّل الدورة في حسابك خلال 24 ساعة. بالشراء توافق على شروط المنصة.</p>
+        <% } %>
+      </aside>
+
+      <div class="detail-body">
+        <section aria-labelledby="about-title">
+          <h2 class="section-title" id="about-title">عن الدورة</h2>
+          <p class="prose"><%= course.description %></p>
+        </section>
+
+        <% if (course.learnPoint && course.learnPoint.length > 0) { %>
+        <section aria-labelledby="learn-title">
+          <h2 class="section-title" id="learn-title">ما الذي ستتعلمه</h2>
+          <ul class="learn">
+            <% course.learnPoint.forEach(point => { %>
+              <li><svg class="i i-sm" aria-hidden="true"><use href="#i-check"/></svg><span><%= point %></span></li>
+            <% }) %>
+          </ul>
+        </section>
+        <% } %>
+
+        <% if (chapters.length > 0) { %>
+        <section aria-labelledby="outline-title">
+          <div class="between">
+            <h2 class="section-title" id="outline-title">محتوى الدورة</h2>
+            <span class="small faint"><%= chapters.length %> فصل، <%= lessonTotal %> درس</span>
+          </div>
+          <div class="chapters">
+            <% chapters.forEach((chapter, ci) => { %>
+            <% const vids = chapter.videos || []; %>
+            <details class="chapter" <%= ci === 0 ? 'open' : '' %>>
+              <summary>
+                <span>
+                  <%= chapter.chapTitle %>
+                  <span class="chapter-sub"><%= vids.length %> درس</span>
+                </span>
+                <svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+              </summary>
+              <ul class="lessons-list">
+                <% vids.forEach((video, vi) => { %>
+                <li class="lesson">
+                  <% if (userOwns) { %>
+                  <a href="/watch/<%= course._id %>/<%= video._id %>">
+                    <span class="lesson-num"><%= vi + 1 %></span>
+                    <span><%= video.title %></span>
+                    <span class="lesson-end">
+                      <% if (video.durationSeconds) { %><span class="num"><%= formatDuration(video.durationSeconds) %></span><% } %>
+                      <svg class="i i-sm" aria-hidden="true"><use href="#i-play-circle"/></svg>
+                    </span>
+                  </a>
+                  <% } else { %>
+                  <div>
+                    <span class="lesson-num"><%= vi + 1 %></span>
+                    <span><%= video.title %></span>
+                    <span class="lesson-end">
+                      <% if (video.durationSeconds) { %><span class="num"><%= formatDuration(video.durationSeconds) %></span><% } %>
+                      <svg class="i i-sm" aria-hidden="true"><use href="#i-lock"/></svg>
+                    </span>
+                  </div>
+                  <% } %>
+                </li>
+                <% }) %>
+              </ul>
+            </details>
+            <% }) %>
+          </div>
+        </section>
+        <% } %>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

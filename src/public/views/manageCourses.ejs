@@ -1,44 +1,48 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-theme="black">
+<html lang="ar" dir="rtl">
 
 <%- include("./partials/header.ejs", { pageTitle: 'إدارة الدورات' }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
 
-<body class="min-h-screen bg-black pb-24 md:pb-10 md:pt-15">
-     <%- include("./partials/navbar.ejs") %>
+  <main id="main" class="wrap">
+    <header class="page-head">
+      <div class="between">
+        <h1>إدارة الدورات</h1>
+        <a href="/admin/add-course" class="btn btn-sm">
+          <svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>
+          إضافة دورة
+        </a>
+      </div>
+    </header>
 
-     <div class="max-w-5xl mx-auto px-4 pt-6">
-          <div class="flex items-center justify-between mb-6">
-               <h1 class="text-xl font-bold text-white">إدارة الدورات</h1>
-               <a href="/admin/add-course" class="btn btn-primary btn-sm">
-                    إضافة دورة
-                    <i class="fi fi-sr-plus text-xs"></i>
-               </a>
+    <% if (!courses || courses.length === 0) { %>
+      <div class="empty">
+        <svg class="i i-xl" aria-hidden="true"><use href="#i-book"/></svg>
+        <h2>لا توجد دورات بعد</h2>
+        <a href="/admin/add-course" class="btn">أضف أول دورة</a>
+      </div>
+    <% } else { %>
+      <ul class="grid">
+        <% courses.forEach(course => { %>
+        <li class="plate" style="align-content:start">
+          <div class="cover">
+            <svg class="i cover-ph" aria-hidden="true"><use href="#i-book"/></svg>
+            <% if (course.thumbnail) { %><img src="/uploads/<%= course.thumbnail %>" alt="" loading="lazy" decoding="async" data-cover /><% } %>
+            <span class="price">$<%= course.price %></span>
           </div>
-
-          <% if (!courses || courses.length === 0) { %>
-               <div class="text-center py-16 text-white/50">
-                    لا توجد دورات بعد. <a href="/admin/add-course" class="link link-primary no-underline">أضف دورة</a>
-               </div>
-          <% } else { %>
-               <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                    <% courses.forEach(course => { %>
-                    <div class="card bg-blur border border-neutral-600 overflow-hidden">
-                         <figure class="h-32 bg-cover bg-center" style="background-image:url('/uploads/<%= course.thumbnail %>');"></figure>
-                         <div class="card-body p-4 gap-1">
-                              <p class="text-white font-medium leading-snug"><%= course.title %></p>
-                              <div class="flex items-center justify-between text-sm text-white/50">
-                                   <span><%= course.students %> طالب</span>
-                                   <span class="text-primary font-medium">$<%= course.price %></span>
-                              </div>
-                              <a href="/manage/<%= course._id %>" class="btn btn-soft btn-primary btn-sm w-full mt-2">
-                                   إدارة
-                                   <i class="fi fi-sr-settings text-xs"></i>
-                              </a>
-                         </div>
-                    </div>
-                    <% }) %>
-               </div>
-          <% } %>
-     </div>
+          <div class="plate-body">
+            <h2 class="plate-title"><%= course.title %></h2>
+            <p class="chip small muted"><svg class="i i-sm" aria-hidden="true"><use href="#i-users"/></svg><%= course.students %> طالب</p>
+            <a href="/manage/<%= course._id %>" class="btn btn-quiet btn-sm btn-block">
+              <svg class="i" aria-hidden="true"><use href="#i-sliders"/></svg>
+              إدارة الدورة
+            </a>
+          </div>
+        </li>
+        <% }) %>
+      </ul>
+    <% } %>
+  </main>
 </body>
 </html>

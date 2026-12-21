@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<%- include("./partials/header.ejs", { pageTitle: 'الصفحة الرئيسية' }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
+
+  <main id="main" class="wrap">
+
+    <% if (typeof appStatus !== 'undefined' && appStatus) { %>
+    <%
+      const statusTitles = { info: 'إعلان', warning: 'تنبيه', maintenance: 'المنصة تحت الصيانة' };
+      const statusIcons = { info: 'info', warning: 'alert', maintenance: 'wrench' };
+    %>
+    <section class="status status-<%= appStatus.level %>" role="status" aria-label="حالة التطبيق">
+      <svg class="i i-lg" aria-hidden="true"><use href="#i-<%= statusIcons[appStatus.level] || 'info' %>"/></svg>
+      <div class="grow">
+        <strong><%= statusTitles[appStatus.level] || 'إعلان' %></strong>
+        <p><%= appStatus.message %></p>
+      </div>
+    </section>
+    <% } %>
+
+    <% if (user) { %>
+    <%# Filled in by app.js from this browser's saved progress; stays hidden when there is none. %>
+    <section id="continue-watching" data-uk="<%= userKey(user) %>" aria-label="تابع المشاهدة" hidden style="padding-top:.5rem">
+      <a href="/profile" class="resume">
+        <span class="ring" data-cw-ring>
+          <svg class="ring-svg" viewBox="0 0 48 48" aria-hidden="true">
+            <circle class="track" cx="24" cy="24" r="20"/>
+            <circle class="fill" cx="24" cy="24" r="20"/>
+          </svg>
+          <svg class="i" aria-hidden="true"><use href="#i-play"/></svg>
+        </span>
+        <span class="grow">
+          <span class="small faint" style="display:block">تابع من حيث توقفت</span>
+          <strong data-cw-title class="truncate" style="display:block;font-weight:600"></strong>
+          <span data-cw-course class="small muted truncate" style="display:block"></span>
+        </span>
+        <svg class="i flip" aria-hidden="true" style="color:var(--ink-3)"><use href="#i-arrow"/></svg>
+      </a>
+    </section>
+    <% } %>
+
+    <% const latest = (courses && courses.length > 0) ? courses[courses.length - 1] : null; %>
+    <section class="hero">
+      <div class="hero-copy">
+        <h1>كورسات طبية لكافة المراحل الدراسية</h1>
+        <p class="lede">شاهد محاضراتك بجودة تناسب سرعة اتصالك، وتابع في أي وقت من اللحظة التي توقفت عندها. الأسعار تبدأ من 12 دولاراً.</p>
+        <div class="hero-actions">
+          <a class="btn" href="/courses">
+            تصفّح الدورات
+            <svg class="i flip" aria-hidden="true"><use href="#i-arrow"/></svg>
+          </a>
+          <% if (!user) { %>
+          <a class="btn btn-line" href="/signup">إنشاء حساب</a>
+          <% } %>
+        </div>
+      </div>
+
+      <% if (latest) { %>
+      <a class="plate hero-plate" href="/course/<%= latest._id %>">
+        <div class="cover">
+          <svg class="i cover-ph" aria-hidden="true"><use href="#i-book"/></svg>
+          <% if (latest.thumbnail) { %><img src="/uploads/<%= latest.thumbnail %>" alt="" fetchpriority="high" decoding="async" data-cover /><% } %>
+        </div>
+        <div class="plate-body">
+          <span class="badge badge-brand" style="justify-self:start">أحدث دورة</span>
+          <h2 class="plate-title"><%= latest.title %></h2>
+          <div class="between">
+            <span class="price">$<%= latest.price %></span>
+            <span class="plate-go">عرض الدورة <svg class="i flip" aria-hidden="true"><use href="#i-arrow"/></svg></span>
+          </div>
+        </div>
+      </a>
+      <% } %>
+    </section>
+
+    <hr class="seam seam-draw" style="margin-block:2rem 0" />
+
+    <section class="band" aria-labelledby="help-title">
+      <div class="between" style="align-items:flex-start;flex-wrap:wrap">
+        <div style="max-width:34rem">
+          <h2 class="section-title" id="help-title">تحتاج مساعدة؟</h2>
+          <p class="muted">طريقة الاشتراك في الدورات، وحلول مشاكل تشغيل الفيديو، ونموذج للإبلاغ عن أي خلل.</p>
+        </div>
+        <a class="btn btn-quiet" href="/support">
+          مركز الدعم
+          <svg class="i flip" aria-hidden="true"><use href="#i-arrow"/></svg>
+        </a>
+      </div>
+    </section>
+
+    <div style="padding-top:2rem">
+      <%- include("./partials/install.ejs") %>
+    </div>
+  </main>
+</body>
+</html>
