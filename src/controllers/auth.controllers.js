@@ -110,9 +110,18 @@ const signupPOST = async (req, res) => {
 
     const otpForLink = otpHashed.replace(/\//g, "slash");
 
-    mailer.sendMail(email, otpForLink, saveUser._id).catch((mailErr) => {
-      console.error("sendMail (background) error:", mailErr);
-    });
+    try {
+      await mailer.sendMail(email, otpForLink, saveUser._id);
+    } catch (mailErr) {
+      console.error("signup sendMail failed:", mailErr);
+      await Promise.all([
+        User.findByIdAndDelete(saveUser._id),
+        Otp.deleteMany({ otpUser: saveUser._id }),
+      ]);
+      return renderSignup(res, req, {
+        error: "تعذر إرسال رسالة التوثيق حالياً، أعد المحاولة بعد قليل",
+      });
+    }
 
     return renderSignup(res, req, {
       note: "تم تسجيل الحساب، تحقق من بريدك الالكتروني للتوثيق (صالح 10 دقائق)",
