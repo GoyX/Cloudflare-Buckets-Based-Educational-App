@@ -115,16 +115,23 @@ const isNotAuth = async (req, res, next) => {
   }
 };
 
+const unauthorized = (req, res, reason) => {
+  console.warn(`[auth] 401 ${req.method} ${req.originalUrl} reason=${reason}`);
+  return res
+    .status(401)
+    .json({ error: "انتهت الجلسة أو غير مصرح، أعد تسجيل الدخول", reason });
+};
+
 const isAuthApi = async (req, res, next) => {
   try {
     const token = req.cookies.toJtkn;
     if (!token) {
-      return res.sendStatus(401);
+      return unauthorized(req, res, "no-cookie");
     }
 
     jwt.verify(token, process.env.PRIVATE_KEY, async (err, data) => {
       if (err) {
-        return res.sendStatus(401);
+        return unauthorized(req, res, `jwt-${err.name}`);
       }
 
       try {
@@ -133,7 +140,7 @@ const isAuthApi = async (req, res, next) => {
           sessionManager.getClientIp(req),
         );
         if (!session) {
-          return res.sendStatus(401);
+          return unauthorized(req, res, "session-missing-or-blocked");
         }
       } catch (dbError) {
         console.error("isAuthApi session check failed, failing open:", dbError);
@@ -144,7 +151,7 @@ const isAuthApi = async (req, res, next) => {
     });
   } catch (error) {
     console.error(error);
-    return res.sendStatus(401);
+    return unauthorized(req, res, "exception");
   }
 };
 
@@ -180,7 +187,7 @@ const checkAdmin = async (req, res, next) => {
 const checkAdminApi = async (req, res, next) => {
   try {
     if (!req.user) {
-      return res.sendStatus(401);
+      return unauthorized(req, res, "no-user");
     }
 
     const connect = await connectDB();
@@ -190,6 +197,7 @@ const checkAdminApi = async (req, res, next) => {
 
     const checkIsAdmin = await User.findOne({ email: req.user.data });
     if (!checkIsAdmin || checkIsAdmin.admin === false) {
+      console.warn(`[auth] 403 ${req.method} ${req.originalUrl} user=${req.user.data} not-admin`);
       return res.sendStatus(403);
     }
 
