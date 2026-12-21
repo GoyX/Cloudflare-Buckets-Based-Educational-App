@@ -101,3 +101,20 @@ test("deleting a course removes its generated thumbnails", async () => {
   assert.ok(!files().includes(doc.thumbnail));
   await c.close();
 });
+
+test("video upload: presign needs the CSRF header, and the browser script sends it", async () => {
+  const c = await adminClient();
+  const json = { videoId: "55555555-5555-4555-8555-555555555555", files: ["720p/seg0.ts"] };
+  const without = await c.post("/admin/videos/upload-urls", { json, csrf: false });
+  assert.equal(without.status, 403);
+  const withToken = await c.post("/admin/videos/upload-urls", { json, csrf: false, headers: { "x-csrf-token": await c.csrfToken() } });
+  assert.equal(withToken.status, 200);
+
+  // Run the real client helper against a stubbed page, not a copy of it.
+  const source = fs.readFileSync(path.join(env.src, "public/js/videoUpload.js"), "utf8");
+  const document = { querySelector: () => ({ content: "tok" }) };
+  const headers = new Function("document", `${source}; return presignHeaders();`)(document);
+  assert.equal(headers["X-CSRF-Token"], "tok");
+  assert.equal((source.match(/headers: presignHeaders\(\)/g) || []).length, 2);
+  await c.close();
+});
