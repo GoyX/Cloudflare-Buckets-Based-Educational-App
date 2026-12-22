@@ -11,9 +11,44 @@
   if (!holder || !window.OHS || !window.OHS.docUpload || !window.fetch) return;
   const rules = JSON.parse(holder.getAttribute("data-rules"));
   const { create, check, row, el, icon } = window.OHS.docUpload;
+  const { isZip, expand } = window.OHS.docZip;
 
   const inputs = (scope, kind) => Array.from(scope.querySelectorAll('input[data-doc-input="' + kind + '"]'));
-  const filesOf = (scope, kind) => inputs(scope, kind).flatMap((input) => Array.from(input.files));
+  const opened = new WeakMap(); // input holding a ZIP -> {done, files, skipped, error, list}
+  const filesOf = (scope, kind) =>
+    inputs(scope, kind).flatMap((input) => (opened.has(input) ? opened.get(input).files : Array.from(input.files)));
+
+  /** Unpacks a chosen ZIP straight away and lists what will be uploaded. */
+  const open = (input) => {
+    const previous = opened.get(input);
+    if (previous) previous.list.remove();
+    opened.delete(input);
+    const chosen = Array.from(input.files);
+    if (!chosen.some((file) => isZip(file, rules))) return;
+
+    const state = { files: [], skipped: [], error: "", list: el("ul", "docs doc-zip") };
+    state.list.setAttribute("aria-live", "polite");
+    state.list.append(el("li", "doc-why", "جارٍ فك الضغط…"));
+    input.after(state.list);
+    opened.set(input, state);
+    state.done = expand(chosen, rules).then((batches) => {
+      state.files = batches.flatMap((batch) => batch.files);
+      state.error = batches.filter((b) => b.error).map((b) => b.from + ": " + b.error).join(" · ");
+      state.skipped = batches.flatMap((b) => b.skipped.map((text) => b.from + ": " + text));
+      state.list.replaceChildren(
+        ...state.files.map((file) => {
+          const item = el("li", "doc-zip-file");
+          item.append(icon("file"), el("bdi", "", file.name));
+          return item;
+        }),
+        ...state.skipped.map((text) => el("li", "doc-why", text)),
+      );
+      if (state.error) state.list.append(el("li", "doc-error", state.error));
+    });
+  };
+  document.addEventListener("change", (e) => {
+    if (e.target.matches && e.target.matches("input[data-doc-input]")) open(e.target);
+  });
 
   /** Every chosen group of files, with a way to find its destination id later. */
   const collect = (form) => {
@@ -69,7 +104,7 @@
     if (text) box.scrollIntoView({ block: "nearest" });
   };
 
-  const uploadAll = (form, groups, ids) => {
+  const uploadAll = (form, groups, ids, skipped) => {
     const panel = el("section", "panel stack doc-progress");
     panel.append(el("h2", "panel-title", "رفع الملفات"));
     const note = el("p", "muted small", "تم الحفظ. أبقِ هذه الصفحة مفتوحة حتى يكتمل الرفع.");
@@ -81,11 +116,13 @@
     form.after(panel);
     panel.scrollIntoView({ block: "start" });
 
+    skipped.forEach((text) => list.append(el("li", "doc-why", text)));
     const open = new Set();
     let failed = 0;
     const settle = () => {
       failed = Array.from(open).filter((u) => u.state === "failed").length;
-      if (!open.size) window.location.assign(next.href);
+      if (!open.size && !skipped.length) window.location.assign(next.href);
+      else if (!open.size) note.textContent = "اكتمل الرفع. لم تُرفع بعض محتويات الملف المضغوط.";
       else if (failed) note.textContent = "تعذّر رفع " + failed + " من الملفات. أعد المحاولة، أو تابع وأضفها لاحقاً.";
     };
 
@@ -125,14 +162,10 @@
     const form = e.target;
     if (e.defaultPrevented || !form.hasAttribute || !form.hasAttribute("data-doc-form")) return;
     if (form.hasAttribute("data-doc-sent")) return void e.preventDefault();
-    const groups = collect(form);
-    if (!groups.length) return; // the ordinary submit
+    const chosen = Array.from(form.querySelectorAll("input[data-doc-input]")).filter((input) => input.files.length);
+    if (!chosen.length) return; // the ordinary submit
 
     e.preventDefault();
-    const problems = problemsIn(groups);
-    if (problems.length) return notice(form, problems.join(" · "));
-    notice(form, "");
-
     const button = form.querySelector('button[type="submit"]');
     form.setAttribute("data-doc-sent", ""); // a second submit would create a second copy
     button.disabled = true;
@@ -143,6 +176,13 @@
       button.removeAttribute("aria-busy");
       notice(form, message);
     };
+    notice(form, "");
+
+    const archives = chosen.map((input) => opened.get(input)).filter(Boolean);
+    await Promise.all(archives.map((state) => state.done));
+    const groups = collect(form);
+    const problems = archives.map((state) => state.error).filter(Boolean).concat(problemsIn(groups));
+    if (problems.length || !groups.length) return release(problems.join(" · ") || "لا توجد ملفات لرفعها");
 
     let ids;
     try {
@@ -162,6 +202,6 @@
     form.querySelectorAll("input, textarea, select, button").forEach((control) => {
       control.disabled = true;
     });
-    uploadAll(form, groups, ids);
+    uploadAll(form, groups, ids, archives.flatMap((state) => state.skipped));
   });
 })();

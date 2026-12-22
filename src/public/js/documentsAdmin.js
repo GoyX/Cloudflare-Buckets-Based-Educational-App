@@ -9,6 +9,7 @@
   const root = document.getElementById("documents-root");
   if (!root || !window.OHS || !window.OHS.docUpload) return;
   const { create, check, api, row, el, icon, tool, ltr } = window.OHS.docUpload;
+  const { isZip, expand } = window.OHS.docZip;
 
   const courseId = root.getAttribute("data-course-id");
   const mounts = Array.from(root.querySelectorAll("[data-docs]"));
@@ -16,6 +17,7 @@
   const unpublishedByDefault = new Set(); // destinations where "publish" was unticked
   const messages = new Map(); // destination -> error text
   const successes = new Map(); // destination -> "uploaded" text
+  const unpacking = new Map(); // destination -> archives being opened
   const announcer = el("p", "sr-only"); // upload results, for screen readers
   announcer.setAttribute("role", "status");
   announcer.setAttribute("aria-live", "polite");
@@ -80,7 +82,27 @@
   };
 
   /* ---------- uploading ---------- */
-  const addFiles = (mount, files, replaced) => {
+  const addFiles = async (mount, chosen, replaced) => {
+    // Read the list at once: a drop's FileList is emptied after the event.
+    const files = Array.from(chosen);
+    const key = mountKey(mount);
+    let batches = [{ from: null, files, skipped: [], error: "" }];
+    if (files.some((file) => isZip(file, data.limits))) {
+      if (replaced) {
+        messages.set(key, "للاستبدال اختر ملفاً واحداً غير مضغوط");
+        return renderAll();
+      }
+      unpacking.set(key, (unpacking.get(key) || 0) + 1);
+      announcer.textContent = "جارٍ فك الضغط";
+      renderAll();
+      batches = await expand(files, data.limits);
+      if (unpacking.get(key) > 1) unpacking.set(key, unpacking.get(key) - 1);
+      else unpacking.delete(key);
+    }
+    queue(mount, batches, replaced);
+  };
+
+  const queue = (mount, batches, replaced) => {
     const key = mountKey(mount);
     const target = targetOf(mount);
     const rules = data.limits;
@@ -91,8 +113,20 @@
     // Records of uploads in progress are in both lists: count each file once.
     let count = current.filter((d) => !pending.some((u) => u.upload.documentId === d.id)).length + pending.length;
     const skipped = [];
+    const accepted = [];
+    for (const batch of batches) {
+      if (batch.error) skipped.push(batch.from + ": " + batch.error);
+      skipped.push(...batch.skipped.map((text) => batch.from + ": " + text));
+      // An archive goes in whole or not at all, so it is never half uploaded by surprise.
+      const room = rules.maxPerLecture - count - accepted.length;
+      if (batch.from && target.videoId && batch.files.length > room) {
+        skipped.push(batch.from + ": فيه " + batch.files.length + " ملفات ولا تتسع المحاضرة إلا لـ " + Math.max(0, room) + "، فلم يُرفع منه شيء");
+        continue;
+      }
+      accepted.push(...batch.files);
+    }
 
-    for (const file of Array.from(files)) {
+    for (const file of accepted) {
       let problem = check(file, rules);
       if (!problem && !replaced && target.videoId && count >= rules.maxPerLecture) {
         problem = "الحد الأقصى " + rules.maxPerLecture + " ملفات لكل محاضرة";
@@ -145,7 +179,7 @@
   const pickFiles = (mount, replaced) => {
     const input = el("input");
     input.type = "file";
-    input.accept = data.limits.accept;
+    input.accept = replaced ? data.limits.accept.replace(/,\.zip\b/, "") : data.limits.accept;
     input.multiple = !replaced;
     input.addEventListener("change", () => addFiles(mount, input.files, replaced));
     input.click();
@@ -315,6 +349,7 @@
     }
 
     if (successes.has(key)) content.push(el("p", "doc-ok", successes.get(key)));
+    if (unpacking.has(key)) content.push(el("p", "doc-why", "جارٍ فك الضغط…"));
 
     if (docs.length || mine.length) {
       const list = el("ul", "docs");
@@ -336,7 +371,7 @@
       add.addEventListener("click", () => pickFiles(mount));
       const hint = el("span", "hint", full
         ? "بلغت المحاضرة الحد الأقصى."
-        : "أو اسحبها إلى هنا · حتى " + ltr(data.limits.maxLabel) + " للملف");
+        : "أو اسحبها إلى هنا · حتى " + ltr(data.limits.maxLabel) + " للملف" + (data.limits.zip ? " · ملفات ZIP تُفك تلقائياً" : ""));
       const publish = el("label", "check small");
       const tick = el("input");
       tick.type = "checkbox";

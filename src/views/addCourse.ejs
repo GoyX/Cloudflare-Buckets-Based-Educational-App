@@ -72,7 +72,7 @@
         <div class="field">
           <label for="courseDocs">ملفات الدورة (اختياري)</label>
           <input type="file" id="courseDocs" multiple accept="<%= rules.accept %>" data-doc-input="course" class="input">
-          <span class="hint">المنهج والمراجع العامة. حتى <span class="num"><%= rules.maxLabel %></span> للملف.</span>
+          <span class="hint">المنهج والمراجع العامة. حتى <span class="num"><%= rules.maxLabel %></span> للملف.<% if (rules.zip) { %> ملف ZIP يُفك ويُرفع ما بداخله.<% } %></span>
         </div>
         <% } %>
       </section>
@@ -103,6 +103,7 @@
   <script src="<%= asset('/js/videoUpload.js') %>"></script>
   <script src="<%= asset('/js/addCourse.js') %>"></script>
   <script src="<%= asset('/js/documentUpload.js') %>"></script>
+  <script src="<%= asset('/js/documentZip.js') %>"></script>
   <script src="<%= asset('/js/documentsCreate.js') %>"></script>
 </body>
 </html>

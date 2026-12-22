@@ -3,14 +3,17 @@
  * claims; this checks the bytes. It works on a temporary file so memory stays flat.
  *
  * It is structural validation, NOT antivirus: it proves a file is the format it
- * says it is and refuses known-dangerous structures (macros, ActiveX, zip bombs,
- * path traversal, programs inside ZIPs). Malicious content that stays within a
- * valid format is the malware scanner's job (documentScanner.js).
+ * says it is and refuses known-dangerous structures (macros, scripts, programs to
+ * run, packaged files, spreadsheet formulas, zip bombs). Malicious content that
+ * stays within a valid format is the malware scanner's job (documentScanner.js).
  */
 const fs = require("fs/promises");
 const zlib = require("zlib");
-const { HttpError } = require("./httpError.js");
-const { TYPES, ZIP_EXTRA_ENTRIES, extensionOf, isEnabled } = require("./documentTypes.js");
+const { StringDecoder } = require("string_decoder");
+const { reject, readAt } = require("./inspectionError.js");
+const { inspectPdf } = require("./inspectPdf.js");
+const { inspectOffice97, checkEmbedded } = require("./inspectOffice97.js");
+const { TYPES } = require("./documentTypes.js");
 
 const ZIP_LIMITS = Object.freeze({
   entries: 5000,
@@ -19,37 +22,9 @@ const ZIP_LIMITS = Object.freeze({
   ratioFloorBytes: 50 * 1024 * 1024, // small archives may compress extremely well
   ratio: 100,
   xmlBytes: 2 * 1024 * 1024,
-  relsBytes: 16 * 1024 * 1024, // all relationship parts of one Office file together
+  partBytes: 32 * 1024 * 1024, // one slide or embedded object
+  scannedBytes: 128 * 1024 * 1024, // all parts read from one Office file together
 });
-
-const MESSAGES = {
-  signature: "محتوى الملف لا يطابق امتداده",
-  macros: "الملفات التي تحتوي على ماكرو أو عناصر تنفيذية غير مسموح بها",
-  corrupt: "الملف تالف أو غير مكتمل",
-  encrypted: "لا يمكن فحص الملفات المحمية بكلمة مرور",
-  bomb: "الملف المضغوط يتجاوز حدود الفحص الآمنة",
-  path: "الملف المضغوط يحتوي على مسارات غير آمنة",
-  zipEntry: "الملف المضغوط يحتوي على نوع ملف غير مسموح به",
-  markup: "الملف النصي يحتوي على صفحة ويب أو سكربت",
-  binary: "الملف ليس ملفاً نصياً",
-};
-
-const reject = (code, detail) => {
-  const error = new HttpError(422, detail ? `${MESSAGES[code]}: ${detail}` : MESSAGES[code]);
-  error.code = code;
-  throw error;
-};
-
-const readAt = async (handle, position, length) => {
-  const buffer = Buffer.alloc(Math.max(0, length));
-  let done = 0;
-  while (done < buffer.length) {
-    const { bytesRead } = await handle.read(buffer, done, buffer.length - done, position + done);
-    if (!bytesRead) break;
-    done += bytesRead;
-  }
-  return buffer.subarray(0, done);
-};
 
 /** Which of the byte patterns occur anywhere in the file (chunked, with overlap). */
 const findPatterns = async (handle, size, patterns) => {
@@ -142,38 +117,78 @@ const loadsRemoteContent = (tag) => {
   return /\/(oleObject|frame)\s*["']/.test(tag) && /\sTarget\s*=\s*["']\s*(https?:|ftp:|mhtml:|ms-[a-z-]+:|\\\\|\/\/)/i.test(tag);
 };
 
-/** Small XML parts only; inflation is capped so a lying size field cannot exhaust memory. */
-const readEntry = async (handle, entry) => {
-  if (entry.compressedSize > ZIP_LIMITS.xmlBytes) reject("bomb");
+/** One entry's bytes; inflation is capped so a lying size field cannot exhaust memory. */
+const entryBytes = async (handle, entry, max) => {
+  if (entry.compressedSize > max) reject("bomb");
   const local = await readAt(handle, entry.offset, 30);
   if (local.length < 30 || local.readUInt32LE(0) !== 0x04034b50) reject("corrupt");
   const start = entry.offset + 30 + local.readUInt16LE(26) + local.readUInt16LE(28);
   const data = await readAt(handle, start, entry.compressedSize);
-  if (entry.method === 0) return xmlText(data);
+  if (entry.method === 0) return data;
   if (entry.method !== 8) reject("corrupt");
   try {
-    return xmlText(zlib.inflateRawSync(data, { maxOutputLength: ZIP_LIMITS.xmlBytes }));
-  } catch {
-    return reject("corrupt");
+    return zlib.inflateRawSync(data, { maxOutputLength: max });
+  } catch (error) {
+    return reject(error.code === "ERR_BUFFER_TOO_LARGE" ? "bomb" : "corrupt");
+  }
+};
+const readEntry = async (handle, entry, max = ZIP_LIMITS.xmlBytes) => xmlText(await entryBytes(handle, entry, max));
+
+// A spreadsheet runs a cell that begins like a formula. "=" always does. "+", "-" and "@"
+// are everyday text in medical data (+ve, -5.3, +964 ...), so after those only what can
+// reach outside the sheet counts: a DDE command, a network path or a function that does.
+const CELL =
+  /[,;\t\r\n][ \u00a0]*(?:"[ \u00a0"]*([=\uff1d+\-@\uff0b\uff0d\uff20])(?=((?:[^"]|""){0,512}))|([=\uff1d+\-@\uff0b\uff0d\uff20])(?=([^\t\r\n]{0,512})))/g;
+// A function counts where a formula could call it, not where a word precedes a bracket.
+const REACHES_OUT =
+  /\|.*!|\\\\|(?:^|[=+\-*/^&,;(<>:@\uff0b\uff0d\uff20\uff1d])[ \t]*(?:_xlfn\.)?(?:HYPERLINK|WEBSERVICE|IMPORT(?:XML|DATA|HTML|FEED|RANGE)|IMAGE|FILTERXML|RTD|DDE(?:AUTO)?|CALL|REGISTER(?:\.ID)?|EXEC)[ \t]*\(/i;
+
+/** The part of an unquoted value that belongs to its cell: a separator inside brackets does not end it. */
+const cellOf = (rest) => {
+  let depth = 0;
+  for (let i = 0; i < rest.length; i++) {
+    const c = rest[i];
+    if (c === "(") depth += 1;
+    else if (c === ")") depth -= 1;
+    else if ((c === "," || c === ";") && depth <= 0) return rest.slice(0, i);
+  }
+  return rest;
+};
+
+const checkCells = async (handle, size) => {
+  const bom = (await readAt(handle, 0, 3)).toString("hex");
+  const bigEndian = bom.startsWith("feff");
+  const wide = bigEndian || bom.startsWith("fffe");
+  const decoder = new StringDecoder(wide ? "utf16le" : "utf8");
+  const newlines = (text) => text.split("\n").length - 1;
+  let carry = "\n"; // so that the very first cell has a separator before it
+  let line = 0;
+  for (let position = wide ? 2 : bom === "efbbbf" ? 3 : 0; position < size; position += 1024 * 1024) {
+    let data = await readAt(handle, position, Math.min(1024 * 1024, size - position));
+    if (bigEndian) data = Buffer.from(data.subarray(0, data.length - (data.length % 2))).swap16();
+    const decoded = decoder.write(data);
+    const text = (carry + decoded).replace(/[ \u00a0]{2,}/g, " "); // padding cannot push a cell out of view
+    if (line === 0) {
+      // Excel reads "ID;..." as a different, macro-capable format, and "sep=" changes the separator.
+      if (/^\n\s*ID;/.test(text) || /^\n"?sep=[^,;\t\r\n"]/i.test(text)) reject("formula");
+      line = 1;
+    }
+    for (const match of text.matchAll(CELL)) {
+      const first = match[1] || match[3];
+      const rest = match[1] ? match[2] : cellOf(match[4]);
+      if (first === "=" || first === "\uff1d" || REACHES_OUT.test(rest)) {
+        const row = line - newlines(carry) + newlines(text.slice(0, match.index + 1));
+        reject("formula", `السطر ${row}`);
+      }
+    }
+    line += newlines(decoded);
+    carry = text.slice(-600);
   }
 };
 
 const checks = {
-  async pdf(handle, size) {
-    if ((await readAt(handle, 0, 5)).toString("latin1") !== "%PDF-") reject("signature");
-    const tail = await readAt(handle, Math.max(0, size - 2048), Math.min(size, 2048));
-    if (!tail.includes("%%EOF")) reject("corrupt");
-  },
-
-  async ole(handle, size, type) {
-    if ((await readAt(handle, 0, 8)).toString("hex") !== "d0cf11e0a1b11ae1") reject("signature");
-    const utf16 = (s) => Buffer.from(s, "utf16le");
-    const patterns = [utf16("_VBA_PROJECT"), utf16(type.stream), ...(type.altStream ? [utf16(type.altStream)] : [])];
-    const found = await findPatterns(handle, size, patterns);
-    if (found.has(0)) reject("macros");
-    // The same container format carries installers (.msi): require the Office stream.
-    if (!found.has(1) && !found.has(2)) reject("signature");
-  },
+  pdf: inspectPdf,
+  ole: inspectOffice97,
 
   async ooxml(handle, size, type) {
     const magic = (await readAt(handle, 0, 8)).toString("hex");
@@ -186,13 +201,23 @@ const checks = {
     if (entries.some((e) => /(^|\/)vbaProject\.bin$|(^|\/)activeX\//i.test(e.name))) reject("macros");
     if (/macroEnabled/i.test(await readEntry(handle, contentTypes))) reject("macros");
     // Remote templates and objects can be declared by any part, under any file name.
-    let budget = ZIP_LIMITS.relsBytes;
+    // Slides can carry "run a program" actions, and embedded objects whole files.
+    let budget = ZIP_LIMITS.scannedBytes;
     for (const entry of entries) {
-      if (!/\.rels$/i.test(entry.name)) continue;
-      const xml = await readEntry(handle, entry);
-      budget -= xml.length;
+      const rels = /\.rels$/i.test(entry.name);
+      const slide = /^ppt\/(slides|slideLayouts|slideMasters)\/[^/]+\.xml$/i.test(entry.name);
+      const embedded = /(^|\/)embeddings\/[^/]+$/i.test(entry.name);
+      if (!rels && !slide && !embedded) continue;
+      if (embedded && /\.(docm|dotm|xlsm|xltm|xlsb|pptm|potm|ppsm)$/i.test(entry.name)) reject("macros");
+      const bytes = await entryBytes(handle, entry, rels ? ZIP_LIMITS.xmlBytes : ZIP_LIMITS.partBytes);
+      budget -= bytes.length;
       if (budget < 0) reject("bomb");
-      if ((xml.match(RELATIONSHIP) || []).some(loadsRemoteContent)) reject("macros");
+      if (embedded) await checkEmbedded(bytes);
+      else {
+        const xml = xmlText(bytes);
+        if (rels && (xml.match(RELATIONSHIP) || []).some(loadsRemoteContent)) reject("macros");
+        if (slide && /ppaction:\/\/(program|macro)/i.test(xml)) reject("macros");
+      }
     }
   },
 
@@ -202,24 +227,6 @@ const checks = {
     if (!first || first.name !== "mimetype" || first.method !== 0) reject("signature");
     if ((await readEntry(handle, first)).trim() !== type.mime) reject("signature");
     if (entries.some((e) => /^(Basic|Scripts)\//i.test(e.name))) reject("macros");
-  },
-
-  async zip(handle, size) {
-    const entries = await readZip(handle, size);
-    // Some extractors trust the name in front of the data instead of the directory's.
-    for (const entry of entries) {
-      const local = await readAt(handle, entry.offset, 30);
-      if (local.length < 30 || local.readUInt32LE(0) !== 0x04034b50) reject("corrupt");
-      const name = await readAt(handle, entry.offset + 30, local.readUInt16LE(26));
-      if (name.toString("utf8") !== entry.name) reject("path");
-    }
-    const files = entries.filter((e) => !e.name.endsWith("/") && !/^__MACOSX\/|(^|\/)(\.DS_Store|Thumbs\.db)$/.test(e.name));
-    if (!files.length) reject("corrupt");
-    for (const entry of files) {
-      const ext = extensionOf(entry.name);
-      const allowed = (ext !== "zip" && isEnabled(ext)) || ZIP_EXTRA_ENTRIES.includes(ext);
-      if (!allowed) reject("zipEntry", entry.name.split("/").pop().slice(0, 80));
-    }
   },
 
   async text(handle, size) {
@@ -232,6 +239,11 @@ const checks = {
     if (/^[\ufeff\s]*(<!--[\s\S]*?-->\s*)*<(!doctype\s+html|html|head|body|script|svg|iframe)\b/i.test(start)) reject("markup");
   },
 
+  async csv(handle, size) {
+    await checks.text(handle, size);
+    await checkCells(handle, size);
+  },
+
   async rtf(handle, size) {
     if ((await readAt(handle, 0, 5)).toString("latin1") !== "{\\rtf") reject("signature");
     const risky = ["\\objdata", "\\objupdate", "\\objocx", "\\*\\template"].map((s) => Buffer.from(s, "latin1"));
@@ -240,7 +252,7 @@ const checks = {
 };
 
 /** Resolves when the file really is a safe `ext` file; throws HttpError(422) otherwise. */
-const inspectFile = async (filePath, ext) => {
+const inspect = async (filePath, ext) => {
   const type = TYPES[ext];
   if (!type) reject("signature");
   const handle = await fs.open(filePath, "r");
@@ -251,6 +263,14 @@ const inspectFile = async (filePath, ext) => {
   } finally {
     await handle.close();
   }
+};
+
+// One file at a time, so a small server keeps its memory however many arrive together.
+let queue = Promise.resolve();
+const inspectFile = (filePath, ext) => {
+  const result = queue.then(() => inspect(filePath, ext));
+  queue = result.catch(() => {});
+  return result;
 };
 
 module.exports = { inspectFile, ZIP_LIMITS };

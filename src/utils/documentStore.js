@@ -62,7 +62,9 @@ const limits = () => {
   const extensions = types.enabledExtensions();
   return {
     extensions,
-    accept: extensions.map((ext) => `.${ext}`).join(","),
+    // A ZIP is never uploaded: the page unpacks it and uploads the files inside.
+    zip: !config().disabledTypes.includes("zip"),
+    accept: [...extensions, ...(config().disabledTypes.includes("zip") ? [] : ["zip"])].map((ext) => `.${ext}`).join(","),
     maxBytes: config().maxBytes,
     maxLabel: types.formatBytes(config().maxBytes),
     maxPerLecture: types.MAX_PER_LECTURE,
