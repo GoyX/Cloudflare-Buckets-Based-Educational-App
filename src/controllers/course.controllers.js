@@ -283,11 +283,13 @@ const courseManagePOST = async (req, res) => {
       });
     }
 
+    const newVideoId = new mongoose.Types.ObjectId();
     const updated = await Course.findOneAndUpdate(
       { _id: courseId, "chapters._id": chapterId },
       {
         $push: {
           "chapters.$.videos": {
+            _id: newVideoId,
             title: videoTitle,
             videoId,
             keyHex: keyHex.toLowerCase(),
@@ -308,6 +310,7 @@ const courseManagePOST = async (req, res) => {
       });
     }
 
+    res.locals.created = { courseId, chapterId, videoId: String(newVideoId) };
     return res.redirect(`/manage/${courseId}`);
   } catch (error) {
     console.error("courseManagePOST error:", error);
@@ -348,9 +351,11 @@ const addChapterPOST = async (req, res) => {
       return res.redirect(`/manage/${courseId}`);
     }
 
+    const chapterId = new mongoose.Types.ObjectId();
     await Course.findByIdAndUpdate(courseId, {
-      $push: { chapters: { chapTitle: chapTitle.trim(), videos: [] } },
+      $push: { chapters: { _id: chapterId, chapTitle: chapTitle.trim(), videos: [] } },
     });
+    res.locals.created = { courseId, chapterId: String(chapterId) };
 
     return res.redirect(`/manage/${courseId}`);
   } catch (error) {
