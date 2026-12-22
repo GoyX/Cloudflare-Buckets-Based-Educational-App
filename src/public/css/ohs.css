@@ -2111,6 +2111,12 @@ body[data-mode="theatre"] .avatar {
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
+.doc-ok {
+  color: var(--ok-text);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
 .dropzone {
   display: flex;
   flex-wrap: wrap;

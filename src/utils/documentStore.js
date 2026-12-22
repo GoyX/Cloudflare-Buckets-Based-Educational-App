@@ -437,6 +437,10 @@ const completeUpload = async (documentId) => {
       // Storage or scanner hiccup: keep the upload so "complete" can be retried.
       await CourseDocument.updateOne({ _id: claim._id, status: "processing" }, { $set: { status: "pending" } });
     }
+    // Deleted while this ran? Then no record is left to remember the copy made above.
+    if (!(await CourseDocument.exists({ _id: claim._id }))) {
+      await deleteKey(claim.objectKey, claim._id).catch((err) => logger.warn("documents.copy_left", { err }));
+    }
     throw error;
   } finally {
     if (temp) await fsp.rm(temp.file, { force: true });
@@ -550,8 +554,11 @@ const cleanup = async ({ now = Date.now() } = {}) => {
   if (orphaned.length) await markDeleting({ _id: { $in: orphaned } });
   // 3. finish deletions, including ones that failed earlier
   const deleted = await drain({ status: "deleting" });
-  // 4. objects no record mentions
-  const swept = (await sweepOrphanObjects(STAGING_PREFIX, now)) + (await sweepOrphanObjects(FILES_PREFIX, now));
+  // 4. objects no record mentions. Temporary upload objects only, unless asked: a finished
+  // file that is unknown HERE may belong to another installation sharing the bucket (a
+  // local run against the production bucket, say), and deleting it cannot be undone.
+  let swept = await sweepOrphanObjects(STAGING_PREFIX, now);
+  if (config().sweepOrphans) swept += await sweepOrphanObjects(FILES_PREFIX, now);
   return { deleted, swept };
 };
 
