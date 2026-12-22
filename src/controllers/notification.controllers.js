@@ -66,8 +66,4 @@ const unsubscribePOST = api(async (req, res, userId) => {
   res.json({ ok: true });
 });
 
-const testPOST = api(async (req, res, userId) => {
-  res.json({ sent: await notifications.sendTest(userId, req.body && req.body.endpoint) });
-});
-
-module.exports = { centerGET, openGET, readAllPOST, unreadGET, subscribePOST, unsubscribePOST, testPOST };
+module.exports = { centerGET, openGET, readAllPOST, unreadGET, subscribePOST, unsubscribePOST };

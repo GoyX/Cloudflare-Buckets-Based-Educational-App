@@ -340,7 +340,7 @@ test("everything requires sign-in, and every change requires the CSRF token", as
   assert.doesNotMatch((await guest.get("/")).text, /push-key|notifications\.js|data-notif-bell/);
 
   const s = await login("student");
-  for (const url of ["/notifications/subscribe", "/notifications/unsubscribe", "/notifications/test"]) {
+  for (const url of ["/notifications/subscribe", "/notifications/unsubscribe"]) {
     assert.equal((await s.post(url, { json: { subscription: device().subscription }, csrf: false })).status, 403, url);
   }
   assert.equal((await s.post("/notifications/read-all", { form: {}, csrf: false })).status, 403);
@@ -412,16 +412,12 @@ test("dead subscriptions are dropped; a passing failure keeps them and never bre
   assert.equal(models.PushSubscription.docs.length, 0);
 });
 
-test("the test message goes to my own device only, and devices per account are capped", async () => {
+test("only the owner can remove a device, and devices per account are capped", async () => {
   const s = await login("student");
   const other = await login("second");
   const phone = device("mine");
   await register(s, phone);
   const mine = phone.subscription.endpoint;
-  assert.deepEqual((await api(other, "/notifications/test", { endpoint: mine })).body, { sent: false });
-  assert.equal(pushed.length, 0);
-  assert.deepEqual((await api(s, "/notifications/test", { endpoint: mine })).body, { sent: true });
-  assert.equal(pushed[0].endpoint, mine);
   assert.equal((await api(other, "/notifications/unsubscribe", { endpoint: mine })).status, 200);
   assert.equal(models.PushSubscription.docs.length, 1, "cannot remove someone else's");
 
@@ -491,19 +487,13 @@ test("service worker: every push shows something, and a click only opens this si
   assert.deepEqual([shown[0].title, shown[0].body, shown[0].tag, shown[0].renotify, shown[0].dir], ["T", "B", "files:1", true, "rtl"]);
   assert.equal(shown[1].title, "OHS Academy");
 
-  // The page is told what arrived. A device refusing the extras still gets the message;
-  // only when nothing can be shown is that reported.
-  assert.equal(messages[0].tag, "files:1");
-  assert.equal(messages[0].failure, undefined);
-  const testPush = { data: { json: () => ({ title: "T", body: "B", tag: "test" }) } };
+  // Open pages are told to update, and a device refusing the extras still gets the message.
+  assert.equal(messages.length, 3);
+  assert.equal(messages[0].type, "notifications-changed");
   refuses = (options) => "badge" in options;
-  await fire("push", testPush);
+  await fire("push", { data: { json: () => ({ title: "T", body: "B", tag: "files:2" }) } });
   assert.equal(shown.at(-1).badge, undefined);
   assert.equal(shown.at(-1).body, "B");
-  assert.deepEqual([messages.at(-1).tag, messages.at(-1).failure], ["test", undefined]);
-  refuses = () => true;
-  await fire("push", testPush);
-  assert.equal(messages.at(-1).failure, "not allowed here");
   refuses = () => false;
 
   for (const url of ["/notifications/abc/open", "https://evil.example/", "//evil.example/x", "javascript:alert(1)"]) {
