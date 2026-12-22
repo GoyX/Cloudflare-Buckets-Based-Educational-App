@@ -44,7 +44,10 @@
       <div data-state="unsupported" hidden>
         <p class="muted small">هذا المتصفح لا يدعم إشعارات الجهاز. تبقى كل إشعاراتك محفوظة في هذه الصفحة.</p>
       </div>
-      <p class="small muted" data-push-note role="status"></p>
+      <div class="notice" data-push-note role="status" hidden>
+        <svg class="i" aria-hidden="true"><use href="#i-info"/></svg>
+        <span data-push-note-text></span>
+      </div>
     </section>
 
     <% if (!items.length) { %>

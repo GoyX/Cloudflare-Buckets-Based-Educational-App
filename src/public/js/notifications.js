@@ -63,9 +63,14 @@
   var panel = document.querySelector("[data-push-panel]");
   var prompt = document.querySelector("[data-push-prompt]");
 
-  var note = function (text) {
+  // kind: "ok", "error" or nothing for "in progress".
+  var note = function (text, kind) {
     var el = document.querySelector("[data-push-note]");
-    if (el) el.textContent = text || "";
+    if (!el) return;
+    el.hidden = !text;
+    el.className = "notice" + (kind ? " notice-" + kind : "");
+    el.querySelector("use").setAttribute("href", kind === "ok" ? "#i-check-circle" : kind === "error" ? "#i-alert" : "#i-info");
+    el.querySelector("[data-push-note-text]").textContent = text || "";
   };
   var post = function (url, body) {
     return fetch(url, {
@@ -103,7 +108,10 @@
       function (err) { console.warn("service worker:", err && err.message); },
     );
     navigator.serviceWorker.addEventListener("message", function (e) {
-      if (e.data && e.data.type === "notifications-changed") refresh();
+      if (!e.data || e.data.type !== "notifications-changed") return;
+      refresh();
+      // An older worker, not yet replaced, sends no tag.
+      if (e.data.tag === "test" || !e.data.tag) arrived(e.data.failure);
     });
   }
   var current = function () {
@@ -189,11 +197,66 @@
       })
       .then(render);
   };
+  /* A test is followed to the end: sent by the server, received by this device, shown. */
+  var attempt = null;
+  var WAIT_MS = 20 * 1000;
+
+  // Where the device itself can hide a notification it received.
+  var deviceHint = function () {
+    if (ios) return "افتح الإعدادات ثم الإشعارات ثم OHS وتأكد من السماح بها، وأوقف وضع التركيز أو «عدم الإزعاج».";
+    if (/Android/.test(navigator.userAgent)) return "تأكد من السماح بإشعارات المتصفح أو التطبيق في إعدادات الهاتف، وأوقف «عدم الإزعاج» وموفّر البطارية.";
+    return "تأكد من السماح بإشعارات المتصفح في إعدادات نظام التشغيل (Windows أو macOS)، وأوقف «عدم الإزعاج».";
+  };
+  var arrived = function (failure) {
+    if (!attempt || attempt.done) return;
+    attempt.done = true;
+    clearTimeout(attempt.timer);
+    if (failure) {
+      console.warn("push test: received, but the device refused to show it: " + failure);
+      note("وصل الإشعار إلى هذا الجهاز لكنه رفض عرضه: " + failure, "error");
+    } else {
+      if (window.OHS && window.OHS.log) window.OHS.log("info", "push test: received and shown");
+      note("وصل الإشعار إلى هذا الجهاز. إن لم تره على الشاشة: " + deviceHint(), "ok");
+    }
+  };
+  var testsOnScreen = function () {
+    return registration
+      .then(function (reg) { return reg.getNotifications({ tag: "test" }); })
+      .catch(function () { return []; });
+  };
   var test = function () {
     note("جارٍ الإرسال…");
-    return current()
-      .then(function (subscription) { return post("/notifications/test", { endpoint: subscription && subscription.endpoint }); })
-      .then(function (data) { note(data.sent ? "أُرسل الإشعار، يصلك خلال لحظات." : "تعذّر الإرسال. أوقف الإشعارات ثم فعّلها من جديد."); });
+    if (attempt) clearTimeout(attempt.timer);
+    attempt = null;
+    var mine;
+    // Clear an earlier test first, so that finding one later means this one arrived.
+    return testsOnScreen()
+      .then(function (old) {
+        old.forEach(function (n) { n.close(); });
+        return current();
+      })
+      .then(function (subscription) {
+        mine = attempt = { done: false }; // before sending: it can arrive before the server answers
+        return post("/notifications/test", { endpoint: subscription && subscription.endpoint });
+      })
+      .then(function (data) {
+        if (mine !== attempt || mine.done) return;
+        if (!data.sent) {
+          attempt = null;
+          console.warn("push test: the server could not send");
+          note("تعذّر إرسال الإشعار من الخادم. أوقف الإشعارات على هذا الجهاز ثم فعّلها من جديد.", "error");
+          return;
+        }
+        note("أُرسل من الخادم، بانتظار وصوله إلى هذا الجهاز…");
+        mine.timer = setTimeout(function () {
+          testsOnScreen().then(function (shown) {
+            if (mine !== attempt || mine.done) return;
+            if (shown.length) return arrived();
+            console.warn("push test: accepted by the push service, not received on this device after 20s");
+            note("أُرسل من الخادم لكنه لم يصل إلى هذا الجهاز بعد. " + deviceHint(), "error");
+          });
+        }, WAIT_MS);
+      });
   };
 
   document.addEventListener("click", function (e) {
@@ -209,8 +272,8 @@
     action()
       .catch(function (err) {
         console.warn("notifications:", err && err.message);
-        var text = err && err.message && /[؀-ۿ]/.test(err.message) ? err.message : "تعذّر ذلك على هذا المتصفح، أعد المحاولة.";
-        note(text);
+        var arabic = err && err.message && /[؀-ۿ]/.test(err.message);
+        note(arabic ? err.message : "تعذّر ذلك على هذا المتصفح: " + (err && (err.message || err.name)), "error");
       })
       .then(function () { button.disabled = false; });
   });

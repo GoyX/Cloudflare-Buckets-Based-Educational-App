@@ -152,15 +152,18 @@ const pushTo = async (userIds, groupKey) => {
     }
 
     const jobs = subscriptions.filter((s) => live.has(s.sessionId) && lines.has(String(s.userId)));
-    await inParallel(jobs, PARALLEL_SENDS, (subscription) => {
+    let accepted = 0;
+    await inParallel(jobs, PARALLEL_SENDS, async (subscription) => {
       const line = lines.get(String(subscription.userId));
-      return sendOne(subscription, {
+      const sent = await sendOne(subscription, {
         ...describe(line),
         tag: groupKey,
         url: `/notifications/${line._id}/open`,
         unread: totals.get(String(subscription.userId)),
       });
+      if (sent) accepted++;
     });
+    if (jobs.length) logger.info("notifications.push", { devices: jobs.length, accepted });
   }
 };
 
@@ -353,12 +356,15 @@ const forgetSession = (sessionId) => (sessionId ? PushSubscription.deleteMany({ 
 const sendTest = async (userId, endpoint) => {
   const subscription = typeof endpoint === "string" ? await PushSubscription.findOne({ endpoint, userId }).lean() : null;
   if (!subscription) return false;
-  return sendOne(subscription, {
+  const sent = await sendOne(subscription, {
     title: "OHS Academy",
     body: "الإشعارات تعمل على هذا الجهاز ✓",
     tag: "test",
     url: "/notifications",
   });
+  // Which push service (never the full address): the first thing to know when a device stays silent.
+  logger.info("notifications.test", { service: hostOf(subscription.endpoint), sent });
+  return sent;
 };
 
 module.exports = {
