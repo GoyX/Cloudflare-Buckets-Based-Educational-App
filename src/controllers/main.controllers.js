@@ -82,16 +82,16 @@ const userProfileGET = async (req, res) => {
       });
     }
 
-    const ownedCourses = await Course.find(
-      { _id: { $in: userDoc.courses } },
-      "title thumbnail chapters.videos._id",
-    ).lean();
+    const tab = req.query.tab === "settings" ? "settings" : "account";
+    const ownedCourses =
+      tab === "account" ? await Course.find({ _id: { $in: userDoc.courses } }, "title thumbnail chapters.videos._id").lean() : [];
     const validCourses = ownedCourses.filter(Boolean);
 
     return res.render("userProfile", {
       css: "userProfile.css",
       userM: userDoc,
       courses: validCourses,
+      tab,
       user: req.user,
     });
   } catch (error) {

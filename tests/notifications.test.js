@@ -324,6 +324,29 @@ test("the center lists my notifications, escapes them, and reading marks them re
   assert.equal(await count(other), 1, "only my own");
 });
 
+test("the device's notification switch lives in the profile's settings tab", async () => {
+  const s = await login("student");
+  const center = await s.get("/notifications");
+  assert.doesNotMatch(center.text, /data-push-panel/);
+
+  const account = await s.get("/profile");
+  assert.match(account.text, /href="\/profile\?tab=settings"/);
+  assert.doesNotMatch(account.text, /data-push-panel/);
+  assert.match(account.text, /data-push-prompt/);
+  assert.match(account.text, /id="user-id"/);
+
+  const settings = await s.get("/profile?tab=settings");
+  assert.equal(settings.status, 200);
+  assert.match(settings.text, /data-push-panel/);
+  assert.match(settings.text, /href="\/profile\?tab=settings" aria-current="page"/);
+  assert.doesNotMatch(settings.text, /data-push-prompt|id="user-id"/);
+  assert.equal(settings.text.match(/data-push-note[ >]/g).length, 1, "one message box for the script to fill");
+
+  assert.doesNotMatch((await s.get("/profile?tab=<script>")).text, /data-push-panel|<script>"/);
+  const guest = await client();
+  assert.equal((await guest.get("/profile?tab=settings")).location, "/login");
+});
+
 test("a stored link that leaves the site is never followed", async () => {
   const s = await login("student");
   for (const url of ["https://evil.example/", "//evil.example", "/\\evil.example", "javascript:alert(1)"]) {

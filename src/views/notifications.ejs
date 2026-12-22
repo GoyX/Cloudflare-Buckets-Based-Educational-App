@@ -19,34 +19,6 @@
       <% } %>
     </header>
 
-    <%# This device. The script shows the one state that applies. %>
-    <section class="panel push-panel" data-push-panel aria-label="إشعارات هذا الجهاز" hidden>
-      <div data-state="off" hidden>
-        <p><b>فعّل الإشعارات على هذا الجهاز</b></p>
-        <p class="muted small">يصلك تنبيه بالملفات والمحاضرات الجديدة حتى والمنصة مغلقة.</p>
-        <button type="button" class="btn btn-sm" data-push-enable>تفعيل الإشعارات</button>
-      </div>
-      <div data-state="on" hidden>
-        <p><b>الإشعارات مفعّلة على هذا الجهاز</b></p>
-        <button type="button" class="btn btn-quiet btn-sm" data-push-disable>إيقاف على هذا الجهاز</button>
-      </div>
-      <div data-state="ios-install" hidden>
-        <p><b>لتصلك الإشعارات على iPhone أو iPad</b></p>
-        <p class="muted small">افتح قائمة المشاركة في Safari واختر «إضافة إلى الشاشة الرئيسية»، ثم افتح المنصة من أيقونتها وفعّل الإشعارات من هذه الصفحة. يتطلب iOS 16.4 أو أحدث.</p>
-      </div>
-      <div data-state="denied" hidden>
-        <p><b>الإشعارات محظورة لهذا الموقع</b></p>
-        <p class="muted small">اسمح بها من إعدادات المتصفح أو إعدادات الجهاز، ثم أعد فتح هذه الصفحة.</p>
-      </div>
-      <div data-state="unsupported" hidden>
-        <p class="muted small">هذا المتصفح لا يدعم إشعارات الجهاز. تبقى كل إشعاراتك محفوظة في هذه الصفحة.</p>
-      </div>
-      <div class="notice notice-error" data-push-note role="status" hidden>
-        <svg class="i" aria-hidden="true"><use href="#i-alert"/></svg>
-        <span data-push-note-text></span>
-      </div>
-    </section>
-
     <% if (!items.length) { %>
       <div class="empty panel">
         <svg class="i i-xl" aria-hidden="true"><use href="#i-bell"/></svg>
