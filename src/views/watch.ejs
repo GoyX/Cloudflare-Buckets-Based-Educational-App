@@ -93,15 +93,24 @@
           const fileGroups = !files ? [] : [
             { id: "files-lecture", label: "ملفات المحاضرة", docs: currentVideo && files.lectures[String(currentVideo._id)] },
             { id: "files-chapter", label: "ملفات الفصل", docs: currentChapter && files.chapters[String(currentChapter._id)] },
-            { id: "files-course", label: "مراجع الدورة", docs: files.course.length ? files.course : null },
+            { id: "files-course", label: "ملفات الدورة", docs: files.course.length ? files.course : null },
           ].filter((group) => group.docs);
         %>
-        <% fileGroups.forEach((group) => { %>
-        <section class="resources" aria-labelledby="<%= group.id %>">
-          <h2 class="resources-title" id="<%= group.id %>"><%= group.label %></h2>
-          <%- include("./partials/documentList.ejs", { docs: group.docs }) %>
-        </section>
-        <% }) %>
+        <% if (fileGroups.length) { %>
+        <details class="chapter attachments">
+          <summary>
+            <span>المرفقات <span class="num faint">(<%= fileGroups.reduce((total, group) => total + group.docs.length, 0) %>)</span></span>
+            <svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+          </summary>
+          <% fileGroups.forEach((group) => { %>
+          <div class="chapter-files">
+            <%# Say where files belong only when they come from more than one place. %>
+            <% if (fileGroups.length > 1) { %><h3 class="resources-title" id="<%= group.id %>"><%= group.label %></h3><% } %>
+            <%- include("./partials/documentList.ejs", { docs: group.docs }) %>
+          </div>
+          <% }) %>
+        </details>
+        <% } %>
       </section>
 
       <aside aria-label="محتوى الدورة" class="lessons-panel">

@@ -385,7 +385,7 @@ const publishReplacement = async (claim, fields) => {
 };
 
 /** The browser says the PUT finished. Trust nothing: verify, inspect, then publish. */
-const completeUpload = async (documentId, actorEmail) => {
+const completeUpload = async (documentId, actorEmail, { trusted = false, onWaived } = {}) => {
   requireId(documentId);
   const claim = await CourseDocument.findOneAndUpdate(
     { _id: documentId, status: "pending" },
@@ -416,12 +416,16 @@ const completeUpload = async (documentId, actorEmail) => {
     // Check a copy the uploader has no write URL for, so it cannot change afterwards.
     await r2.copyObject(claim.stagingKey, claim.objectKey, config().bucket);
     temp = await downloadToTemp(claim.objectKey, claim.size);
-    await inspectFile(temp.file, claim.ext).catch((error) => {
+    const waived = await inspectFile(temp.file, claim.ext, { trusted }).catch((error) => {
       // Recorded so that a file refused by mistake can be traced to the rule that did it.
-      if (error.status === 422) logger.info("documents.refused", { documentId: String(claim._id), ext: claim.ext, reason: error.code });
-      if (error.status === 422) error.permanent = true;
+      if (error.status === 422) {
+        const detail = error.code === "script" ? error.detail : undefined; // never a file name
+        logger.info("documents.refused", { documentId: String(claim._id), ext: claim.ext, reason: error.code, detail });
+        error.permanent = true;
+      }
       throw error;
     });
+    if (waived && onWaived) onWaived(waived);
     const scan = await scanOrFail(temp.file);
 
     const duplicate = await CourseDocument.exists({

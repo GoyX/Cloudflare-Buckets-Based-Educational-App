@@ -178,6 +178,7 @@ const onlyDuplicates = (error) => {
  * `mixedUrl` is where a line leads once it covers things in more than one place.
  */
 const record = async (userIds, { kind, groupKey, courseId = null, subject = "", detail = "", url, mixedUrl, updated = false, add = 1 }) => {
+  logger.info("notifications.recorded", { kind, people: userIds.length });
   if (!userIds.length) return;
   const now = new Date();
   const fields = {

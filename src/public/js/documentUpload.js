@@ -64,6 +64,7 @@
     throw fault((body && body.error) || "فشل الطلب (" + res.status + ")", {
       status: res.status,
       code: body && body.code,
+      waivable: !!(body && body.waivable),
       retryable: res.status >= 500 || res.status === 429,
     });
   };
@@ -137,6 +138,8 @@
       progress: 0,
       error: "",
       retryable: false,
+      waivable: false, // refused by a check the admin may overrule
+      trusted: false,
       xhr: null,
       get documentId() {
         return documentId;
@@ -155,6 +158,12 @@
         upload.set("waiting");
         waiting.push(upload);
         pump();
+      },
+      /** Upload again, vouching for the file. */
+      trust() {
+        upload.trusted = true;
+        upload.waivable = false;
+        upload.start();
       },
       async cancel() {
         const wasDone = upload.state === "done";
@@ -188,7 +197,7 @@
           upload.set("verifying");
           for (let attempt = 0; ; attempt++) {
             try {
-              await api("/admin/documents/" + documentId + "/complete", {});
+              await api("/admin/documents/" + documentId + "/complete", upload.trusted ? { trusted: true } : {});
               break;
             } catch (e) {
               if (e.code !== "processing" || attempt >= 30) throw e;
@@ -201,6 +210,7 @@
           if (cancelled()) return;
           if (e.code === "missing") stored = false;
           upload.retryable = !!e.retryable || e.code === "missing" || e.code === "processing";
+          upload.waivable = !!e.waivable && !upload.trusted;
           if (!upload.retryable) await forget();
           upload.set("failed", e.message);
         } finally {
@@ -267,9 +277,10 @@
     const fill = el("span");
     bar.appendChild(fill);
     const status = el("p", "doc-meta");
+    const hint = el("p", "doc-why", "إن كنت تثق بمصدر الملف يمكنك رفعه كما هو.");
     text.append(title);
     if (label) text.append(el("p", "doc-desc", label));
-    text.append(bar, status);
+    text.append(bar, status, hint);
     const tools = el("div", "doc-tools");
     li.append(badge, text, tools);
 
@@ -284,13 +295,20 @@
       if (upload.state === "uploading") bar.setAttribute("aria-valuenow", String(percent));
       else bar.removeAttribute("aria-valuenow");
       li.toggleAttribute("data-failed", failed);
-      const kind = failed ? (upload.retryable ? "retry" : "failed") : upload.state === "done" ? "done" : "live";
+      const kind = failed ? (upload.retryable ? "retry" : upload.waivable ? "waivable" : "failed") : upload.state === "done" ? "done" : "live";
+      hint.hidden = kind !== "waivable";
       if (kind === shown) return;
       shown = kind;
       tools.replaceChildren();
       if (kind === "retry") tools.append(tool("إعادة المحاولة", "refresh", "", () => upload.start()));
       if (kind === "live") tools.append(tool("إلغاء الرفع", "x", "", () => upload.cancel()));
-      if (kind === "retry" || kind === "failed") {
+      if (kind === "waivable") {
+        const anyway = el("button", "btn btn-sm btn-line", "ارفعه رغم ذلك");
+        anyway.type = "button";
+        anyway.addEventListener("click", () => upload.trust());
+        tools.append(anyway);
+      }
+      if (failed) {
         tools.append(tool("إزالة", "trash", "", () => {
           upload.cancel();
           if (onDismiss) onDismiss();

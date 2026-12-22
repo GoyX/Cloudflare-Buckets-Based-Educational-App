@@ -19,6 +19,7 @@ const MESSAGES = {
 const reject = (code, detail) => {
   const error = new HttpError(422, detail ? `${MESSAGES[code]} (${detail})` : MESSAGES[code]);
   error.code = code;
+  error.detail = detail;
   throw error;
 };
 

@@ -17,7 +17,7 @@ const api = (fn) => async (req, res) => {
     res.set("Cache-Control", "no-store");
     await fn(req, res);
   } catch (error) {
-    if (error.expose) return res.status(error.status).json({ error: error.message, code: error.code });
+    if (error.expose) return res.status(error.status).json({ error: error.message, code: error.code, waivable: error.waivable });
     console.error("documents admin:", error);
     const transient = isTransientError(error);
     return res.status(transient ? 503 : 500).json({ error: transient ? "التخزين غير متاح مؤقتاً، أعد المحاولة" : "حدث خطأ داخلي" });
@@ -61,7 +61,11 @@ const uploadsPOST = api(async (req, res) => {
 });
 
 const completePOST = api(async (req, res) => {
-  const document = await documents.completeUpload(req.params.documentId, actor(req));
+  const document = await documents.completeUpload(req.params.documentId, actor(req), {
+    // The admin vouches for a file a content check flagged.
+    trusted: body(req).trusted === true,
+    onWaived: (reason) => audit(req, "admin.document_check_overruled", { documentId: req.params.documentId, reason }),
+  });
   audit(req, "admin.document_published", { documentId: document.id });
   res.json({ document });
 });
