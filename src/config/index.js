@@ -130,6 +130,7 @@ function loadConfig(env = process.env) {
       clamavHost: env.CLAMAV_HOST || "",
       clamavPort: toInt(env.CLAMAV_PORT, 3310),
       scanRequired: toBool(env.DOCUMENT_SCAN_REQUIRED, false),
+      sweepOrphans: toBool(env.DOCUMENT_SWEEP_ORPHANS, false),
     }),
     mail: Object.freeze({
       resendApiKey: env.RESEND_API_KEY || "",

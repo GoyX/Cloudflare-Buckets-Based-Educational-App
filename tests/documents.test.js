@@ -431,8 +431,21 @@ test("cleanup removes orphaned objects and retries failed deletions without touc
   r2.put("hls/video/segment.ts", "x", "docs-private");
   await store.cleanup();
   assert.equal(r2.keys().length, 4, "objects younger than a day are kept");
-  await store.cleanup({ now: Date.now() + 25 * 60 * 60 * 1000 });
-  assert.deepEqual(r2.keys(), [`docs-private/${record(doc.id).objectKey}`, "docs-private/hls/video/segment.ts"].sort());
+  const nextDay = Date.now() + 25 * 60 * 60 * 1000;
+  await store.cleanup({ now: nextDay });
+  // by default a finished file this database does not know is left alone (shared bucket)
+  const kept = [`docs-private/${record(doc.id).objectKey}`, "docs-private/hls/video/segment.ts"];
+  assert.deepEqual(r2.keys(), [...kept, "docs-private/documents/files/orphan"].sort());
+  const { resetConfig } = S("config");
+  process.env.DOCUMENT_SWEEP_ORPHANS = "true";
+  resetConfig();
+  try {
+    await store.cleanup({ now: nextDay });
+  } finally {
+    delete process.env.DOCUMENT_SWEEP_ORPHANS;
+    resetConfig();
+  }
+  assert.deepEqual(r2.keys(), kept.sort());
 
   r2.state.fail.DeleteObjectCommand = Object.assign(new Error("denied"), { $metadata: { httpStatusCode: 403 } });
   assert.equal((await api(a, `/admin/documents/${doc.id}/delete`, {})).status, 200);
@@ -443,6 +456,35 @@ test("cleanup removes orphaned objects and retries failed deletions without touc
   await store.cleanup();
   assert.equal(record(doc.id), undefined);
   assert.deepEqual(r2.keys(), ["docs-private/hls/video/segment.ts"]);
+});
+
+test("a file deleted during a slow storage copy leaves nothing behind", async () => {
+  const a = await admin();
+  const delivery = S("utils/videoDelivery.js");
+  const first = await upload(a);
+  const bytes = files.pdf("race");
+  for (const replaceId of [undefined, first.id]) {
+    const r = await reserve(a, { size: bytes.length, replaceId });
+    putToR2(r.body.document.id, bytes);
+    const { stagingKey } = record(r.body.document.id);
+    delivery.__setSend(async (command, options) => {
+      if (command.constructor.name !== "CopyObjectCommand") return r2.send(command, options);
+      // The deletion runs while the copy is still in flight: it finds no copy to
+      // remove yet, and the copy (which already read its source) lands afterwards.
+      await store.remove(replaceId || r.body.document.id);
+      r2.put(stagingKey, bytes, "docs-private");
+      const result = await r2.send(command, options);
+      r2.objects.delete(`docs-private/${stagingKey}`);
+      return result;
+    });
+    try {
+      assert.notEqual((await complete(a, r.body.document.id)).status, 200);
+    } finally {
+      delivery.__setSend(r2.send);
+    }
+  }
+  assert.equal(models.CourseDocument.docs.length, 0);
+  assert.deepEqual(r2.keys(), []);
 });
 
 test("replace keeps identity, order and lock; a concurrent edit wins over a stale replacement", async () => {

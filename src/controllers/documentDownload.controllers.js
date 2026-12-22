@@ -22,7 +22,8 @@ const { getConfig } = require("../config");
 
 const OBJECT_ID_RE = /^[0-9a-f]{24}$/i;
 const MAX_ACTIVE_PER_USER = 6;
-const revalidation = { bytes: 4 * 1024 * 1024, ms: 5000 };
+// Larger than one client piece, so a piece is not re-checked right after its own check.
+const revalidation = { bytes: 8 * 1024 * 1024, ms: 5000 };
 const activeStreams = new Map(); // email -> count
 
 /** Ties a download to the login it started in, without exposing the session id. */

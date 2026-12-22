@@ -15,6 +15,11 @@
   const uploads = []; // {upload, key, element}
   const unpublishedByDefault = new Set(); // destinations where "publish" was unticked
   const messages = new Map(); // destination -> error text
+  const successes = new Map(); // destination -> "uploaded" text
+  const announcer = el("p", "sr-only"); // upload results, for screen readers
+  announcer.setAttribute("role", "status");
+  announcer.setAttribute("aria-live", "polite");
+  root.append(announcer);
   let data = null;
   let loadError = "";
   let editing = null; // {id, title, description}
@@ -63,6 +68,7 @@
   const change = async (mount, request) => {
     const key = mountKey(mount);
     messages.delete(key);
+    successes.delete(key);
     mount.setAttribute("aria-busy", "true");
     try {
       await request();
@@ -79,6 +85,7 @@
     const target = targetOf(mount);
     const rules = data.limits;
     messages.delete(key);
+    successes.delete(key);
     const current = docsAt(key);
     const pending = uploads.filter((u) => u.key === key && !u.upload.options.replaceId && u.upload.state !== "failed");
     // Records of uploads in progress are in both lists: count each file once.
@@ -110,6 +117,11 @@
         onChange: (upload, progressOnly) => {
           if (entry.element) entry.element.update();
           if (progressOnly) return;
+          if (upload.state === "done") {
+            successes.set(key, "تم رفع «" + upload.name + "»");
+            announcer.textContent = successes.get(key);
+          }
+          if (upload.state === "failed") announcer.textContent = "تعذّر رفع " + upload.name + ": " + upload.error;
           if (upload.state === "done" || upload.state === "cancelled") {
             uploads.splice(uploads.indexOf(entry), 1);
             reload();
@@ -301,6 +313,8 @@
       problem.setAttribute("role", "alert");
       content.push(problem);
     }
+
+    if (successes.has(key)) content.push(el("p", "doc-ok", successes.get(key)));
 
     if (docs.length || mine.length) {
       const list = el("ul", "docs");
