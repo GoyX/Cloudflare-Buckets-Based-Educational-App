@@ -32,7 +32,7 @@
           <a href="/course/<%= course._id %>" class="plate" style="height:100%;align-content:start">
             <div class="cover">
               <svg class="i cover-ph" aria-hidden="true"><use href="#i-book"/></svg>
-              <% if (course.thumbnail) { %><img src="/uploads/<%= course.thumbnail %>" <%- thumbAttrs(course.thumbnail, "(min-width: 64rem) 22rem, (min-width: 40rem) 45vw, 100vw") %> alt="" loading="lazy" decoding="async" data-cover /><% } %>
+              <img src="<%= coverSrc(course.thumbnail) %>" <%- thumbAttrs(course.thumbnail, "(min-width: 64rem) 22rem, (min-width: 40rem) 45vw, 100vw") %> alt="" loading="lazy" decoding="async" data-cover />
               <span class="price">$<%= course.price %></span>
             </div>
             <div class="plate-body">

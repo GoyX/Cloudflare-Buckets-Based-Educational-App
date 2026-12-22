@@ -8,7 +8,8 @@ const sessionManager = require("../utils/sessionManager.js");
 const appStatus = require("../utils/appStatus.js");
 const SupportTicket = require("../models/supportTicket.js");
 const logger = require("../utils/logger.js");
-const { saveThumbnail, deleteThumbnail } = require("../utils/storageEngine.js");
+const { deleteThumbnail } = require("../utils/storageEngine.js");
+const notifications = require("../utils/notifications.js");
 const documents = require("../utils/documentStore.js");
 const actor = (req) => (req.user && req.user.data) || "unknown";
 
@@ -137,7 +138,11 @@ const appStatusPOST = async (req, res) => {
       });
     }
 
-    await appStatus.save({ active: true, level, message });
+    const before = await appStatus.getRaw();
+    const saved = await appStatus.save({ active: true, level, message });
+    if (!before.active || before.message !== saved.message || before.level !== saved.level) {
+      notifications.statusPublished({ message: saved.message, actorEmail: req.user.data });
+    }
     return res.redirect("/dashboard?status=published#app-status");
   } catch (error) {
     console.error("appStatusPOST error:", error);
@@ -178,15 +183,6 @@ const addCoursePOST = async (req, res) => {
         error: "فشل الاتصال بالخدمة",
         back: "/admin/add-course",
         user: req.user,
-      });
-    }
-
-    if (!req.file) {
-      return res.render("addCourse", {
-        css: "addCourse.css",
-        user: req.user,
-        errors: null,
-        error: "يرجى رفع صورة مصغرة للكورس",
       });
     }
 
@@ -270,7 +266,6 @@ const addCoursePOST = async (req, res) => {
     let learnPoints = learnPoint || [];
     if (!Array.isArray(learnPoints)) learnPoints = [learnPoints];
 
-    const thumbnailName = await saveThumbnail(req.file, req.id);
     const newCourse = ({
       _id: new mongoose.Types.ObjectId(),
       title,
@@ -279,17 +274,11 @@ const addCoursePOST = async (req, res) => {
       lang,
       hours: parseFloat(hours),
       learnPoint: learnPoints,
-      thumbnail: thumbnailName,
       lecturesNumber: videoTitle.length,
       chapters,
     });
 
-    try {
-      await Course.create(newCourse);
-    } catch (saveError) {
-      await deleteThumbnail(thumbnailName);
-      throw saveError;
-    }
+    await Course.create(newCourse);
     logger.audit("admin.course_created", { requestId: req.id, admin: actor(req), videos: videoTitle.length, outcome: "success" });
     res.locals.created = {
       courseId: String(newCourse._id),
@@ -367,6 +356,7 @@ const deleteCoursePOST = async (req, res) => {
       await deleteThumbnail(deleted.thumbnail);
       // A failure here must not fail the deletion: the hourly cleanup finds orphaned documents.
       await documents.purge({ courseId }).catch((err) => logger.warn("documents.purge_failed", { courseId, err }));
+      notifications.courseDeleted(courseId);
     }
     logger.audit("admin.course_deleted", { requestId: req.id, admin: actor(req), courseId, outcome: deleted ? "success" : "not_found" });
 

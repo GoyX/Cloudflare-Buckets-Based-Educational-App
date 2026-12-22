@@ -16,6 +16,10 @@ const { putObject, deleteObject } = require("./videoDelivery.js");
  *  - re-encoded to WebP: 1280w + 480w variants instead of serving 5 MB originals
  *    to render 160px cards (performance: LCP/bandwidth),
  *  - memory storage: nothing touches disk until it has been validated.
+ *
+ * Uploading and editing covers is SWITCHED OFF: no route accepts an image, so new
+ * courses show the built-in cover. Existing covers are still served and deleted, and
+ * saveThumbnail() is kept so uploading can be turned back on.
  */
 const ALLOWED_MIME = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 const ALLOWED_FORMATS = new Set(["jpeg", "png", "webp", "gif"]);
@@ -34,6 +38,10 @@ const upload = multer({
 });
 
 const FILE_RE = /^[a-f0-9]{32}(-480)?\.webp$/;
+// Every name this app has ever given a cover, including the older jpg/png ones.
+const STORED_NAME_RE = /^[a-f0-9]{32}(-480)?\.(webp|jpe?g|png|gif)$/i;
+const DEFAULT_COVER = "/images/course-cover.svg";
+const DEFAULT_COVER_FILE = path.join(__dirname, "..", "public", "images", "course-cover.svg");
 
 // R2 storage mode (see config.thumbnailStorage). Thumbnails never change once
 // written (random names), so they are cached for a year everywhere.
@@ -104,6 +112,7 @@ const deleteThumbnail = async (name) => {
 
 /** Template helpers: legacy thumbnails (jpg/png) fall back to a plain src. */
 const thumbSrc = (name) => `/uploads/${encodeURIComponent(name || "")}`;
+const coverSrc = (name) => (name ? thumbSrc(name) : DEFAULT_COVER);
 const thumbSrcset = (name) =>
   typeof name === "string" && /^[a-f0-9]{32}\.webp$/.test(name)
     ? `${thumbSrc(smallVariantOf(name))} ${SMALL_WIDTH}w, ${thumbSrc(name)} ${FULL_WIDTH}w`
@@ -115,4 +124,4 @@ const thumbAttrs = (name, sizes) => {
   return set ? `srcset="${set}" sizes="${String(sizes).replace(/"/g, "")}"` : "";
 };
 
-module.exports = { thumbAttrs, upload, saveThumbnail, deleteThumbnail, thumbSrc, thumbSrcset, thumbKey, usesR2, FILE_RE, THUMB_CACHE_CONTROL, MAX_BYTES };
+module.exports = { thumbAttrs, upload, saveThumbnail, deleteThumbnail, thumbSrc, coverSrc, thumbSrcset, thumbKey, usesR2, FILE_RE, STORED_NAME_RE, DEFAULT_COVER_FILE, THUMB_CACHE_CONTROL, MAX_BYTES };

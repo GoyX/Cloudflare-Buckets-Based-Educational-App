@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<%- include("./partials/header.ejs", { pageTitle: 'الإشعارات' }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
+
+  <main id="main" class="wrap-narrow stack">
+    <header class="between notif-head">
+      <h1>الإشعارات</h1>
+      <% if (items.some(function (n) { return n.unread; })) { %>
+        <form method="POST" action="/notifications/read-all" data-submit-once>
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button type="submit" class="btn btn-quiet btn-sm">
+            <svg class="i i-sm" aria-hidden="true"><use href="#i-check"/></svg>
+            تحديد الكل كمقروء
+          </button>
+        </form>
+      <% } %>
+    </header>
+
+    <%# This device. The script shows the one state that applies. %>
+    <section class="panel push-panel" data-push-panel aria-label="إشعارات هذا الجهاز" hidden>
+      <div data-state="off" hidden>
+        <p><b>فعّل الإشعارات على هذا الجهاز</b></p>
+        <p class="muted small">يصلك تنبيه بالملفات والمحاضرات الجديدة حتى والمنصة مغلقة.</p>
+        <button type="button" class="btn btn-sm" data-push-enable>تفعيل الإشعارات</button>
+      </div>
+      <div data-state="on" hidden>
+        <p><b>الإشعارات مفعّلة على هذا الجهاز</b></p>
+        <div class="cluster">
+          <button type="button" class="btn btn-quiet btn-sm" data-push-test>أرسل إشعاراً تجريبياً</button>
+          <button type="button" class="btn btn-quiet btn-sm" data-push-disable>إيقاف على هذا الجهاز</button>
+        </div>
+      </div>
+      <div data-state="ios-install" hidden>
+        <p><b>لتصلك الإشعارات على iPhone أو iPad</b></p>
+        <p class="muted small">افتح قائمة المشاركة في Safari واختر «إضافة إلى الشاشة الرئيسية»، ثم افتح المنصة من أيقونتها وفعّل الإشعارات من هذه الصفحة. يتطلب iOS 16.4 أو أحدث.</p>
+      </div>
+      <div data-state="denied" hidden>
+        <p><b>الإشعارات محظورة لهذا الموقع</b></p>
+        <p class="muted small">اسمح بها من إعدادات المتصفح أو إعدادات الجهاز، ثم أعد فتح هذه الصفحة.</p>
+      </div>
+      <div data-state="unsupported" hidden>
+        <p class="muted small">هذا المتصفح لا يدعم إشعارات الجهاز. تبقى كل إشعاراتك محفوظة في هذه الصفحة.</p>
+      </div>
+      <p class="small muted" data-push-note role="status"></p>
+    </section>
+
+    <% if (!items.length) { %>
+      <div class="empty panel">
+        <svg class="i i-xl" aria-hidden="true"><use href="#i-bell"/></svg>
+        <h2>لا توجد إشعارات بعد</h2>
+        <p>ستظهر هنا الملفات والمحاضرات الجديدة في دوراتك، وإعلانات المنصة.</p>
+      </div>
+    <% } else { %>
+      <ul class="notif-list">
+        <% const icons = { files: 'download', lecture: 'play-circle', status: 'info', support: 'mail' }; %>
+        <% items.forEach(function (n) { %>
+          <li>
+            <a class="notif <%= n.unread ? 'is-unread' : '' %>" href="/notifications/<%= n.id %>/open">
+              <span class="notif-icon" aria-hidden="true"><svg class="i"><use href="#i-<%= icons[n.kind] || 'bell' %>"/></svg></span>
+              <span class="grow">
+                <% if (n.unread) { %><span class="sr-only">غير مقروء: </span><% } %>
+                <span class="notif-title" dir="auto"><%= n.title %></span>
+                <span class="notif-body" dir="auto"><%= n.body %></span>
+                <time class="faint small" datetime="<%= new Date(n.at).toISOString() %>" data-ago><%= new Date(n.at).toISOString().slice(0, 10) %></time>
+              </span>
+              <% if (n.unread) { %><span class="notif-dot" aria-hidden="true"></span><% } %>
+            </a>
+          </li>
+        <% }) %>
+      </ul>
+    <% } %>
+  </main>
+</body>
+</html>

@@ -73,7 +73,7 @@
               <li class="mine">
                 <div class="cover">
                   <svg class="i cover-ph" aria-hidden="true"><use href="#i-book"/></svg>
-                  <% if (course.thumbnail) { %><img src="/uploads/<%= course.thumbnail %>" <%- thumbAttrs(course.thumbnail, "(min-width: 64rem) 22rem, (min-width: 40rem) 45vw, 100vw") %> alt="" loading="lazy" decoding="async" data-cover /><% } %>
+                  <img src="<%= coverSrc(course.thumbnail) %>" <%- thumbAttrs(course.thumbnail, "(min-width: 64rem) 22rem, (min-width: 40rem) 45vw, 100vw") %> alt="" loading="lazy" decoding="async" data-cover />
                 </div>
                 <p class="grow" style="font-weight:600;line-height:1.5"><%= course.title %></p>
                 <a href="<%= watchLink %>" class="btn btn-sm">

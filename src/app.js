@@ -55,9 +55,15 @@ app.set("view engine", "ejs");
 // Templates live OUTSIDE the static root (they used to be downloadable at /views/*.ejs).
 app.set("views", path.join(__dirname, "views"));
 app.locals.thumbAttrs = require("./utils/storageEngine.js").thumbAttrs;
+app.locals.coverSrc = require("./utils/storageEngine.js").coverSrc;
 app.locals.documentIcon = require("./utils/documentTypes.js").iconFor;
 app.locals.documentLimits = () => require("./utils/documentStore.js").limits();
 app.locals.csrfToken = ""; // overridden per request by the CSRF middleware
+// Web Push: the public signing key, and a marker that changes with every sign-in so the
+// browser knows to register its subscription again.
+app.locals.pushPublicKey = () => require("./utils/webPush.js").publicKey();
+app.locals.sessionMarker = (user) =>
+  user && user.sessionId ? crypto.createHash("sha1").update(String(user.sessionId)).digest("hex").slice(0, 16) : "";
 
 // Cache-busting URLs for the shared CSS/JS: asset("/styles/build.css") ->
 // "/styles/build.css?v=<hash>". A changed file gets a new URL, so versioned
@@ -155,20 +161,12 @@ app.use(
   }),
 );
 
-// Self-removing service worker. A worker from an earlier test build may still be installed in some
-// browsers; with /sw.js returning 404 it just lingers and keeps asking. This version unregisters
-// itself, clears its caches and reloads open tabs, then nothing asks for it again.
+// The service worker (push notifications only). Served from the root so it covers the whole
+// site, and never cached, so a new version reaches devices on their next visit.
+const serviceWorkerFile = path.join(__dirname, "sw", "sw.js");
 app.get("/sw.js", (req, res) => {
   res.set({ "Cache-Control": "no-store", "Content-Type": "text/javascript; charset=utf-8", "Service-Worker-Allowed": "/" });
-  res.send(`self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", (event) => {
-  event.waitUntil((async () => {
-    for (const key of await caches.keys()) await caches.delete(key);
-    await self.registration.unregister();
-    for (const client of await self.clients.matchAll({ type: "window" })) client.navigate(client.url).catch(() => {});
-  })());
-});
-`);
+  res.sendFile(serviceWorkerFile, { cacheControl: false });
 });
 
 // Thumbnails stored in R2 (ephemeral-disk hosts). Placed with the static files,
@@ -324,6 +322,7 @@ const start = () => {
       server.headersTimeout = 66 * 1000;
       counter.start && counter.start();
       require("./utils/documentStore.js").startCleanup();
+      require("./utils/notifications.js").announcePending();
       // Deploys and restarts send SIGTERM: finish what's in flight, save the
       // pending view count, then exit.
       let shuttingDown = false;
@@ -335,6 +334,8 @@ const start = () => {
         forceExit.unref();
         server.close(async () => {
           try {
+            // Send what is still queued, but never hold the shutdown for it.
+            await Promise.race([require("./utils/notifications.js").idle(), new Promise((r) => setTimeout(r, 4000).unref())]);
             await counter.flush();
             await mongoose.disconnect();
           } catch (error) {

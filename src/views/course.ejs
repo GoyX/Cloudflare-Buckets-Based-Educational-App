@@ -16,7 +16,7 @@
       <header class="detail-head">
         <div class="cover">
           <svg class="i cover-ph" aria-hidden="true"><use href="#i-book"/></svg>
-          <% if (course.thumbnail) { %><img src="/uploads/<%= course.thumbnail %>" alt="" fetchpriority="high" decoding="async" data-cover /><% } %>
+          <img src="<%= coverSrc(course.thumbnail) %>" alt="" fetchpriority="high" decoding="async" data-cover />
         </div>
         <h1><%= course.title %></h1>
         <ul class="chips">

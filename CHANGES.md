@@ -1,3 +1,21 @@
+# Notification center and push; course cover uploads off
+
+- **Center** (`/notifications`, bell in the top bar with an unread count): new and replaced files, new lectures, the
+  admins' platform notice, and support tickets being resolved or reopened. Opening one marks it read; "mark all as
+  read" clears the rest. Unread items about the same thing are grouped. Kept 90 days.
+- **Who is told:** students enrolled in the course (files, lectures), everyone verified (platform notice), the sender
+  (their ticket). Never the person who did it. Hidden or locked files are announced when they become downloadable.
+- **Push** to Android, desktop browsers and iPhone/iPad. On iOS 16.4+ the site must first be added to the Home Screen.
+  Permission is asked only when the user taps. A device receives only while its sign-in is current: signing out, or
+  signing in elsewhere (one session per student), stops it until they sign in on it again.
+- `/sw.js` is a real service worker again, for push only: it intercepts no requests and caches nothing.
+- New collections `notifications` and `pushsubscriptions` (indexes created automatically); new dependency `web-push`.
+  No data migration and no new required settings.
+- **Course covers:** no uploading or changing. A course without a usable cover shows a built-in one, including those
+  whose old images were lost from the server's disk. Covers already in R2 still load.
+
+---
+
 # Course documents (files on courses, chapters and lectures)
 
 - **Admins** attach files on the manage page and while creating a course, chapter or lecture: drag and drop, progress,

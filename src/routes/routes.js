@@ -16,6 +16,7 @@ const UploadControllers = wrapController(require("../controllers/upload.controll
 const SecurityControllers = wrapController(require("../controllers/security.controllers.js"));
 const DiagnosticsControllers = wrapController(require("../controllers/diagnostics.controllers.js"));
 const DocumentAdminControllers = wrapController(require("../controllers/documentAdmin.controllers.js"));
+const NotificationControllers = wrapController(require("../controllers/notification.controllers.js"));
 const documentDownloads = require("../controllers/documentDownload.controllers.js");
 const DocumentDownloadControllers = wrapController({
   metaGET: documentDownloads.metaGET,
@@ -167,6 +168,17 @@ const documentDownload = [
 router.get("/documents/:documentId", ...documentDownload, DocumentDownloadControllers.metaGET);
 router.get("/documents/:documentId/content", ...documentDownload, DocumentDownloadControllers.contentGET);
 
+// Notification center and push devices. Limits are per user: students often share a carrier IP.
+const notificationLimit = (name, max) =>
+  limit({ name, max, windowMs: 60 * 1000, enabled: getConfig().security.rateLimitEnabled, json: true, key: (req) => req.user.data });
+router.get("/notifications", protectRoute.isAuth, NotificationControllers.centerGET);
+router.get("/notifications/unread-count", protectRoute.isAuthApi, notificationLimit("notifications-count", 120), NotificationControllers.unreadGET);
+router.get("/notifications/:id/open", protectRoute.isAuth, NotificationControllers.openGET);
+router.post("/notifications/read-all", protectRoute.isAuth, NotificationControllers.readAllPOST);
+router.post("/notifications/subscribe", protectRoute.isAuthApi, notificationLimit("notifications-device", 30), NotificationControllers.subscribePOST);
+router.post("/notifications/unsubscribe", protectRoute.isAuthApi, notificationLimit("notifications-device", 30), NotificationControllers.unsubscribePOST);
+router.post("/notifications/test", protectRoute.isAuthApi, notificationLimit("notifications-test", 5), NotificationControllers.testPOST);
+
 // Makes outbound connections to R2: admin only and throttled.
 router.get(
   "/admin/diagnostics",
@@ -183,7 +195,8 @@ router.get("/admin/add-course", ...adminGuard, AdminControllers.addCourseGET);
 router.post(
   "/admin/add-course",
   ...adminGuard,
-  upload.single("thumbnail"),
+  // Cover uploads are switched off: the multipart form is parsed, any file in it is refused.
+  upload.none(),
   csrf.verifyToken,
   scriptedForm,
   validator.addCourseValidator,

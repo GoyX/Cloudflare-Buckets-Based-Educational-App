@@ -791,7 +791,6 @@ test("create forms sent by script report the new ids; ordinary submits are uncha
   assert.doesNotMatch(refused.text, /chapterId/);
   assert.equal(course.chapters.some((c) => c.chapTitle === "x"), false);
 
-  const sharp = require("sharp");
   const fd = new FormData();
   fd.append("_csrf", await a.csrfToken());
   for (const [k, v] of Object.entries({ title: "Physiology basics", description: "A long enough description", price: "1", lang: "AR", hours: "1", learnPoint: "one" })) fd.append(k, v);
@@ -799,11 +798,20 @@ test("create forms sent by script report the new ids; ordinary submits are uncha
   for (const [chapterIndex, n] of [["1", 1], ["1", 2], ["0", 3]]) {
     for (const [k, v] of Object.entries({ ...video, videoId: `${n}0000000-0000-4000-8000-000000000000`, videoTitle: `V${n}`, videoChapter: chapterIndex })) fd.append(k, v);
   }
-  fd.append("thumbnail", new Blob([await sharp({ create: { width: 40, height: 30, channels: 3, background: "#123" } }).png().toBuffer()], { type: "image/png" }), "t.png");
-  const res = await fetch(`${a.base}/admin/add-course`, { method: "POST", body: fd, headers: { cookie: a.cookieHeader(), accept: "application/json" } });
+  const send = () => fetch(`${a.base}/admin/add-course`, { method: "POST", body: fd, headers: { cookie: a.cookieHeader(), accept: "application/json" }, redirect: "manual" });
+
+  // Cover uploads are switched off: a file in the form refuses the whole request.
+  const coursesBefore = models.Course.docs.length;
+  fd.append("thumbnail", new Blob([Buffer.from("not wanted")], { type: "image/png" }), "t.png");
+  assert.equal((await send()).status, 400);
+  assert.equal(models.Course.docs.length, coursesBefore);
+  fd.delete("thumbnail");
+
+  const res = await send();
   const made = await res.json();
   assert.equal(res.status, 200, JSON.stringify(made));
   const saved = models.Course.docs.find((c) => String(c._id) === made.courseId);
+  assert.equal(saved.thumbnail, undefined, "a new course has no stored cover");
   assert.deepEqual(made.chapters.map((c) => c.id), saved.chapters.map((c) => String(c._id)));
   assert.deepEqual(made.chapters.map((c) => c.videos.length), [1, 2]);
   assert.deepEqual(made.chapters[1].videos, saved.chapters[1].videos.map((v) => String(v._id)));
