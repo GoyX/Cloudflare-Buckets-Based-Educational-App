@@ -24,9 +24,14 @@ async function main() {
     if (!process.env[key]) fail(`Missing ${key} in .env`);
   }
 
+  const endpoint = new URL(process.env.R2_ENDPOINT || `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`);
+  // With a bucket name on the end of R2_ENDPOINT, every object lives in that bucket.
+  const [pathBucket] = endpoint.pathname.split("/").filter(Boolean);
+  const videoBucket = pathBucket || process.env.R2_BUCKET;
+
   const client = new S3Client({
     region: "auto",
-    endpoint: process.env.R2_ENDPOINT || `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+    endpoint: endpoint.origin,
     credentials: {
       accessKeyId: process.env.R2_ACCESS_KEY_ID,
       secretAccessKey: process.env.R2_SECRET_ACCESS_KEY,
@@ -34,12 +39,12 @@ async function main() {
     forcePathStyle: true,
   });
 
-  console.log(`Setting CORS on bucket "${process.env.R2_BUCKET}" for origins:`);
+  console.log(`Setting CORS on bucket "${videoBucket}" for origins:`);
   origins.forEach((o) => console.log(`  - ${o}`));
 
   await client.send(
     new PutBucketCorsCommand({
-      Bucket: process.env.R2_BUCKET,
+      Bucket: videoBucket,
       CORSConfiguration: {
         CORSRules: [
           {
@@ -70,8 +75,8 @@ async function main() {
 
   // Course documents in their own private bucket: browsers upload there too, never read.
   const documentsBucket = process.env.R2_DOCUMENTS_BUCKET;
-  const buckets = [process.env.R2_BUCKET];
-  if (documentsBucket && documentsBucket !== process.env.R2_BUCKET) {
+  const buckets = [videoBucket];
+  if (!pathBucket && documentsBucket && documentsBucket !== process.env.R2_BUCKET) {
     console.log(`Setting upload-only CORS on documents bucket "${documentsBucket}"`);
     await client.send(
       new PutBucketCorsCommand({

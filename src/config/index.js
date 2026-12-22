@@ -57,10 +57,21 @@ function loadConfig(env = process.env) {
   // domain exposes the WHOLE bucket. Documents are not encrypted, so they must never share it.
   const documentsBucket = env.R2_DOCUMENTS_BUCKET || env.R2_BUCKET || "";
   const videoBucketIsPublic = !!(env.R2_PUBLIC_BASE_URL || "").trim();
-  const documentsBucketIsPrivate = !(videoBucketIsPublic && documentsBucket === (env.R2_BUCKET || ""));
+  // A bucket name on the end of R2_ENDPOINT puts every object in that one bucket (see videoDelivery.js),
+  // so a separate documents bucket would not be separate at all.
+  let endpointHasPath = false;
+  try {
+    endpointHasPath = !!env.R2_ENDPOINT && new URL(env.R2_ENDPOINT).pathname.replace(/\//g, "") !== "";
+  } catch {
+    /* an unusable endpoint fails on first use */
+  }
+  const documentsBucketIsPrivate = !(videoBucketIsPublic && (endpointHasPath || documentsBucket === (env.R2_BUCKET || "")));
 
   const errors = [];
   const warnings = [];
+  if (endpointHasPath) {
+    warnings.push("R2_ENDPOINT: ends with a path (usually the bucket name). The app allows for it; do not change it while files are stored, or they will no longer be found");
+  }
   if (!documentsBucketIsPrivate) {
     warnings.push("R2_DOCUMENTS_BUCKET: R2_PUBLIC_BASE_URL makes the video bucket public, so course document uploads are disabled until R2_DOCUMENTS_BUCKET names a separate private bucket");
   }
