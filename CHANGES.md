@@ -6,7 +6,7 @@
 - **Who is told:** students enrolled in the course (files, lectures), everyone verified (platform notice), the sender
   (their ticket). Never the person who did it. Hidden or locked files are announced when they become downloadable.
 - **Push** to Android, desktop browsers and iPhone/iPad. On iOS 16.4+ the site must first be added to the Home Screen.
-  Permission is asked only when the user taps. A device receives only while its sign-in is current: signing out, or
+  Permission is asked only when the user taps. Turning it on or off for a device is under Profile → Settings. A device receives only while its sign-in is current: signing out, or
   signing in elsewhere (one session per student), stops it until they sign in on it again.
 - `/sw.js` is a real service worker again, for push only: it intercepts no requests and caches nothing.
 - New collections `notifications` and `pushsubscriptions` (indexes created automatically); new dependency `web-push`.

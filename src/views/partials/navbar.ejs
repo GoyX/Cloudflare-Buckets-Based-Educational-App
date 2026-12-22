@@ -56,4 +56,4 @@
   <% }) %>
 </nav>
 
-<% if (user && (here === '/' || here === '/profile')) { %><%- include("./pushPrompt.ejs") %><% } %>
+<% if (user && (here === '/' || (here === '/profile' && locals.tab !== 'settings'))) { %><%- include("./pushPrompt.ejs") %><% } %>

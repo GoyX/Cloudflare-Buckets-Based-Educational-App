@@ -19,6 +19,14 @@
       </div>
     </header>
 
+    <nav class="seg profile-tabs" aria-label="أقسام الحساب">
+      <a href="/profile" <%- tab === 'account' ? 'aria-current="page"' : '' %>>حسابي</a>
+      <a href="/profile?tab=settings" <%- tab === 'settings' ? 'aria-current="page"' : '' %>>الإعدادات</a>
+    </nav>
+
+    <% if (tab === 'settings') { %>
+      <%- include("./partials/pushPanel.ejs") %>
+    <% } else { %>
     <div class="stack" style="gap:1.75rem">
       <section class="panel" aria-label="بيانات الحساب">
         <div class="facts-list">
@@ -96,6 +104,7 @@
         </form>
       </div>
     </div>
+    <% } %>
   </main>
 
   <footer class="site-foot">
