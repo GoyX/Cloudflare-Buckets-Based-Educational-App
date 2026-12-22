@@ -24,6 +24,7 @@ const DocumentDownloadControllers = wrapController({
 
 const validator = require("../utils/validator.js");
 const rawProtect = require("../utils/jwt.js");
+const scriptedForm = require("../middleware/scriptedForm.js");
 const protectRoute = Object.fromEntries(
   ["isAuth", "isNotAuth", "checkAuth", "checkAdmin", "isAuthApi", "checkAdminApi"].map((k) => [k, asyncHandler(rawProtect[k])]),
 );
@@ -184,6 +185,7 @@ router.post(
   ...adminGuard,
   upload.single("thumbnail"),
   csrf.verifyToken,
+  scriptedForm,
   validator.addCourseValidator,
   AdminControllers.addCoursePOST,
 );
@@ -203,12 +205,14 @@ router.get(
 router.post(
   "/manage/:courseId/add-video",
   ...adminGuard,
+  scriptedForm,
   validator.addVideoValidator,
   CourseControllers.courseManagePOST,
 );
 router.post(
   "/manage/:courseId/add-chapter",
   ...adminGuard,
+  scriptedForm,
   CourseControllers.addChapterPOST,
 );
 router.post(

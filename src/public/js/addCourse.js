@@ -4,6 +4,15 @@ $(document).ready(function () {
     return '<svg class="i ' + (cls || '') + '" aria-hidden="true"><use href="#i-' + name + '"/></svg>';
   };
 
+  // Optional attachments for the chapter or lecture being described.
+  var rulesEl = document.getElementById('doc-rules');
+  var rules = rulesEl ? JSON.parse(rulesEl.getAttribute('data-rules')) : null;
+  function docsField(kind, label) {
+    if (!rules || rules.disabledReason) return '';
+    return '  <div class="field"><span class="label">' + label + '</span><input type="file" class="input" multiple ' +
+      'data-doc-input="' + kind + '" aria-label="' + label + '" accept="' + rules.accept + '"></div>';
+  }
+
   function syncEmptyHint() {
     $('#chaptersEmpty').prop('hidden', $('#chaptersContainer > .chapter').length > 0);
   }
@@ -35,6 +44,7 @@ $(document).ready(function () {
       '    <button type="button" class="removeChapter btn btn-danger btn-sm" data-idx="' + idx + '">' + ICON('trash') + 'حذف الفصل</button>' +
       '  </div>' +
       '  <div class="field"><label>عنوان الفصل</label><input type="text" name="chapterTitle" class="input" required></div>' +
+      docsField('chapter', 'ملفات الفصل (اختياري)') +
       '  <div class="videosContainer stack" style="gap:.75rem"></div>' +
       '  <button type="button" class="addVideo btn btn-quiet btn-sm" style="justify-self:start" data-idx="' + idx + '">' + ICON('plus') + 'إضافة فيديو</button>' +
       '</div>';
@@ -48,6 +58,7 @@ $(document).ready(function () {
       '<div class="video-field sub" style="border-top-style:solid;border-top-color:var(--line)">' +
       '  <div class="field"><label>عنوان الفيديو</label><input type="text" name="videoTitle" class="input" required></div>' +
       '  <div class="field"><label>مجلد الفيديو المُرمّز</label><input type="file" class="videoFolderInput input" webkitdirectory directory multiple required></div>' +
+      docsField('video', 'ملفات المحاضرة (اختياري)') +
       '  <input type="hidden" name="videoId">' +
       '  <input type="hidden" name="keyHex">' +
       '  <input type="hidden" name="durationSeconds">' +

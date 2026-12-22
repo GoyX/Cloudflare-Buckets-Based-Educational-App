@@ -234,6 +234,7 @@ const addCoursePOST = async (req, res) => {
     }
 
     const chapters = chapterTitle.map((title, i) => ({
+      _id: new mongoose.Types.ObjectId(),
       chapTitle: title,
       videos: [],
     }));
@@ -257,6 +258,7 @@ const addCoursePOST = async (req, res) => {
       }
 
       chapters[chIdx].videos.push({
+        _id: new mongoose.Types.ObjectId(),
         title: videoTitle[i],
         videoId: videoIdList[i],
         keyHex: (keyHexList[i] || "").toLowerCase(),
@@ -270,6 +272,7 @@ const addCoursePOST = async (req, res) => {
 
     const thumbnailName = await saveThumbnail(req.file, req.id);
     const newCourse = ({
+      _id: new mongoose.Types.ObjectId(),
       title,
       description,
       price: parseFloat(price),
@@ -288,6 +291,10 @@ const addCoursePOST = async (req, res) => {
       throw saveError;
     }
     logger.audit("admin.course_created", { requestId: req.id, admin: actor(req), videos: videoTitle.length, outcome: "success" });
+    res.locals.created = {
+      courseId: String(newCourse._id),
+      chapters: chapters.map((c) => ({ id: String(c._id), videos: c.videos.map((v) => String(v._id)) })),
+    };
     return res.redirect("/admin/courses");
   } catch (error) {
     console.error("addCoursePOST error:", error);

@@ -11,7 +11,7 @@
       <h1>إضافة دورة جديدة</h1>
     </header>
 
-    <form method="POST" enctype="multipart/form-data" action="/admin/add-course" class="stack" id="courseForm">
+    <form method="POST" enctype="multipart/form-data" action="/admin/add-course" class="stack" id="courseForm" data-doc-form="course">
 <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <% if (typeof errors !== 'undefined' && errors) { %>
         <div class="notice notice-error" role="alert">
@@ -65,6 +65,16 @@
           <input type="file" name="thumbnail" id="thumbnail" accept="image/*" class="input" required>
           <span class="hint">JPEG أو PNG أو WebP، حتى 5 MB.</span>
         </div>
+
+        <% const rules = documentLimits(); %>
+        <div id="doc-rules" hidden data-rules="<%= JSON.stringify(rules) %>"></div>
+        <% if (!rules.disabledReason) { %>
+        <div class="field">
+          <label for="courseDocs">ملفات الدورة (اختياري)</label>
+          <input type="file" id="courseDocs" multiple accept="<%= rules.accept %>" data-doc-input="course" class="input">
+          <span class="hint">المنهج والمراجع العامة. حتى <span class="num"><%= rules.maxLabel %></span> للملف.</span>
+        </div>
+        <% } %>
       </section>
 
       <section class="panel stack" aria-labelledby="chapters-title">
@@ -92,5 +102,7 @@
   <script src="<%= asset('/js/vendor/jquery/jquery.min.js') %>"></script>
   <script src="<%= asset('/js/videoUpload.js') %>"></script>
   <script src="<%= asset('/js/addCourse.js') %>"></script>
+  <script src="<%= asset('/js/documentUpload.js') %>"></script>
+  <script src="<%= asset('/js/documentsCreate.js') %>"></script>
 </body>
 </html>

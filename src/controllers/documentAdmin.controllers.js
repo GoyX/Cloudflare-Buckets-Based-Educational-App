@@ -3,11 +3,9 @@ const connectDB = require("../utils/db.js");
 const Course = require("../models/course.js");
 const User = require("../models/user.js");
 const documents = require("../utils/documentStore.js");
-const types = require("../utils/documentTypes.js");
 const logger = require("../utils/logger.js");
 const { isTransientError } = require("../utils/videoDelivery.js");
 const { HttpError } = require("../utils/httpError.js");
-const { getConfig } = require("../config");
 
 const actor = (req) => (req.user && req.user.data) || "unknown";
 const audit = (req, event, fields) => logger.audit(event, { requestId: req.id, admin: actor(req), outcome: "success", ...fields });
@@ -19,7 +17,7 @@ const api = (fn) => async (req, res) => {
     res.set("Cache-Control", "no-store");
     await fn(req, res);
   } catch (error) {
-    if (error.expose) return res.status(error.status).json({ error: error.message });
+    if (error.expose) return res.status(error.status).json({ error: error.message, code: error.code });
     console.error("documents admin:", error);
     const transient = isTransientError(error);
     return res.status(transient ? 503 : 500).json({ error: transient ? "التخزين غير متاح مؤقتاً، أعد المحاولة" : "حدث خطأ داخلي" });
@@ -42,17 +40,12 @@ const listGET = api(async (req, res) => {
     locks.chapters[String(chapter._id)] = !!chapter.documentsLocked;
     for (const video of chapter.videos || []) locks.lectures[String(video._id)] = !!video.documentsLocked;
   }
-  const { maxBytes } = getConfig().documents;
+  const { disabledReason, ...rules } = documents.limits();
   res.json({
     documents: await documents.listForAdmin(courseId),
     locks,
-    limits: {
-      maxBytes,
-      maxLabel: types.formatBytes(maxBytes),
-      maxPerLecture: types.MAX_PER_LECTURE,
-      extensions: types.enabledExtensions(),
-    },
-    uploadsDisabledReason: documents.uploadsDisabledReason(),
+    limits: rules,
+    uploadsDisabledReason: disabledReason,
   });
 });
 

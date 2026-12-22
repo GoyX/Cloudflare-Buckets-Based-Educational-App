@@ -56,6 +56,7 @@ app.set("view engine", "ejs");
 app.set("views", path.join(__dirname, "views"));
 app.locals.thumbAttrs = require("./utils/storageEngine.js").thumbAttrs;
 app.locals.documentIcon = require("./utils/documentTypes.js").iconFor;
+app.locals.documentLimits = () => require("./utils/documentStore.js").limits();
 app.locals.csrfToken = ""; // overridden per request by the CSRF middleware
 
 // Cache-busting URLs for the shared CSS/JS: asset("/styles/build.css") ->

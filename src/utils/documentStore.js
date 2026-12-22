@@ -57,6 +57,19 @@ const uploadsDisabledReason = () => {
   return null;
 };
 
+/** Upload rules as the admin pages need them. */
+const limits = () => {
+  const extensions = types.enabledExtensions();
+  return {
+    extensions,
+    accept: extensions.map((ext) => `.${ext}`).join(","),
+    maxBytes: config().maxBytes,
+    maxLabel: types.formatBytes(config().maxBytes),
+    maxPerLecture: types.MAX_PER_LECTURE,
+    disabledReason: uploadsDisabledReason(),
+  };
+};
+
 // ---------------------------------------------------------------- views (never include keys)
 const kindOf = (ext) => (types.TYPES[ext] ? types.TYPES[ext].kind : "file");
 
@@ -218,7 +231,7 @@ const reserveUpload = async (input, userId) => {
   const { size } = input;
   if (!Number.isSafeInteger(size) || size <= 0) throw new HttpError(400, "الملف فارغ أو حجمه غير صالح");
   if (size > config().maxBytes) {
-    throw new HttpError(413, `الحد الأقصى لحجم الملف ${types.formatBytes(config().maxBytes)}`);
+    throw new HttpError(413, `الحد الأقصى لحجم الملف \u2066${types.formatBytes(config().maxBytes)}\u2069`);
   }
 
   const course = await loadCourse(courseId);
@@ -377,7 +390,7 @@ const completeUpload = async (documentId) => {
   if (!claim) {
     const existing = await CourseDocument.findById(documentId).lean();
     if (existing && existing.status === "ready") return adminView(existing); // retry after a lost reply
-    if (existing && existing.status === "processing") throw new HttpError(409, "الملف قيد المعالجة");
+    if (existing && existing.status === "processing") throw Object.assign(new HttpError(409, "الملف قيد المعالجة"), { code: "processing" });
     throw notFound();
   }
 
@@ -390,7 +403,7 @@ const completeUpload = async (documentId) => {
     try {
       head = await r2.headObject(claim.stagingKey, config().bucket);
     } catch (error) {
-      if (r2.isNotFoundError(error)) throw new HttpError(409, "لم يصل الملف إلى التخزين، أعد الرفع");
+      if (r2.isNotFoundError(error)) throw Object.assign(new HttpError(409, "لم يصل الملف إلى التخزين، أعد الرفع"), { code: "missing" });
       throw error;
     }
     if (head.ContentLength !== claim.size) throw permanent(422, "حجم الملف المرفوع لا يطابق المعلن");
@@ -554,6 +567,7 @@ const startCleanup = () => {
 module.exports = {
   MAX_PER_LECTURE,
   uploadsDisabledReason,
+  limits,
   adminView,
   listForAdmin,
   listForStudent,

@@ -712,3 +712,53 @@ test("cancelling frees the server slot; too many parallel streams are refused; s
   r2.objects.clear();
   assert.equal((await download(s, doc.id)).status, 404);
 });
+
+// ------------------------------------------------------------------ attaching while creating
+test("create forms sent by script report the new ids; ordinary submits are unchanged", async () => {
+  const a = await admin();
+  const scripted = async (url, fields) => {
+    const res = await a.post(url, { form: fields, headers: { accept: "application/json" } });
+    return { status: res.status, body: JSON.parse(res.text) };
+  };
+  const video = { videoTitle: "New lecture", videoId: "99999999-9999-4999-8999-999999999999", keyHex: "a".repeat(32), durationSeconds: "5", qualitiesJson: JSON.stringify([{ label: "360p", bandwidth: 1, playlist: "p.m3u8" }]) };
+
+  const chapter = await scripted(`/manage/${ids.course}/add-chapter`, { chapTitle: "Scripted" });
+  assert.equal(chapter.status, 200);
+  assert.equal(chapter.body.redirect, `/manage/${ids.course}`);
+  const course = models.Course.docs.find((c) => String(c._id) === String(ids.course));
+  assert.equal(String(course.chapters.at(-1)._id), chapter.body.chapterId);
+
+  const added = await scripted(`/manage/${ids.course}/add-video`, { ...video, chapterId: String(ids.chapter) });
+  assert.equal(String(course.chapters[0].videos.at(-1)._id), added.body.videoId);
+  // the returned ids are valid upload destinations
+  assert.equal((await reserve(a, { chapterId: added.body.chapterId, videoId: added.body.videoId })).status, 201);
+
+  const invalid = await scripted(`/manage/${ids.course}/add-video`, { ...video, videoId: "nope", chapterId: String(ids.chapter) });
+  assert.equal(invalid.status, 400);
+  assert.ok(invalid.body.error);
+
+  const plain = await a.post(`/manage/${ids.course}/add-chapter`, { form: { chapTitle: "Plain" } });
+  assert.equal(plain.status, 302);
+
+  const s = await student();
+  const refused = await s.post(`/manage/${ids.course}/add-chapter`, { form: { chapTitle: "x" }, headers: { accept: "application/json" } });
+  assert.doesNotMatch(refused.text, /chapterId/);
+  assert.equal(course.chapters.some((c) => c.chapTitle === "x"), false);
+
+  const sharp = require("sharp");
+  const fd = new FormData();
+  fd.append("_csrf", await a.csrfToken());
+  for (const [k, v] of Object.entries({ title: "Physiology basics", description: "A long enough description", price: "1", lang: "AR", hours: "1", learnPoint: "one" })) fd.append(k, v);
+  for (const title of ["First", "Second"]) fd.append("chapterTitle", title);
+  for (const [chapterIndex, n] of [["1", 1], ["1", 2], ["0", 3]]) {
+    for (const [k, v] of Object.entries({ ...video, videoId: `${n}0000000-0000-4000-8000-000000000000`, videoTitle: `V${n}`, videoChapter: chapterIndex })) fd.append(k, v);
+  }
+  fd.append("thumbnail", new Blob([await sharp({ create: { width: 40, height: 30, channels: 3, background: "#123" } }).png().toBuffer()], { type: "image/png" }), "t.png");
+  const res = await fetch(`${a.base}/admin/add-course`, { method: "POST", body: fd, headers: { cookie: a.cookieHeader(), accept: "application/json" } });
+  const made = await res.json();
+  assert.equal(res.status, 200, JSON.stringify(made));
+  const saved = models.Course.docs.find((c) => String(c._id) === made.courseId);
+  assert.deepEqual(made.chapters.map((c) => c.id), saved.chapters.map((c) => String(c._id)));
+  assert.deepEqual(made.chapters.map((c) => c.videos.length), [1, 2]);
+  assert.deepEqual(made.chapters[1].videos, saved.chapters[1].videos.map((v) => String(v._id)));
+});
