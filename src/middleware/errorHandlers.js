@@ -2,7 +2,7 @@ const logger = require("../utils/logger.js");
 const serverLog = require("../utils/serverLog.js");
 const { renderError, GENERIC_MESSAGES } = require("../utils/respond.js");
 
-const API_PATH = /^\/(stream|api|admin\/videos|csp-report)(\/|$)/;
+const API_PATH = /^\/(stream|api|documents|admin\/videos|admin\/documents|csp-report)(\/|$)/;
 
 const notFound = (req, res) => {
   if (API_PATH.test(req.path)) return res.sendStatus(404);

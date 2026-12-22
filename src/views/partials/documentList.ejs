@@ -1,0 +1,24 @@
+<%# Files an enrolled student may see. Locked rows deliberately carry no id and no link. %>
+<ul class="docs">
+  <% docs.forEach((doc) => { %>
+  <li class="doc"<% if (doc.locked) { %> data-locked<% } else { %> data-doc="<%= doc.id %>" data-name="<%= doc.title %>.<%= doc.ext %>" data-size="<%= doc.size %>"<% } %>>
+    <span class="doc-icon" data-kind="<%= doc.kind %>">
+      <svg class="i i-lg" aria-hidden="true"><use href="#i-<%= documentIcon(doc.kind) %>"/></svg>
+    </span>
+    <div class="doc-text">
+      <p class="doc-title"><bdi><%= doc.title %></bdi></p>
+      <p class="doc-meta"><span class="num"><%= doc.ext.toUpperCase() %></span><span aria-hidden="true">·</span><span class="num"><%= doc.sizeLabel %></span></p>
+      <% if (doc.description) { %><p class="doc-desc"><bdi><%= doc.description %></bdi></p><% } %>
+      <% if (doc.locked) { %><p class="doc-why"><%= doc.reasonText %></p><% } %>
+    </div>
+    <% if (doc.locked) { %>
+    <span class="badge doc-state"><svg class="i i-sm" aria-hidden="true"><use href="#i-lock"/></svg>مقفل</span>
+    <% } else { %>
+    <a class="btn btn-sm btn-quiet doc-get" href="/documents/<%= doc.id %>/content" download aria-label="تنزيل <%= doc.title %>">
+      <svg class="i" aria-hidden="true"><use href="#i-download"/></svg>
+      <span>تنزيل</span>
+    </a>
+    <% } %>
+  </li>
+  <% }) %>
+</ul>

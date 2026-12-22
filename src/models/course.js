@@ -48,6 +48,8 @@ const videoSchema = new mongoose.Schema(
       match: /^[0-9a-f]{32}$/i,
       select: false,
     },
+    // Blocks downloads of this lecture's documents (not video playback).
+    documentsLocked: { type: Boolean, default: false },
     qualities: {
       type: [videoQualitySchema],
       default: [],
@@ -71,6 +73,8 @@ const chapterSchema = new mongoose.Schema(
       type: [videoSchema],
       default: [],
     },
+    // Blocks downloads of this chapter's documents and its lectures' documents.
+    documentsLocked: { type: Boolean, default: false },
   },
   { _id: true },
 );
@@ -128,6 +132,8 @@ const courseSchema = new mongoose.Schema(
       type: [chapterSchema],
       default: [],
     },
+    // Blocks downloads of every document in the course.
+    documentsLocked: { type: Boolean, default: false },
   },
   { timestamps: true },
 );

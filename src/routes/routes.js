@@ -15,6 +15,12 @@ const StreamControllers = wrapController(require("../controllers/stream.controll
 const UploadControllers = wrapController(require("../controllers/upload.controllers.js"));
 const SecurityControllers = wrapController(require("../controllers/security.controllers.js"));
 const DiagnosticsControllers = wrapController(require("../controllers/diagnostics.controllers.js"));
+const DocumentAdminControllers = wrapController(require("../controllers/documentAdmin.controllers.js"));
+const documentDownloads = require("../controllers/documentDownload.controllers.js");
+const DocumentDownloadControllers = wrapController({
+  metaGET: documentDownloads.metaGET,
+  contentGET: documentDownloads.contentGET,
+});
 
 const validator = require("../utils/validator.js");
 const rawProtect = require("../utils/jwt.js");
@@ -138,6 +144,27 @@ router.post(
   limit({ name: "admin-api", max: 300, windowMs: 60 * 1000, enabled: getConfig().security.rateLimitEnabled, json: true }),
   UploadControllers.getUploadUrlsPOST,
 );
+
+// Course documents: management (JSON, CSRF header required on every POST).
+const documentAdmin = [
+  ...adminGuardApi,
+  limit({ name: "documents-admin", max: 600, windowMs: 60 * 1000, enabled: getConfig().security.rateLimitEnabled, json: true, key: (req) => req.user.data }),
+];
+router.get("/admin/documents/course/:courseId", ...documentAdmin, DocumentAdminControllers.listGET);
+router.post("/admin/documents/uploads", ...documentAdmin, DocumentAdminControllers.uploadsPOST);
+router.post("/admin/documents/reorder", ...documentAdmin, DocumentAdminControllers.reorderPOST);
+router.post("/admin/documents/locks", ...documentAdmin, DocumentAdminControllers.locksPOST);
+router.post("/admin/documents/:documentId/complete", ...documentAdmin, DocumentAdminControllers.completePOST);
+router.post("/admin/documents/:documentId/update", ...documentAdmin, DocumentAdminControllers.updatePOST);
+router.post("/admin/documents/:documentId/delete", ...documentAdmin, DocumentAdminControllers.deletePOST);
+
+// Course documents: downloads. Per-user limits (students often share one carrier IP).
+const documentDownload = [
+  protectRoute.isAuthApi,
+  limit({ name: "documents-download", max: 600, windowMs: 60 * 1000, enabled: getConfig().security.rateLimitEnabled, json: true, key: (req) => req.user.data }),
+];
+router.get("/documents/:documentId", ...documentDownload, DocumentDownloadControllers.metaGET);
+router.get("/documents/:documentId/content", ...documentDownload, DocumentDownloadControllers.contentGET);
 
 // Makes outbound connections to R2: admin only and throttled.
 router.get(

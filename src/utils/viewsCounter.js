@@ -36,6 +36,7 @@ const count = (req, res, next) => {
   if (
     req.method === "GET" &&
     !req.path.startsWith("/stream/") &&
+    !req.path.startsWith("/documents/") &&
     !req.path.match(/\.[a-z0-9]+$/i)
   ) {
     pending += 1;
