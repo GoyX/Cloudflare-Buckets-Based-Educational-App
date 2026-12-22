@@ -83,6 +83,74 @@ test("embedded objects inside newer Office files are opened and checked", async 
   });
 });
 
+test("a file packaged inside an Office document is judged by what it is", async () => {
+  const object = (stream) => files.compound({ "\u0001Ole10Native": stream });
+  const inDocx = (stream) => files.docx([{ name: "word/embeddings/oleObject1.bin", data: object(stream) }]);
+  const inDoc = (stream) => files.doc({ "ObjectPool/_1/\u0001Ole10Native": stream });
+  const inPpt = (stream) => files.ppt([files.storedObject(object(stream))]);
+  const bitmap = Buffer.concat([Buffer.from([60, 0, 0, 0]), Buffer.from("BM"), Buffer.alloc(58)]);
+  await check({
+    "pdf-inside.docx": ["ok", inDocx(files.olePackage("notes.pdf"))],
+    "picture.docx": ["ok", inDocx(bitmap)],
+    "data-inside.doc": ["ok", inDoc(files.olePackage("readings.txt", { content: "x".repeat(9000) }))],
+    "sheet-inside.ppt": ["ok", inPpt(files.olePackage("marks.xlsx"))],
+    "program-inside.docx": ["embedded", inDocx(files.olePackage("setup.exe", { content: "MZ" }))],
+    "script-inside.doc": ["embedded", inDoc(files.olePackage("run.vbs"))],
+    "other-name.docx": ["embedded", inDocx(files.olePackage("notes.pdf", { unicodeName: "notes.scr" }))],
+    "archive-inside.ppt": ["embedded", inPpt(files.olePackage("more.zip"))],
+    "unreadable.docx": ["embedded", inDocx(Buffer.from([4, 0, 0, 0, 1, 2, 3, 4]))],
+  });
+});
+
+test("PDF attachments are judged by their names; ordinary uses of /EF are left alone", async () => {
+  const spec = (name, more = "") => `1 0 obj << /Type /Filespec /F (${name}) /UF (${name}) ${more}/EF << /F 2 0 R >> >> endobj `;
+  const one = (text) => files.pdfWith(text);
+  const utf16 = (name) => "FEFF" + Buffer.from(name, "utf16le").swap16().toString("hex");
+  const packed = (name) => {
+    const body = `5 0 6 90 << /Type /Filespec /F (${name}) /EF << /F 2 0 R >> >> << /Type /Page >>`;
+    return one(files.pdfStream("/Type /ObjStm /N 2 /First 8 /Filter /FlateDecode", zlib.deflateSync(body)));
+  };
+  await check({
+    "print-settings.pdf": ["ok", one(spec("Press Quality.joboptions"))],
+    "data.pdf": ["ok", one(spec("invoice.xml", "/Desc (see <<notes>>) "))],
+    "name-with-brackets.pdf": ["ok", one(spec("scan \\(1\\) >> final.pdf"))],
+    "packed-data.pdf": ["ok", packed("data.csv")],
+    "font-named-EF.pdf": ["ok", one("1 0 obj << /Font << /EF 12 0 R /F 13 0 R >> >> endobj")],
+    "style-named-EF.pdf": ["ok", one("1 0 obj << /ClassMap << /EF << /O /Layout >> >> >> endobj")],
+    "program.pdf": ["embedded", one(spec("setup.exe"))],
+    "double-extension.pdf": ["embedded", one(spec("notes.pdf.js"))],
+    "trailing-dot.pdf": ["embedded", one(spec("run.EXE. "))],
+    "octal-dot.pdf": ["embedded", one(spec("setup\\056exe"))],
+    "brackets-program.pdf": ["embedded", one(spec("a >> b \\) (1).bat"))],
+    "second-name.pdf": ["embedded", one(`1 0 obj << /F (notes.txt) /UF <${utf16("notes.hta")}> /EF << /F 2 0 R >> >> endobj`)],
+    "indirect-ef.pdf": ["embedded", one("1 0 obj << /F (a.cmd) /EF 3 0 R >> endobj")],
+    "indirect-name.pdf": ["embedded", one("1 0 obj << /Type /Filespec /F 9 0 R /EF << /F 2 0 R >> >> endobj")],
+    "no-name.pdf": ["embedded", one("1 0 obj << /Type /Filespec /EF << /F 2 0 R >> >> endobj")],
+    "packed-program.pdf": ["embedded", packed("tool.msi")],
+    "locked-attachment.pdf": ["encrypted", files.pdfWith(spec("data.txt"), "trailer << /Encrypt 3 0 R >>")],
+  });
+});
+
+test("an attachment is judged wherever it falls across the 1 MB read boundaries", async () => {
+  const MB = 1024 * 1024;
+  const at = (offset, name) =>
+    files.pdfWith(
+      files.pdfStream("", Buffer.alloc(offset - 64, 0x41)),
+      `1 0 obj << /Type /Filespec /F (${name}) /EF << /F 2 0 R >> >> endobj `,
+      " ".repeat(40 * 1024),
+    );
+  for (const offset of [MB - 40000, MB - 16500, MB - 16384, MB - 16200, MB - 60, MB - 20, MB + 40, MB + 4096, 2 * MB - 16384]) {
+    assert.equal(await verdict("pdf", at(offset, "lecture.txt")), "ok", `data at ${offset}`);
+    assert.equal(await verdict("pdf", at(offset, "lecture.exe")), "embedded", `program at ${offset}`);
+  }
+});
+
+test("a PDF built to make the attachment check grind is refused quickly", async () => {
+  const started = Date.now();
+  assert.equal(await verdict("pdf", files.pdfWith("<< /EF 1 0 R ( ".repeat(150000))), "uninspectable");
+  assert.ok(Date.now() - started < 10000, `took ${Date.now() - started} ms`);
+});
+
 test("CSV formulas are refused; everyday medical text is not", async () => {
   const wide = (text) => Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, "utf16le")]);
   const padding = "a,b\n".repeat(262143); // puts the next cell across the 1 MB read boundary
@@ -109,7 +177,7 @@ test("CSV formulas are refused; everyday medical text is not", async () => {
   });
 });
 
-test("PDF scripts, launch actions, forms that script and attachments are refused", async () => {
+test("PDF scripts, launch actions, forms that script and unnamed attachments are refused", async () => {
   const actions = "5 0 6 40 << /S /JavaScript /JS (app.alert(1)) >> << /Type /Page >>";
   const harmless = "5 0 6 90 << /S /URI /URI (https://example.org/docs/JavaScript/Launch) >> << /Type /Page >>";
   const objstm = (body, extra = "/Filter /FlateDecode", data = zlib.deflateSync(body)) => files.pdfStream(`/Type /ObjStm /N 2 /First 8 ${extra}`, data);

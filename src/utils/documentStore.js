@@ -417,6 +417,8 @@ const completeUpload = async (documentId, actorEmail) => {
     await r2.copyObject(claim.stagingKey, claim.objectKey, config().bucket);
     temp = await downloadToTemp(claim.objectKey, claim.size);
     await inspectFile(temp.file, claim.ext).catch((error) => {
+      // Recorded so that a file refused by mistake can be traced to the rule that did it.
+      if (error.status === 422) logger.info("documents.refused", { documentId: String(claim._id), ext: claim.ext, reason: error.code });
       if (error.status === 422) error.permanent = true;
       throw error;
     });
