@@ -1,7 +1,7 @@
 /** Tiny but genuine sample files for upload tests. */
 const zlib = require("zlib");
 
-/** Minimal ZIP writer: [{ name, data, store, encrypted, declaredSize }] */
+/** Minimal ZIP writer: [{ name, data, store, encrypted, declaredSize, localName }] */
 function makeZip(entries) {
   const locals = [];
   const central = [];
@@ -10,6 +10,7 @@ function makeZip(entries) {
     const data = Buffer.from(e.data || "");
     const packed = e.store ? data : zlib.deflateRawSync(data);
     const name = Buffer.from(e.name);
+    const localName = Buffer.from(e.localName || e.name);
     const head = Buffer.alloc(30);
     head.writeUInt32LE(0x04034b50, 0);
     head.writeUInt16LE(20, 4);
@@ -18,8 +19,8 @@ function makeZip(entries) {
     head.writeUInt32LE(zlib.crc32(data), 14);
     head.writeUInt32LE(packed.length, 18);
     head.writeUInt32LE(e.declaredSize ?? data.length, 22);
-    head.writeUInt16LE(name.length, 26);
-    locals.push(head, name, packed);
+    head.writeUInt16LE(localName.length, 26);
+    locals.push(head, localName, packed);
     const dir = Buffer.alloc(46);
     dir.writeUInt32LE(0x02014b50, 0);
     dir.writeUInt16LE(20, 4);
@@ -32,7 +33,7 @@ function makeZip(entries) {
     dir.writeUInt16LE(name.length, 28);
     dir.writeUInt32LE(offset, 42);
     central.push(dir, name);
-    offset += 30 + name.length + packed.length;
+    offset += 30 + localName.length + packed.length;
   }
   const directory = Buffer.concat(central);
   const end = Buffer.alloc(22);

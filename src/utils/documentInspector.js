@@ -19,6 +19,7 @@ const ZIP_LIMITS = Object.freeze({
   ratioFloorBytes: 50 * 1024 * 1024, // small archives may compress extremely well
   ratio: 100,
   xmlBytes: 2 * 1024 * 1024,
+  relsBytes: 16 * 1024 * 1024, // all relationship parts of one Office file together
 });
 
 const MESSAGES = {
@@ -120,6 +121,27 @@ const readZip = async (handle, size) => {
   return entries;
 };
 
+/** XML as a parser would read it: UTF-8 or UTF-16, numeric character references resolved. */
+const xmlText = (data) => {
+  const bom = data.subarray(0, 2).toString("hex");
+  let text = data.toString(bom === "fffe" ? "utf16le" : "utf8");
+  if (bom === "feff") text = Buffer.from(data.subarray(0, data.length - (data.length % 2))).swap16().toString("utf16le");
+  return text.replace(/&#(x[0-9a-f]+|\d+);/gi, (reference, code) => {
+    const point = code[0] === "x" || code[0] === "X" ? parseInt(code.slice(1), 16) : Number(code);
+    return point <= 0x10ffff ? String.fromCodePoint(point) : reference;
+  });
+};
+
+// One <Relationship ...> tag. "<" cannot occur inside a tag, which keeps matching linear.
+const RELATIONSHIP = /<(?:[\w.-]+:)?Relationship\b(?:[^<>"']|"[^<"]*"|'[^<']*')*>/g;
+
+/** Does opening the document make Office fetch something from elsewhere and run it? */
+const loadsRemoteContent = (tag) => {
+  if (!/\sTargetMode\s*=\s*["']External["']/.test(tag)) return false; // hyperlinks etc. stay inside
+  if (/\/attachedTemplate\s*["']/.test(tag)) return true;
+  return /\/(oleObject|frame)\s*["']/.test(tag) && /\sTarget\s*=\s*["']\s*(https?:|ftp:|mhtml:|ms-[a-z-]+:|\\\\|\/\/)/i.test(tag);
+};
+
 /** Small XML parts only; inflation is capped so a lying size field cannot exhaust memory. */
 const readEntry = async (handle, entry) => {
   if (entry.compressedSize > ZIP_LIMITS.xmlBytes) reject("bomb");
@@ -127,10 +149,10 @@ const readEntry = async (handle, entry) => {
   if (local.length < 30 || local.readUInt32LE(0) !== 0x04034b50) reject("corrupt");
   const start = entry.offset + 30 + local.readUInt16LE(26) + local.readUInt16LE(28);
   const data = await readAt(handle, start, entry.compressedSize);
-  if (entry.method === 0) return data.toString("utf8");
+  if (entry.method === 0) return xmlText(data);
   if (entry.method !== 8) reject("corrupt");
   try {
-    return zlib.inflateRawSync(data, { maxOutputLength: ZIP_LIMITS.xmlBytes }).toString("utf8");
+    return xmlText(zlib.inflateRawSync(data, { maxOutputLength: ZIP_LIMITS.xmlBytes }));
   } catch {
     return reject("corrupt");
   }
@@ -163,9 +185,15 @@ const checks = {
     if (!contentTypes || !byName.has(type.part)) reject("signature");
     if (entries.some((e) => /(^|\/)vbaProject\.bin$|(^|\/)activeX\//i.test(e.name))) reject("macros");
     if (/macroEnabled/i.test(await readEntry(handle, contentTypes))) reject("macros");
-    const rels = byName.get("word/_rels/settings.xml.rels");
-    // A remote template is fetched and run when the document is opened.
-    if (rels && /attachedTemplate[^>]*TargetMode="External"|TargetMode="External"[^>]*attachedTemplate/.test(await readEntry(handle, rels))) reject("macros");
+    // Remote templates and objects can be declared by any part, under any file name.
+    let budget = ZIP_LIMITS.relsBytes;
+    for (const entry of entries) {
+      if (!/\.rels$/i.test(entry.name)) continue;
+      const xml = await readEntry(handle, entry);
+      budget -= xml.length;
+      if (budget < 0) reject("bomb");
+      if ((xml.match(RELATIONSHIP) || []).some(loadsRemoteContent)) reject("macros");
+    }
   },
 
   async odf(handle, size, type) {
@@ -178,6 +206,13 @@ const checks = {
 
   async zip(handle, size) {
     const entries = await readZip(handle, size);
+    // Some extractors trust the name in front of the data instead of the directory's.
+    for (const entry of entries) {
+      const local = await readAt(handle, entry.offset, 30);
+      if (local.length < 30 || local.readUInt32LE(0) !== 0x04034b50) reject("corrupt");
+      const name = await readAt(handle, entry.offset + 30, local.readUInt16LE(26));
+      if (name.toString("utf8") !== entry.name) reject("path");
+    }
     const files = entries.filter((e) => !e.name.endsWith("/") && !/^__MACOSX\/|(^|\/)(\.DS_Store|Thumbs\.db)$/.test(e.name));
     if (!files.length) reject("corrupt");
     for (const entry of files) {
