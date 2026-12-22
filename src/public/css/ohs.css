@@ -2411,8 +2411,8 @@ body[data-mode="theatre"] .avatar {
   gap: 0.5rem;
   justify-items: start;
 }
-.push-panel [data-push-note]:empty {
-  display: none;
+[data-push-note] {
+  margin-top: 0.75rem;
 }
 .notif-list {
   display: grid;

@@ -27,19 +27,32 @@ self.addEventListener("push", (event) => {
   const tag = typeof data.tag === "string" ? data.tag : undefined;
   event.waitUntil(
     (async () => {
+      const title = typeof data.title === "string" ? data.title : "OHS Academy";
+      const body = typeof data.body === "string" ? data.body : "";
       // A push must always show something, or Safari and Chrome withdraw the permission.
-      await self.registration.showNotification(typeof data.title === "string" ? data.title : "OHS Academy", {
-        body: typeof data.body === "string" ? data.body : "",
-        icon: "/icons/192.png",
-        badge: "/icons/badge-96.png",
-        lang: "ar",
-        dir: "rtl",
-        tag,
-        renotify: !!tag, // a newer message of the same group alerts again
-        data: { url: data.url },
-      });
+      let failure;
+      try {
+        await self.registration.showNotification(title, {
+          body,
+          icon: "/icons/192.png",
+          badge: "/icons/badge-96.png",
+          lang: "ar",
+          dir: "rtl",
+          tag,
+          renotify: !!tag, // a newer message of the same group alerts again
+          data: { url: data.url },
+        });
+      } catch (error) {
+        // A device that refuses one of the extras still gets the message.
+        try {
+          await self.registration.showNotification(title, { body, data: { url: data.url } });
+        } catch {
+          failure = String((error && error.message) || error).slice(0, 200);
+        }
+      }
+      // Open pages update their badge; the one testing learns that the message got here.
+      for (const client of await openWindows()) client.postMessage({ type: "notifications-changed", tag, failure });
       if (Number.isInteger(data.unread) && self.navigator.setAppBadge) await self.navigator.setAppBadge(data.unread).catch(() => {});
-      for (const client of await openWindows()) client.postMessage({ type: "notifications-changed" });
     })(),
   );
 });

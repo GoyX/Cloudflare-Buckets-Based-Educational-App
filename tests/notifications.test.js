@@ -462,11 +462,18 @@ test("service worker: every push shows something, and a click only opens this si
   const listeners = {};
   const shown = [];
   const opened = [];
+  const messages = [];
+  let refuses = () => false;
   const self = {
     location: { origin: "https://academy.example" },
     addEventListener: (type, fn) => (listeners[type] = fn),
-    registration: { showNotification: async (title, options) => shown.push({ title, ...options }) },
-    clients: { matchAll: async () => [], openWindow: async (url) => opened.push(url), claim: async () => {} },
+    registration: {
+      showNotification: async (title, options) => {
+        if (refuses(options)) throw new TypeError("not allowed here");
+        shown.push({ title, ...options });
+      },
+    },
+    clients: { matchAll: async () => [{ url: "https://academy.example/", postMessage: (m) => messages.push(m) }], openWindow: async (url) => opened.push(url), claim: async () => {} },
     navigator: {},
     skipWaiting: () => {},
   };
@@ -483,6 +490,21 @@ test("service worker: every push shows something, and a click only opens this si
   assert.equal(shown.length, 3);
   assert.deepEqual([shown[0].title, shown[0].body, shown[0].tag, shown[0].renotify, shown[0].dir], ["T", "B", "files:1", true, "rtl"]);
   assert.equal(shown[1].title, "OHS Academy");
+
+  // The page is told what arrived. A device refusing the extras still gets the message;
+  // only when nothing can be shown is that reported.
+  assert.equal(messages[0].tag, "files:1");
+  assert.equal(messages[0].failure, undefined);
+  const testPush = { data: { json: () => ({ title: "T", body: "B", tag: "test" }) } };
+  refuses = (options) => "badge" in options;
+  await fire("push", testPush);
+  assert.equal(shown.at(-1).badge, undefined);
+  assert.equal(shown.at(-1).body, "B");
+  assert.deepEqual([messages.at(-1).tag, messages.at(-1).failure], ["test", undefined]);
+  refuses = () => true;
+  await fire("push", testPush);
+  assert.equal(messages.at(-1).failure, "not allowed here");
+  refuses = () => false;
 
   for (const url of ["/notifications/abc/open", "https://evil.example/", "//evil.example/x", "javascript:alert(1)"]) {
     await fire("notificationclick", { notification: { close: () => {}, data: { url } } });
