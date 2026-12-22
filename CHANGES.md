@@ -1,3 +1,21 @@
+# Course documents (files on courses, chapters and lectures)
+
+- **Admins** attach files on the manage page and while creating a course, chapter or lecture: drag and drop, progress,
+  cancel/retry, rename, describe, reorder, replace, hide, delete. At most 10 per lecture (held by a unique index).
+- **Students** (enrolled only) see them on the course and watch pages, with a download panel: progress, cancel, retry,
+  resume, and cancellation on sign-out.
+- **Locks** on a single file, a lecture, a chapter or a course; a parent lock cannot be undone from below.
+  They apply to **files only, not video playback**.
+- **Storage** is private. Browsers upload with a short-lived signed URL; the server inspects a copy before publishing it.
+  Downloads are streamed through the app (no download URLs), so sign-out and locks take effect during a download.
+- **Deploy:** read the "Course documents" block in `.env.example`, then run `npm run r2:cors https://your-domain` again.
+  New collection `coursedocuments` (indexes are created automatically); `documentsLocked` flags on courses, chapters
+  and lectures default to off, so no data migration.
+- **Also removed again:** `src/public/views` (downloadable template copies that a merge had brought back) and
+  `src/routes/smtp-test.route.js`.
+
+---
+
 # v3.1: merge fixes on top of the latest snapshot
 
 - **Regression fixed:** `src/public/views` (29 stale template copies) was back inside the static web root, so
