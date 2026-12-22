@@ -177,7 +177,6 @@ router.get("/notifications/:id/open", protectRoute.isAuth, NotificationControlle
 router.post("/notifications/read-all", protectRoute.isAuth, NotificationControllers.readAllPOST);
 router.post("/notifications/subscribe", protectRoute.isAuthApi, notificationLimit("notifications-device", 30), NotificationControllers.subscribePOST);
 router.post("/notifications/unsubscribe", protectRoute.isAuthApi, notificationLimit("notifications-device", 30), NotificationControllers.unsubscribePOST);
-router.post("/notifications/test", protectRoute.isAuthApi, notificationLimit("notifications-test", 5), NotificationControllers.testPOST);
 
 // Makes outbound connections to R2: admin only and throttled.
 router.get(

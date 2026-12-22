@@ -352,21 +352,6 @@ const unsubscribe = async (userId, endpoint) => {
 
 const forgetSession = (sessionId) => (sessionId ? PushSubscription.deleteMany({ sessionId }) : Promise.resolve());
 
-/** "Send me a test": to the asking device only. */
-const sendTest = async (userId, endpoint) => {
-  const subscription = typeof endpoint === "string" ? await PushSubscription.findOne({ endpoint, userId }).lean() : null;
-  if (!subscription) return false;
-  const sent = await sendOne(subscription, {
-    title: "OHS Academy",
-    body: "الإشعارات تعمل على هذا الجهاز ✓",
-    tag: "test",
-    url: "/notifications",
-  });
-  // Which push service (never the full address): the first thing to know when a device stays silent.
-  logger.info("notifications.test", { service: hostOf(subscription.endpoint), sent });
-  return sent;
-};
-
 module.exports = {
   describe,
   userIdOf,
@@ -384,5 +369,4 @@ module.exports = {
   subscribe,
   unsubscribe,
   forgetSession,
-  sendTest,
 };

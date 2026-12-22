@@ -28,10 +28,7 @@
       </div>
       <div data-state="on" hidden>
         <p><b>الإشعارات مفعّلة على هذا الجهاز</b></p>
-        <div class="cluster">
-          <button type="button" class="btn btn-quiet btn-sm" data-push-test>أرسل إشعاراً تجريبياً</button>
-          <button type="button" class="btn btn-quiet btn-sm" data-push-disable>إيقاف على هذا الجهاز</button>
-        </div>
+        <button type="button" class="btn btn-quiet btn-sm" data-push-disable>إيقاف على هذا الجهاز</button>
       </div>
       <div data-state="ios-install" hidden>
         <p><b>لتصلك الإشعارات على iPhone أو iPad</b></p>
@@ -44,8 +41,8 @@
       <div data-state="unsupported" hidden>
         <p class="muted small">هذا المتصفح لا يدعم إشعارات الجهاز. تبقى كل إشعاراتك محفوظة في هذه الصفحة.</p>
       </div>
-      <div class="notice" data-push-note role="status" hidden>
-        <svg class="i" aria-hidden="true"><use href="#i-info"/></svg>
+      <div class="notice notice-error" data-push-note role="status" hidden>
+        <svg class="i" aria-hidden="true"><use href="#i-alert"/></svg>
         <span data-push-note-text></span>
       </div>
     </section>
