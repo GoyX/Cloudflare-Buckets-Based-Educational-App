@@ -12,6 +12,8 @@
   PDF scripts, launch actions, forms that script and attachments, and CSV cells a spreadsheet would execute. A refused
   PDF can usually be re-saved with "Print to PDF". Files are inspected one at a time to spare a small server.
   These are structural checks, not antivirus.
+- **Fix:** with the bucket name on the end of `R2_ENDPOINT`, document uploads failed after reaching 100% (`NoSuchKey`),
+  as did the cleanup job. Both now work with the setting unchanged. Do not "correct" it: stored videos depend on it.
 - **Storage** is private. Browsers upload with a short-lived signed URL; the server inspects a copy before publishing it.
   Downloads are streamed through the app (no download URLs), so sign-out and locks take effect during a download.
 - **Deploy:** read the "Course documents" block in `.env.example`, then run `npm run r2:cors https://your-domain` again.
