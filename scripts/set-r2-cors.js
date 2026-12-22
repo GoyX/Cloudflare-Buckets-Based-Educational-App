@@ -68,10 +68,28 @@ async function main() {
     }),
   );
 
+  // Course documents in their own private bucket: browsers upload there too, never read.
+  const documentsBucket = process.env.R2_DOCUMENTS_BUCKET;
+  const buckets = [process.env.R2_BUCKET];
+  if (documentsBucket && documentsBucket !== process.env.R2_BUCKET) {
+    console.log(`Setting upload-only CORS on documents bucket "${documentsBucket}"`);
+    await client.send(
+      new PutBucketCorsCommand({
+        Bucket: documentsBucket,
+        CORSConfiguration: {
+          CORSRules: [{ AllowedOrigins: origins, AllowedMethods: ["PUT"], AllowedHeaders: ["content-type"], MaxAgeSeconds: 3600 }],
+        },
+      }),
+    );
+    buckets.push(documentsBucket);
+  }
+
   console.log("\n✓ CORS policy set. Verifying by reading it back...\n");
 
-  const current = await client.send(new GetBucketCorsCommand({ Bucket: process.env.R2_BUCKET }));
-  console.log(JSON.stringify(current.CORSRules, null, 2));
+  for (const bucket of buckets) {
+    const current = await client.send(new GetBucketCorsCommand({ Bucket: bucket }));
+    console.log(`${bucket}: ${JSON.stringify(current.CORSRules, null, 2)}`);
+  }
 }
 
 main().catch((err) => {
