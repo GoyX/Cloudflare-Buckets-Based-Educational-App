@@ -56,7 +56,119 @@ const pptx = () => office("ppt/presentation.xml");
 const xlsx = () => office("xl/workbook.xml");
 const odt = (extra = []) =>
   makeZip([{ name: "mimetype", data: "application/vnd.oasis.opendocument.text", store: true }, { name: "content.xml", data: "<x/>" }, ...extra]);
-const ole = (streamName, extra = "") =>
-  Buffer.concat([Buffer.from("d0cf11e0a1b11ae1", "hex"), Buffer.alloc(504), Buffer.from(streamName, "utf16le"), Buffer.alloc(64), Buffer.from(extra, "utf16le")]);
+/** Minimal OLE compound file writer: { "Stream": data, "Storage/Stream": data }. */
+function compound(streams) {
+  const SIZE = 512;
+  const END = 0xfffffffe;
+  const entries = [{ name: "Root Entry", type: 5 }];
+  const storages = new Set();
+  for (const [path, data] of Object.entries(streams)) {
+    const parts = path.split("/");
+    for (const name of parts.slice(0, -1)) if (!storages.has(name)) storages.add(name) && entries.push({ name, type: 1 });
+    entries.push({ name: parts.at(-1), type: 2, data: Buffer.from(data) });
+  }
+  const sectors = [];
+  const fat = [];
+  const chainOf = (target, table, data, unit) => {
+    const count = Math.ceil(data.length / unit);
+    if (!count) return END;
+    const start = target.length;
+    for (let i = 0; i < count; i++) {
+      const block = Buffer.alloc(unit);
+      data.copy(block, 0, i * unit, (i + 1) * unit);
+      target.push(block);
+      table.push(i === count - 1 ? END : start + i + 1);
+    }
+    return start;
+  };
+  const mini = [];
+  const miniFat = [];
+  for (const e of entries) {
+    if (e.type !== 2) continue;
+    e.size = e.data.length;
+    e.start = e.size < 4096 ? chainOf(mini, miniFat, e.data, 64) : chainOf(sectors, fat, e.data, SIZE);
+  }
+  const words = (values, unit) => {
+    const out = Buffer.alloc(Math.ceil((values.length * 4) / unit) * unit, 0xff);
+    values.forEach((v, i) => out.writeUInt32LE(v >>> 0, i * 4));
+    return out;
+  };
+  const miniStream = Buffer.concat(mini);
+  entries[0].size = miniStream.length;
+  entries[0].start = chainOf(sectors, fat, miniStream, SIZE);
+  const miniFatBytes = words(miniFat, SIZE);
+  const miniFatStart = chainOf(sectors, fat, miniFatBytes, SIZE);
+  const directory = Buffer.alloc(Math.ceil((entries.length * 128) / SIZE) * SIZE);
+  entries.forEach((e, i) => {
+    const at = i * 128;
+    directory.write(e.name, at, "utf16le");
+    directory.writeUInt16LE((e.name.length + 1) * 2, at + 64);
+    directory[at + 66] = e.type;
+    directory[at + 67] = 1;
+    directory.writeUInt32LE(0xffffffff, at + 68);
+    directory.writeUInt32LE(i > 0 && i + 1 < entries.length ? i + 1 : 0xffffffff, at + 72);
+    directory.writeUInt32LE(i === 0 && entries.length > 1 ? 1 : 0xffffffff, at + 76);
+    directory.writeUInt32LE(e.type === 1 ? 0 : e.start, at + 116);
+    directory.writeUInt32LE(e.size || 0, at + 120);
+  });
+  const directoryStart = chainOf(sectors, fat, directory, SIZE);
+  let fatCount = 1;
+  while (fatCount * (SIZE / 4) < sectors.length + fatCount) fatCount++;
+  const fatStart = sectors.length;
+  for (let i = 0; i < fatCount; i++) fat.push(0xfffffffd);
+  const header = Buffer.alloc(SIZE);
+  Buffer.from("d0cf11e0a1b11ae1", "hex").copy(header);
+  [[24, 0x3e], [26, 3], [28, 0xfffe], [30, 9], [32, 6]].forEach(([at, v]) => header.writeUInt16LE(v, at));
+  [[44, fatCount], [48, directoryStart], [56, 4096], [60, miniFatStart], [64, miniFat.length ? miniFatBytes.length / SIZE : 0], [68, END], [72, 0]].forEach(([at, v]) => header.writeUInt32LE(v >>> 0, at));
+  for (let i = 0; i < 109; i++) header.writeUInt32LE(i < fatCount ? fatStart + i : 0xffffffff, 76 + i * 4);
+  return Buffer.concat([header, ...sectors, words(fat, SIZE)]);
+}
 
-module.exports = { makeZip, pdf, docx, pptx, xlsx, odt, ole, office };
+// ---- the three binary Office formats, reduced to what inspection reads
+const wordStart = (flags = 0) => {
+  const fib = Buffer.alloc(32);
+  fib.writeUInt16LE(0xa5ec, 0);
+  fib.writeUInt16LE(flags, 10);
+  return fib;
+};
+const doc = (streams = {}, flags) => compound({ WordDocument: wordStart(flags), "1Table": "t", ...streams });
+
+const biff = (type, body = Buffer.alloc(0)) => {
+  const head = Buffer.alloc(4);
+  head.writeUInt16LE(type, 0);
+  head.writeUInt16LE(body.length, 2);
+  return Buffer.concat([head, body]);
+};
+/** kind: 0 worksheet, 1 Excel 4.0 macro sheet, 6 VBA module */
+const workbook = (kind = 0, extra = []) =>
+  Buffer.concat([biff(0x0809, Buffer.alloc(16)), ...extra, biff(0x0085, Buffer.from([0, 0, 0, 0, 0, kind, 2, 0, 83, 49])), biff(0x000a)]);
+const xls = (kind, extra, streams = {}) => compound({ Workbook: workbook(kind, extra), ...streams });
+
+const atom = (verInstance, type, body) => {
+  const head = Buffer.alloc(8);
+  head.writeUInt16LE(verInstance, 0);
+  head.writeUInt16LE(type, 2);
+  head.writeUInt32LE(body.length, 4);
+  return Buffer.concat([head, body]);
+};
+const clickAction = (action) => atom(0, 0x0ff3, Buffer.from([0, 0, 0, 0, 0, 0, 0, 0, action, 0, 0, 0, 0, 0, 0, 0]));
+const vbaInfo = (hasMacros) => atom(2, 0x0400, Buffer.from([1, 0, 0, 0, hasMacros, 0, 0, 0, 2, 0, 0, 0]));
+/** A stored object (embedded file or VBA project): deflated unless raw. */
+const storedObject = (bytes, raw) => {
+  if (raw) return atom(0, 0x1011, bytes);
+  const size = Buffer.alloc(4);
+  size.writeUInt32LE(bytes.length, 0);
+  return atom(0x10, 0x1011, Buffer.concat([size, zlib.deflateSync(bytes)]));
+};
+const ppt = (records = [], token = 0xe391c05f) => {
+  const user = Buffer.alloc(28);
+  user.writeUInt32LE(20, 8);
+  user.writeUInt32LE(token, 12);
+  return compound({ "PowerPoint Document": Buffer.concat([atom(0x0f, 0x03e8, Buffer.alloc(64)), ...records]), "Current User": user });
+};
+
+/** A PDF skeleton around the given objects. */
+const pdfWith = (...objects) => Buffer.concat([Buffer.from("%PDF-1.7\n"), ...objects.map((o) => Buffer.from(o)), Buffer.from("\n%%EOF\n")]);
+const pdfStream = (dictionary, data) => Buffer.concat([Buffer.from(`9 0 obj << ${dictionary} /Length ${data.length} >> stream\n`), Buffer.from(data), Buffer.from("\nendstream endobj\n")]);
+
+module.exports = { makeZip, pdf, docx, pptx, xlsx, odt, office, compound, doc, xls, ppt, workbook, biff, clickAction, vbaInfo, storedObject, pdfWith, pdfStream };

@@ -6,6 +6,12 @@
   resume, and cancellation on sign-out.
 - **Locks** on a single file, a lecture, a chapter or a course; a parent lock cannot be undone from below.
   They apply to **files only, not video playback**.
+- **ZIP files** are unpacked in the admin's browser (no server cost) and each file inside is uploaded and checked on
+  its own; the server never accepts an archive. Limits: 100 files, 500 MB unpacked, password-protected ones refused.
+- **Content checks** refuse macros (including old `.doc/.xls/.ppt`), PowerPoint "run program" actions, packaged files,
+  PDF scripts, launch actions, forms that script and attachments, and CSV cells a spreadsheet would execute. A refused
+  PDF can usually be re-saved with "Print to PDF". Files are inspected one at a time to spare a small server.
+  These are structural checks, not antivirus.
 - **Storage** is private. Browsers upload with a short-lived signed URL; the server inspects a copy before publishing it.
   Downloads are streamed through the app (no download URLs), so sign-out and locks take effect during a download.
 - **Deploy:** read the "Course documents" block in `.env.example`, then run `npm run r2:cors https://your-domain` again.

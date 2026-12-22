@@ -2,7 +2,8 @@
  * The one place that says which files may be attached to a course.
  * To add a format, add an entry here; `check` picks the content inspection in
  * documentInspector.js. Never add anything a browser would render or execute
- * (html, svg, scripts, installers).
+ * (html, svg, scripts, installers). ZIP is deliberately absent: the admin pages
+ * unpack it in the browser, so each file inside is checked like any other.
  */
 const { getConfig } = require("../config");
 
@@ -25,13 +26,8 @@ const TYPES = Object.freeze({
   ods: { mime: `${ODF}.spreadsheet`, kind: "sheet", check: "odf" },
   rtf: { mime: "application/rtf", kind: "word", check: "rtf" },
   txt: { mime: "text/plain", kind: "text", check: "text" },
-  csv: { mime: "text/csv", kind: "sheet", check: "text" },
-  zip: { mime: "application/zip", kind: "zip", check: "zip" },
+  csv: { mime: "text/csv", kind: "sheet", check: "csv" },
 });
-
-// What a ZIP attachment may contain. An allow-list: programs, scripts, HTML, SVG and
-// nested archives are refused without having to name every dangerous extension.
-const ZIP_EXTRA_ENTRIES = Object.freeze(["png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "dcm", "mp3", "m4a", "wav", "mp4", "md"]);
 
 const isEnabled = (ext) =>
   Object.prototype.hasOwnProperty.call(TYPES, ext) && !getConfig().documents.disabledTypes.includes(ext);
@@ -75,7 +71,7 @@ const contentDisposition = (name) => {
   return `attachment; filename="${ascii}"; filename*=UTF-8''${utf8}`;
 };
 
-const ICONS = Object.freeze({ pdf: "file-pdf", word: "file-word", slides: "file-slides", sheet: "file-sheet", text: "file-text", zip: "file-zip" });
+const ICONS = Object.freeze({ pdf: "file-pdf", word: "file-word", slides: "file-slides", sheet: "file-sheet", text: "file-text" });
 /** Sprite id (partials/icons.ejs) for a document kind. */
 const iconFor = (kind) => ICONS[kind] || "file";
 
@@ -90,7 +86,6 @@ const formatBytes = (bytes) => {
 module.exports = {
   MAX_PER_LECTURE,
   TYPES,
-  ZIP_EXTRA_ENTRIES,
   isEnabled,
   enabledExtensions,
   extensionOf,
