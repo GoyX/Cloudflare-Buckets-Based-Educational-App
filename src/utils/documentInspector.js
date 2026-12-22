@@ -251,8 +251,17 @@ const checks = {
   },
 };
 
-/** Resolves when the file really is a safe `ext` file; throws HttpError(422) otherwise. */
-const inspect = async (filePath, ext) => {
+// Rules that can be wrong about a harmless file, so the admin may publish it all the same.
+// Each is reached only after the format itself has been verified. Everything else (wrong or
+// broken content, macros, bombs, any other type's rules) is always refused.
+const WAIVABLE = { pdf: new Set(["script", "embedded", "encrypted", "uninspectable"]), csv: new Set(["formula"]) };
+
+/**
+ * Resolves when the file really is a safe `ext` file; throws HttpError(422) otherwise,
+ * marked `waivable` if a trusted upload would be accepted. Resolves with the refusal
+ * that was waived, if one was.
+ */
+const inspect = async (filePath, ext, { trusted = false } = {}) => {
   const type = TYPES[ext];
   if (!type) reject("signature");
   const handle = await fs.open(filePath, "r");
@@ -260,6 +269,11 @@ const inspect = async (filePath, ext) => {
     const { size } = await handle.stat();
     if (!size) reject("corrupt");
     await checks[type.check](handle, size, type);
+  } catch (error) {
+    if (!WAIVABLE[type.check]?.has(error.code)) throw error;
+    if (trusted) return error.code;
+    error.waivable = true;
+    throw error;
   } finally {
     await handle.close();
   }
@@ -267,8 +281,8 @@ const inspect = async (filePath, ext) => {
 
 // One file at a time, so a small server keeps its memory however many arrive together.
 let queue = Promise.resolve();
-const inspectFile = (filePath, ext) => {
-  const result = queue.then(() => inspect(filePath, ext));
+const inspectFile = (filePath, ext, options) => {
+  const result = queue.then(() => inspect(filePath, ext, options));
   queue = result.catch(() => {});
   return result;
 };

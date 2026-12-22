@@ -151,6 +151,26 @@ test("a PDF built to make the attachment check grind is refused quickly", async 
   assert.ok(Date.now() - started < 10000, `took ${Date.now() - started} ms`);
 });
 
+test("a trusted upload waives only the rules that can misfire", async () => {
+  const trusted = async (ext, bytes) => {
+    const file = path.join(os.tmpdir(), `trusted-${process.pid}-${Math.random().toString(36).slice(2)}.${ext}`);
+    fs.writeFileSync(file, bytes);
+    try {
+      return (await inspectFile(file, ext, { trusted: true })) || "ok";
+    } catch (error) {
+      return `refused: ${error.code}`;
+    } finally {
+      fs.rmSync(file, { force: true });
+    }
+  };
+  assert.equal(await trusted("pdf", files.pdf("clean")), "ok");
+  assert.equal(await trusted("pdf", files.pdfWith("1 0 obj << /JS (x) >> endobj")), "script");
+  assert.equal(await trusted("pdf", Buffer.from("%PDF-1.7\ncut off")), "refused: corrupt");
+  assert.equal(await trusted("csv", csv("a\n=1+1\n")), "formula");
+  assert.equal(await trusted("csv", Buffer.from("a\0=1+1\n")), "refused: binary");
+  assert.equal(await trusted("ppt", files.ppt([files.clickAction(2)])), "refused: macros");
+});
+
 test("CSV formulas are refused; everyday medical text is not", async () => {
   const wide = (text) => Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, "utf16le")]);
   const padding = "a,b\n".repeat(262143); // puts the next cell across the 1 MB read boundary

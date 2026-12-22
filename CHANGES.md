@@ -33,6 +33,8 @@
   Files carried inside a PDF or Office document (attachments, "package" objects) are judged by name: programs,
   scripts, web pages, archives and old or macro-enabled Office files are refused and named in the message; other
   attachments (print settings, data, pictures) are allowed and are not themselves inspected.
+  Because some of these rules also catch harmless files, the admin can publish a flagged PDF (script, attachment,
+  password, unreadable structure) or CSV (formula) with "upload anyway"; this is written to the audit log.
 - **Fix:** with the bucket name on the end of `R2_ENDPOINT`, document uploads failed after reaching 100% (`NoSuchKey`),
   as did the cleanup job. Both now work with the setting unchanged. Do not "correct" it: stored videos depend on it.
 - **Storage** is private. Browsers upload with a short-lived signed URL; the server inspects a copy before publishing it.

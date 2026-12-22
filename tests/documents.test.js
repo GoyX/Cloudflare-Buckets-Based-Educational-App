@@ -256,6 +256,35 @@ test("changing ids does not cross courses or bypass authentication", async () =>
   assert.equal(crossedReplace.status, 404, "cannot replace a document through another course");
 });
 
+test("the admin can publish a flagged PDF, but not overrule macros or a wrong file", async () => {
+  const a = await admin();
+  const send = async (bytes, filename, body = {}) => {
+    const r = await reserve(a, { filename, size: bytes.length });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    putToR2(r.body.document.id, bytes);
+    return api(a, `/admin/documents/${r.body.document.id}/complete`, body);
+  };
+  const scripted = files.pdfWith("1 0 obj << /S /JavaScript /JS (this.print\\(\\)) >> endobj");
+
+  const refused = await send(scripted, "form.pdf");
+  assert.equal(refused.status, 422);
+  assert.equal(refused.body.waivable, true);
+  assert.match(refused.body.error, /\(JavaScript\)/);
+  assert.equal((await send(scripted, "form.pdf", { trusted: "yes" })).status, 422, "only a real true counts");
+  assert.deepEqual(r2.keys(), [], "nothing is kept from a refusal");
+
+  const accepted = await send(scripted, "form.pdf", { trusted: true });
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
+  assert.equal(accepted.body.document.status, "ready");
+
+  const macros = files.docx([{ name: "word/vbaProject.bin", data: "x" }]);
+  const still = await send(macros, "macros.docx", { trusted: true });
+  assert.equal(still.status, 422);
+  assert.equal(still.body.waivable, undefined);
+  const fake = await send(Buffer.from("MZ not a pdf"), "fake.pdf", { trusted: true });
+  assert.equal(fake.status, 422);
+});
+
 test("course and watch pages list files for enrolled students only; locked rows carry no id or link", async () => {
   const a = await admin();
   const open_ = await upload(a, { title: "Syllabus" });
@@ -269,6 +298,12 @@ test("course and watch pages list files for enrolled students only; locked rows 
   assert.match(watch, new RegExp(`/documents/${open_.id}/content`));
   assert.match(watch, new RegExp(`/documents/${chapterDoc.id}/content`));
   assert.doesNotMatch(watch, new RegExp(lectureDoc.id), "locked: no id anywhere in the page");
+  // one collapsible section holds them all
+  const box = /<details class="chapter attachments">[\s\S]*?<\/details>/.exec(watch);
+  assert.ok(box, "attachments are collapsible");
+  assert.match(box[0], /<summary>\s*<span>المرفقات /);
+  for (const title of ["Syllabus", "Chapter reading", "Slides"]) assert.match(box[0], new RegExp(title));
+  assert.doesNotMatch(watch, /مراجع الدورة/);
   assert.doesNotMatch(watch, /documents\/(files|staging)\//);
   assert.match((await s.get(`/course/${ids.course}`)).text, /Syllabus/);
 

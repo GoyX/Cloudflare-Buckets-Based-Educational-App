@@ -98,10 +98,10 @@ const scanSyntax = (text, state, from = 0, to = text.length) => {
     const next = text[at];
     const isReference = () => matchesAt(REFERENCE, text, at);
     const isDictionary = next === "<" && text[at + 1] === "<";
-    if (key === "JS" && (next === "(" || (next === "<" && !isDictionary) || isReference())) reject("script");
-    if ((key === "S" || key === "obj") && matchesAt(RUNS, text, at)) reject("script");
-    if (key === "XFA" && (next === "[" || isReference())) reject("script");
-    if (key === "Subtype" && matchesAt(RICH, text, at)) reject("script");
+    if (key === "JS" && (next === "(" || (next === "<" && !isDictionary) || isReference())) reject("script", "JavaScript");
+    if ((key === "S" || key === "obj") && matchesAt(RUNS, text, at)) reject("script", text.startsWith("/Launch", at) ? "Launch" : "JavaScript");
+    if (key === "XFA" && (next === "[" || isReference())) reject("script", "XFA");
+    if (key === "Subtype" && matchesAt(RICH, text, at)) reject("script", "Flash");
     if (key === "EF" && match.index >= from && match.index < to && (isDictionary || isReference())) {
       checkAttachment(text, match.index, at, state);
     }
@@ -210,7 +210,7 @@ const inspectStream = async (handle, size, start, before, state) => {
   const inside = unescapeNames(data.toString("latin1"));
   scanSyntax(inside, state);
   // Inside an object stream there is no "obj" keyword before a name stored by itself.
-  if (inside.includes("/Launch") && /\/Launch(?![A-Za-z0-9])/.test(withoutStrings(inside))) reject("script");
+  if (inside.includes("/Launch") && /\/Launch(?![A-Za-z0-9])/.test(withoutStrings(inside))) reject("script", "Launch");
 };
 
 const inspectPdf = async (handle, size) => {
