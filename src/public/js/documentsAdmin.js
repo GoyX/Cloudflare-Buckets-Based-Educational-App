@@ -176,12 +176,23 @@
     renderAll();
   };
 
+  // The picker must be in the page until it answers: iPhone Safari can discard one that
+  // is not, and then the chosen file never arrives.
+  let picker = null;
   const pickFiles = (mount, replaced) => {
-    const input = el("input");
+    if (picker) picker.remove(); // a cancelled picker says nothing, so it is cleared here
+    const input = el("input", "sr-only");
+    picker = input;
     input.type = "file";
     input.accept = replaced ? data.limits.accept.replace(/,\.zip\b/, "") : data.limits.accept;
     input.multiple = !replaced;
-    input.addEventListener("change", () => addFiles(mount, input.files, replaced));
+    input.tabIndex = -1;
+    input.setAttribute("aria-hidden", "true");
+    input.addEventListener("change", () => {
+      addFiles(mount, input.files, replaced);
+      input.remove();
+    });
+    root.append(input);
     input.click();
   };
 
