@@ -171,4 +171,19 @@ const ppt = (records = [], token = 0xe391c05f) => {
 const pdfWith = (...objects) => Buffer.concat([Buffer.from("%PDF-1.7\n"), ...objects.map((o) => Buffer.from(o)), Buffer.from("\n%%EOF\n")]);
 const pdfStream = (dictionary, data) => Buffer.concat([Buffer.from(`9 0 obj << ${dictionary} /Length ${data.length} >> stream\n`), Buffer.from(data), Buffer.from("\nendstream endobj\n")]);
 
-module.exports = { makeZip, pdf, docx, pptx, xlsx, odt, office, compound, doc, xls, ppt, workbook, biff, clickAction, vbaInfo, storedObject, pdfWith, pdfStream };
+/** The stream of an OLE "package": a whole file carried inside a document, under its names. */
+const olePackage = (name, { content = "data", unicodeName } = {}) => {
+  const u32 = (n) => {
+    const b = Buffer.alloc(4);
+    b.writeUInt32LE(n);
+    return b;
+  };
+  const text = (s) => Buffer.from(s + "\0", "latin1");
+  const temp = text("C:\\Temp\\" + name);
+  const parts = [Buffer.from([2, 0]), text(name), text("C:\\Users\\x\\" + name), Buffer.from([0, 0, 3, 0]), u32(temp.length), temp, u32(content.length), Buffer.from(content)];
+  if (unicodeName) parts.push(u32(unicodeName.length), Buffer.from(unicodeName, "utf16le"));
+  const body = Buffer.concat(parts);
+  return Buffer.concat([u32(body.length), body]);
+};
+
+module.exports = { olePackage, makeZip, pdf, docx, pptx, xlsx, odt, office, compound, doc, xls, ppt, workbook, biff, clickAction, vbaInfo, storedObject, pdfWith, pdfStream };

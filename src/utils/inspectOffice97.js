@@ -1,12 +1,13 @@
 /**
  * The binary Office formats (.doc .xls .ppt) and the OLE objects embedded in newer
- * files. Refuses VBA projects, Excel 4.0 macro sheets, packaged files, PowerPoint
- * "run a program / macro" actions and password protection.
+ * files. Refuses VBA projects, Excel 4.0 macro sheets, dangerous packaged files,
+ * PowerPoint "run a program / macro" actions and password protection.
  */
 const zlib = require("zlib");
 const { promisify } = require("util");
 const { reject, readAt } = require("./inspectionError.js");
 const { openCompoundFile, SIGNATURE } = require("./compoundFile.js");
+const { isDangerousName, shownName } = require("./embeddedFiles.js");
 
 const inflate = promisify(zlib.inflate);
 const MAX_STORAGE = 32 * 1024 * 1024; // one decompressed object inside a presentation
@@ -28,16 +29,61 @@ const checkWorkbook = (book) => {
   }
 };
 
+/**
+ * The names a "package" (a whole file wrapped up inside the document) goes by,
+ * or null if it is not laid out as one.
+ */
+const packageNames = (data) => {
+  if (data.length < 2 || data.readUInt16LE(0) !== 2) return null;
+  let at = 2;
+  const text = () => {
+    const end = data.indexOf(0, at);
+    if (end < 0) return null;
+    const value = data.toString("latin1", at, end);
+    at = end + 1;
+    return value;
+  };
+  const label = text();
+  const source = text();
+  if (label === null || source === null || at + 8 > data.length) return null;
+  const length = data.readUInt32LE(at + 4);
+  at += 8;
+  if (at + length + 4 > data.length) return null;
+  const names = [label, source, data.toString("latin1", at, at + length).replace(/\0+$/, "")];
+  at += length;
+  at += 4 + data.readUInt32LE(at); // the file itself
+  if (at > data.length) return null;
+  // Newer writers repeat the names in Unicode after the file.
+  while (at + 4 <= data.length && names.length < 6) {
+    const bytes = data.readUInt32LE(at) * 2;
+    if (at + 4 + bytes > data.length) break;
+    names.push(data.toString("utf16le", at + 4, at + 4 + bytes));
+    at += 4 + bytes;
+  }
+  return names;
+};
+
+const checkPackage = (stream) => {
+  const data = stream.subarray(4); // its length comes first
+  // Paint, sound and MIDI objects keep their own data here: nothing opens as a file.
+  if (/^(BM|RIFF|MThd)/.test(data.toString("latin1", 0, 4))) return;
+  const names = packageNames(data);
+  if (!names) reject("embedded");
+  const bad = names.find(isDangerousName);
+  if (bad !== undefined) reject("embedded", shownName(bad));
+};
+
 /** What any compound file, outer or embedded, must not contain. */
 const checkStorage = async (file) => {
   if (file.entries.some((e) => MACRO_ENTRIES.test(e.name))) reject("macros");
-  if (file.entries.some((e) => e.name.toLowerCase() === PACKAGE_ENTRY)) reject("embedded");
   let read = 0;
   for (const entry of file.entries) {
-    if (entry.type !== 2 || !/^(workbook|book)$/i.test(entry.name)) continue;
+    if (entry.type !== 2) continue;
+    const check = /^(workbook|book)$/i.test(entry.name) ? checkWorkbook : entry.name.toLowerCase() === PACKAGE_ENTRY ? checkPackage : null;
+    if (!check) continue;
     read += entry.size;
     if (read > file.size) reject("corrupt"); // real streams do not overlap
-    checkWorkbook(await file.read(entry));
+    check(await file.read(entry));
   }
 };
 

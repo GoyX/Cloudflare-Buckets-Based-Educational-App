@@ -26,10 +26,13 @@
   They apply to **files only, not video playback**.
 - **ZIP files** are unpacked in the admin's browser (no server cost) and each file inside is uploaded and checked on
   its own; the server never accepts an archive. Limits: 100 files, 500 MB unpacked, password-protected ones refused.
-- **Content checks** refuse macros (including old `.doc/.xls/.ppt`), PowerPoint "run program" actions, packaged files,
-  PDF scripts, launch actions, forms that script and attachments, and CSV cells a spreadsheet would execute. A refused
+- **Content checks** refuse macros (including old `.doc/.xls/.ppt`), PowerPoint "run program" actions,
+  PDF scripts, launch actions, forms that script, and CSV cells a spreadsheet would execute. A refused
   PDF can usually be re-saved with "Print to PDF". Files are inspected one at a time to spare a small server.
   These are structural checks, not antivirus.
+  Files carried inside a PDF or Office document (attachments, "package" objects) are judged by name: programs,
+  scripts, web pages, archives and old or macro-enabled Office files are refused and named in the message; other
+  attachments (print settings, data, pictures) are allowed and are not themselves inspected.
 - **Fix:** with the bucket name on the end of `R2_ENDPOINT`, document uploads failed after reaching 100% (`NoSuchKey`),
   as did the cleanup job. Both now work with the setting unchanged. Do not "correct" it: stored videos depend on it.
 - **Storage** is private. Browsers upload with a short-lived signed URL; the server inspects a copy before publishing it.
