@@ -62,7 +62,7 @@
       <a class="plate hero-plate" href="/course/<%= latest._id %>">
         <div class="cover">
           <svg class="i cover-ph" aria-hidden="true"><use href="#i-book"/></svg>
-          <% if (latest.thumbnail) { %><img src="/uploads/<%= latest.thumbnail %>" alt="" fetchpriority="high" decoding="async" data-cover /><% } %>
+          <img src="<%= coverSrc(latest.thumbnail) %>" alt="" fetchpriority="high" decoding="async" data-cover />
         </div>
         <div class="plate-body">
           <span class="badge badge-brand" style="justify-self:start">أحدث دورة</span>

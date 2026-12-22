@@ -305,8 +305,8 @@
     }
   }
   /* ---------- course cover that fails to load: fall back to the placeholder ---------- */
-  // Thumbnails live on the server's disk, so after a redeploy some can be
-  // missing (404). The placeholder icon sits behind every <img data-cover>.
+  // The server answers a missing cover with the built-in one; this covers a failed
+  // request. The placeholder icon sits behind every <img data-cover>.
   var hideBroken = function (img) {
     if (img && img.hasAttribute && img.hasAttribute("data-cover")) img.classList.add("is-broken");
   };

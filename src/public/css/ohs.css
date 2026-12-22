@@ -2367,3 +2367,104 @@ body[data-mode="theatre"] .avatar {
 .lv-info b {
   color: var(--brand-text);
 }
+
+/* ---------- notifications ---------- */
+.bell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  color: var(--ink-2);
+}
+.bell[aria-current="page"] {
+  color: var(--brand-text);
+  background: var(--brand-tint);
+}
+.bell-badge {
+  position: absolute;
+  top: 0.25rem;
+  inset-inline-end: 0.125rem;
+  min-width: 1.125rem;
+  height: 1.125rem;
+  padding: 0 0.3125rem;
+  border-radius: 999px;
+  background: var(--danger-text);
+  color: var(--surface);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1.125rem;
+  text-align: center;
+}
+.push-prompt {
+  padding-top: 0.75rem;
+}
+.push-prompt .btn {
+  margin-top: 0.5rem;
+}
+.notif-head h1 {
+  font-size: clamp(1.5rem, 1.1rem + 1.6vw, 2.125rem);
+}
+.push-panel [data-state] {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+.push-panel [data-push-note]:empty {
+  display: none;
+}
+.notif-list {
+  display: grid;
+  gap: 0.625rem;
+}
+.notif {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.875rem;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+  color: var(--ink);
+}
+.notif.is-unread {
+  background: var(--brand-tint);
+}
+.notif-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--brand-text);
+}
+.notif.is-unread .notif-icon {
+  background: var(--surface);
+}
+.notif-title,
+.notif-body,
+.notif time {
+  display: block;
+  overflow-wrap: anywhere;
+  /* right, not start: a title beginning in English is dir="auto" left-to-right, in a right-to-left list */
+  text-align: right;
+}
+.notif-title {
+  font-weight: 600;
+}
+.notif-body {
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+  white-space: pre-line;
+}
+.notif-dot {
+  flex: none;
+  width: 0.625rem;
+  height: 0.625rem;
+  margin-top: 0.5rem;
+  border-radius: 50%;
+  background: var(--brand);
+}

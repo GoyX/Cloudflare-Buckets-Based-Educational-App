@@ -14,7 +14,7 @@
       <section class="mine" aria-label="الدورة">
         <div class="cover">
           <svg class="i cover-ph" aria-hidden="true"><use href="#i-book"/></svg>
-          <% if (course.thumbnail) { %><img src="/uploads/<%= course.thumbnail %>" alt="" data-cover /><% } %>
+          <img src="<%= coverSrc(course.thumbnail) %>" alt="" data-cover />
         </div>
         <div class="grow">
           <h2 style="font-size:1.0625rem;line-height:1.5"><%= course.title %></h2>

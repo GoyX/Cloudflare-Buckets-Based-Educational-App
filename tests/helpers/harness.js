@@ -34,6 +34,8 @@ function setup(extraEnv = {}) {
     Block: new FakeModel("Block"),
     Counter: new FakeModel("Counter"),
     CourseDocument: new FakeModel("CourseDocument", { uniqueTogether: [["videoId", "slot"]], timestamps: true }),
+    Notification: new FakeModel("Notification", { timestamps: true }),
+    PushSubscription: new FakeModel("PushSubscription", { unique: ["endpoint"], timestamps: true }),
   };
   const inject = (rel, exportsObj) => {
     const file = require.resolve(path.join(SRC, rel));
@@ -49,6 +51,8 @@ function setup(extraEnv = {}) {
   inject("models/block.js", models.Block);
   inject("models/counter.js", models.Counter);
   inject("models/courseDocument.js", models.CourseDocument);
+  inject("models/notification.js", models.Notification);
+  inject("models/pushSubscription.js", models.PushSubscription);
   inject("utils/db.js", async () => ({}));
 
   const mailer = require(path.join(SRC, "utils/nodemailer.js"));

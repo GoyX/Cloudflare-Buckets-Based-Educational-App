@@ -3,15 +3,16 @@ const assert = require("node:assert/strict");
 const { setup, start } = require("./helpers/harness.js");
 const env = setup();
 
-test("/sw.js is a self-removing worker (cleans up leftovers from earlier test builds) and is never cached", async () => {
+test("/sw.js handles push only: never cached, never intercepts requests, clears old caches", async () => {
   const c = await start(env.app);
   const r = await c.get("/sw.js");
   assert.equal(r.status, 200);
   assert.equal(r.headers.get("cache-control"), "no-store");
   assert.match(r.headers.get("content-type"), /javascript/);
-  assert.match(r.text, /registration\.unregister\(\)/);
-  assert.match(r.text, /caches\.delete/);
-  assert.doesNotMatch(r.text, /addEventListener\("fetch"/, "must never intercept requests");
+  assert.match(r.text, /addEventListener\("push"/);
+  assert.match(r.text, /caches\.delete/); // leftovers of an earlier test build
+  assert.doesNotMatch(r.text, /addEventListener\(\s*["']fetch["']|onfetch/, "must never intercept requests");
+  assert.doesNotMatch(r.text, /caches\.open|cache\.put|cache\.add/);
   await c.close();
 });
 

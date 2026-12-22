@@ -4,6 +4,7 @@ const connectDB = require("../utils/db.js");
 const Course = require("../models/course.js");
 const User = require("../models/user.js");
 const documents = require("../utils/documentStore.js");
+const notifications = require("../utils/notifications.js");
 
 const validateObjectId = (id) => mongoose.isValidObjectId(id);
 
@@ -310,6 +311,7 @@ const courseManagePOST = async (req, res) => {
       });
     }
 
+    notifications.lectureAdded({ courseId, videoId: String(newVideoId), title: String(videoTitle), actorEmail: req.user.data });
     res.locals.created = { courseId, chapterId, videoId: String(newVideoId) };
     return res.redirect(`/manage/${courseId}`);
   } catch (error) {

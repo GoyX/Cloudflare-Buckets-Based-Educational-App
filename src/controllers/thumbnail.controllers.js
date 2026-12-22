@@ -1,10 +1,16 @@
 const { pipeline } = require("stream");
 const { getConfig } = require("../config");
 const { getObjectStream, isNotFoundError, isTransientError } = require("../utils/videoDelivery.js");
-const { FILE_RE, THUMB_CACHE_CONTROL, thumbKey } = require("../utils/storageEngine.js");
+const { FILE_RE, STORED_NAME_RE, DEFAULT_COVER_FILE, THUMB_CACHE_CONTROL, thumbKey } = require("../utils/storageEngine.js");
+
+/** A cover that no longer exists anywhere: show the built-in one instead of a broken image. */
+const sendDefaultCover = (res) => {
+  res.set("Cache-Control", "public, max-age=300");
+  res.sendFile(DEFAULT_COVER_FILE, { cacheControl: false });
+};
 
 /**
- * GET /uploads/:name  (R2 thumbnail mode only)
+ * GET /uploads/:name  (files express.static did not find on the local disk)
  *
  * Mounted right after express.static, so a file that still exists on the local
  * disk (legacy thumbnails, development) is served by static as before and only
@@ -12,10 +18,10 @@ const { FILE_RE, THUMB_CACHE_CONTROL, thumbKey } = require("../utils/storageEngi
  * names are 128-bit random and only course cards reference them.
  */
 const thumbnailGET = async (req, res, next) => {
-  if (getConfig().thumbnailStorage !== "r2") return next();
-
   const { name } = req.params;
-  if (!FILE_RE.test(name)) return res.sendStatus(404);
+  if (!STORED_NAME_RE.test(name)) return next();
+  // Only webp covers were ever written to R2.
+  if (getConfig().thumbnailStorage !== "r2" || !FILE_RE.test(name)) return sendDefaultCover(res);
 
   try {
     const { stream, contentLength } = await getObjectStream(thumbKey(name));
@@ -26,7 +32,7 @@ const thumbnailGET = async (req, res, next) => {
       if (err && err.code !== "ERR_STREAM_PREMATURE_CLOSE") console.error("thumbnail stream error:", err);
     });
   } catch (error) {
-    if (isNotFoundError(error)) return res.status(404).type("text/plain").send("Not found");
+    if (isNotFoundError(error)) return sendDefaultCover(res);
     console.error(`thumbnailGET: ${(error && (error.name || error.code)) || "unknown"}`);
     if (res.headersSent) return res.end();
     // Short, explicit no-cache: a transient R2 failure must not be remembered by the browser.

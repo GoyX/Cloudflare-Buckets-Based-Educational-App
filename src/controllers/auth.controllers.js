@@ -8,6 +8,7 @@ const connectDB = require("../utils/db.js");
 const User = require("../models/user.js");
 const Otp = require("../models/otp.js");
 const sessionManager = require("../utils/sessionManager.js");
+const notifications = require("../utils/notifications.js");
 const rateLimit = require("../utils/rateLimit.js");
 const crypto = require("crypto");
 const { randomToken, sha256Hex, randomInt } = require("../utils/tokens.js");
@@ -679,6 +680,7 @@ const logout = async (req, res) => {
   try {
     if (req.user && req.user.sessionId) {
       await sessionManager.revokeSession(req.user.sessionId);
+      await notifications.forgetSession(req.user.sessionId); // this device stops receiving
     }
   } catch (error) {
     console.error("logout session revoke failed:", error);

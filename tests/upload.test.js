@@ -59,42 +59,40 @@ const courseForm = async (c, { thumb, csrf = true, mime = "image/png" } = {}) =>
   return fetch(c.base + "/admin/add-course", { method: "POST", body: fd, headers: { cookie: c.cookieHeader() }, redirect: "manual" });
 };
 
-test("add-course end to end: valid upload creates course + optimized files", async () => {
+test("add-course end to end: a course is created without a cover", async () => {
   const c = await adminClient();
-  const res = await courseForm(c, { thumb: await png() });
+  const before = files();
+  const res = await courseForm(c);
   assert.equal(res.status, 302);
   assert.equal(models.Course.docs.length, 1);
-  assert.match(models.Course.docs[0].thumbnail, /\.webp$/);
-  assert.equal(files().length >= 2, true);
+  assert.equal(models.Course.docs[0].thumbnail, undefined);
   assert.equal(models.Course.docs[0].chapters[0].videos[0].videoId, "55555555-5555-4555-8555-555555555555");
+  assert.deepEqual(files(), before);
+  const page = await c.get("/admin/add-course");
+  assert.doesNotMatch(page.text, /name="thumbnail"|id="thumbnail"/, "no cover field on the form");
+  assert.match((await c.get("/admin/courses")).text, /src="\/images\/course-cover\.svg"/);
   await c.close();
 });
 
-test("add-course rejects: missing CSRF, non-image bytes, wrong MIME - and leaves no files behind", async () => {
-  const before = files().length;
+test("add-course refuses any uploaded file, and still requires the CSRF token", async () => {
   const c = await adminClient();
   const count = models.Course.docs.length;
-  assert.equal((await courseForm(c, { thumb: await png(), csrf: false })).status, 403);
-  assert.ok([200, 400].includes((await courseForm(c, { thumb: Buffer.from("not an image"), mime: "image/png" })).status), "form re-rendered with an error");
-  assert.ok([200, 400].includes((await courseForm(c, { thumb: Buffer.from("x"), mime: "text/html" })).status));
-  assert.ok([200, 400].includes((await courseForm(c, {})).status), "thumbnail required");
+  const before = files();
+  assert.equal((await courseForm(c, { csrf: false })).status, 403);
+  for (const thumb of [await png(), Buffer.from("not an image"), Buffer.alloc(6 * 1024 * 1024, 1)]) {
+    assert.equal((await courseForm(c, { thumb })).status, 400);
+  }
   assert.equal(models.Course.docs.length, count);
-  assert.equal(files().length, before, "validation failures write nothing to disk");
+  assert.deepEqual(files(), before, "nothing is written to disk");
   await c.close();
 });
 
-test("oversized upload is refused with 413", async () => {
+test("deleting a course removes an existing cover", async () => {
   const c = await adminClient();
-  const res = await courseForm(c, { thumb: Buffer.alloc(5 * 1024 * 1024 + 10, 1) });
-  assert.equal(res.status, 413);
-  await c.close();
-});
-
-test("deleting a course removes its generated thumbnails", async () => {
-  const c = await adminClient();
-  const res = await courseForm(c, { thumb: await png(400, 300) });
-  assert.equal(res.status, 302);
+  const { saveThumbnail } = require(path.join(env.src, "utils/storageEngine.js"));
+  assert.equal((await courseForm(c)).status, 302);
   const doc = models.Course.docs[models.Course.docs.length - 1];
+  doc.thumbnail = await saveThumbnail({ buffer: await png(400, 300) }, "t"); // a course from before
   assert.ok(files().includes(doc.thumbnail));
   const del = await c.post(`/admin/courses/${doc._id}/delete`, { form: {} });
   assert.equal(del.status, 302);

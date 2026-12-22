@@ -60,12 +60,6 @@
           </div>
         </fieldset>
 
-        <div class="field">
-          <label for="thumbnail">غلاف الدورة</label>
-          <input type="file" name="thumbnail" id="thumbnail" accept="image/*" class="input" required>
-          <span class="hint">JPEG أو PNG أو WebP، حتى 5 MB.</span>
-        </div>
-
         <% const rules = documentLimits(); %>
         <div id="doc-rules" hidden data-rules="<%= JSON.stringify(rules) %>"></div>
         <% if (!rules.disabledReason) { %>

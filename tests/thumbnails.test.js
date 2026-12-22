@@ -65,13 +65,30 @@ test("thumbnails (r2 mode): /uploads/<name> streams from R2 to anyone, with long
   await c.close();
 });
 
-test("thumbnails (r2 mode): unknown or malformed names are 404 and never reach R2", async () => {
+test("thumbnails (r2 mode): malformed names are 404 and never reach R2", async () => {
   const c = await start(env.app);
   const before = sent.length;
-  assert.equal((await c.get(`/uploads/${"a".repeat(32)}.webp`)).status, 404);
   assert.equal((await c.get("/uploads/..%2F..%2Fetc%2Fpasswd")).status, 404);
   assert.equal((await c.get("/uploads/x.webp")).status, 404);
-  assert.equal(sent.length - before, 1, "only the well-formed name was looked up");
+  assert.equal((await c.get("/uploads/x.jpg")).status, 404);
+  assert.equal(sent.length, before);
+  await c.close();
+});
+
+test("a cover that no longer exists shows the built-in one, including the old jpg names", async () => {
+  const c = await start(env.app);
+  const before = sent.length;
+  for (const name of [`${"a".repeat(32)}.webp`, `${"b".repeat(32)}-480.webp`, "86668193b3c428b0497a242e579d3664.jpg", "c60ded0026abac705df3950b8c48fbcd.png"]) {
+    const res = await c.get(`/uploads/${name}`);
+    assert.equal(res.status, 200, name);
+    assert.match(res.headers.get("content-type"), /image\/svg\+xml/, name);
+    assert.doesNotMatch(res.headers.get("cache-control"), /immutable/, name);
+  }
+  assert.equal(sent.length - before, 2, "only webp names can be in R2");
+  assert.equal((await c.get("/images/course-cover.svg")).status, 200);
+  const { coverSrc } = S("utils/storageEngine.js");
+  assert.equal(coverSrc(undefined), "/images/course-cover.svg");
+  assert.equal(coverSrc("abc.webp"), "/uploads/abc.webp");
   await c.close();
 });
 

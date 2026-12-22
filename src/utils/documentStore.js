@@ -17,6 +17,7 @@ const CourseDocument = require("../models/courseDocument.js");
 const r2 = require("./videoDelivery.js");
 const scanner = require("./documentScanner.js");
 const logger = require("./logger.js");
+const notifications = require("./notifications.js");
 const { inspectFile } = require("./documentInspector.js");
 const { HttpError } = require("./httpError.js");
 const { getConfig } = require("../config");
@@ -265,6 +266,7 @@ const reserveUpload = async (input, userId) => {
     status: "pending",
     published: input.published !== false,
     locked: false,
+    announce: "new",
     revision: 0,
     uploadedBy: userId,
   };
@@ -363,6 +365,7 @@ const publishReplacement = async (claim, fields) => {
           size: claim.size,
           originalName: claim.originalName,
           uploadedBy: claim.uploadedBy,
+          announce: previous.announce || "updated", // never told about it: it is still new to them
           ...fields,
         },
         $inc: { revision: 1 },
@@ -382,7 +385,7 @@ const publishReplacement = async (claim, fields) => {
 };
 
 /** The browser says the PUT finished. Trust nothing: verify, inspect, then publish. */
-const completeUpload = async (documentId) => {
+const completeUpload = async (documentId, actorEmail) => {
   requireId(documentId);
   const claim = await CourseDocument.findOneAndUpdate(
     { _id: documentId, status: "pending" },
@@ -431,6 +434,7 @@ const completeUpload = async (documentId) => {
 
     const fields = { checksum: temp.checksum, scan };
     const doc = claim.replaces ? await publishReplacement(claim, fields) : await publishNew(claim, fields);
+    notifications.documentsChanged(claim.courseId, actorEmail);
     return adminView(doc);
   } catch (error) {
     if (error.permanent) {
@@ -450,7 +454,7 @@ const completeUpload = async (documentId) => {
 };
 
 // ---------------------------------------------------------------- management
-const updateDocument = async (documentId, input) => {
+const updateDocument = async (documentId, input, actorEmail) => {
   requireId(documentId);
   const { revision } = input;
   if (!Number.isInteger(revision)) throw new HttpError(400, "طلب غير صالح");
@@ -472,7 +476,10 @@ const updateDocument = async (documentId, input) => {
     { $set: changes, $inc: { revision: 1 } },
     { new: true },
   ).lean();
-  if (doc) return doc;
+  if (doc) {
+    if (changes.published === true || changes.locked === false) notifications.documentsChanged(doc.courseId, actorEmail);
+    return doc;
+  }
   if (await CourseDocument.exists({ _id: documentId, status: "ready" })) {
     throw new HttpError(409, "عدّل مشرف آخر هذا الملف. حُدّثت القائمة، أعد المحاولة.");
   }
@@ -497,7 +504,7 @@ const reorder = async (input) => {
 };
 
 /** Lock or unlock the documents of a whole course, chapter or lecture. */
-const setLock = async (input) => {
+const setLock = async (input, actorEmail) => {
   const courseId = requireId(input.courseId);
   const chapterId = optionalId(input.chapterId);
   const videoId = optionalId(input.videoId);
@@ -517,6 +524,7 @@ const setLock = async (input) => {
   } else {
     await Course.updateOne({ _id: courseId }, { $set: { documentsLocked: locked } });
   }
+  if (!locked) notifications.documentsChanged(courseId, actorEmail);
 };
 
 // ---------------------------------------------------------------- cleanup

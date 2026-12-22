@@ -40,6 +40,9 @@ const courseDocumentSchema = new mongoose.Schema(
     slot: { type: Number, min: 0, max: MAX_PER_LECTURE - 1 },
     revision: { type: Number, default: 0 }, // optimistic concurrency for edits
     scan: { type: String, enum: ["clean", "not_scanned"] },
+    // Students have not been told about this file yet. Removed once they have, which
+    // happens when it is finished, published and not locked.
+    announce: { type: String, enum: ["new", "updated"] },
     uploadedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
 
     // Set on a pending upload that will replace the file of an existing document.
@@ -52,6 +55,7 @@ const courseDocumentSchema = new mongoose.Schema(
 courseDocumentSchema.index({ courseId: 1, status: 1, sortOrder: 1 });
 courseDocumentSchema.index({ status: 1, updatedAt: 1 });
 courseDocumentSchema.index({ objectKey: 1 });
+courseDocumentSchema.index({ courseId: 1, announce: 1 }, { partialFilterExpression: { announce: { $exists: true } } });
 courseDocumentSchema.index(
   { videoId: 1, slot: 1 },
   { unique: true, partialFilterExpression: { slot: { $exists: true } } },

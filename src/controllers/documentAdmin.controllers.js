@@ -61,13 +61,13 @@ const uploadsPOST = api(async (req, res) => {
 });
 
 const completePOST = api(async (req, res) => {
-  const document = await documents.completeUpload(req.params.documentId);
+  const document = await documents.completeUpload(req.params.documentId, actor(req));
   audit(req, "admin.document_published", { documentId: document.id });
   res.json({ document });
 });
 
 const updatePOST = api(async (req, res) => {
-  const doc = await documents.updateDocument(req.params.documentId, body(req));
+  const doc = await documents.updateDocument(req.params.documentId, body(req), actor(req));
   const changed = ["title", "description", "locked", "published"].filter((k) => body(req)[k] !== undefined);
   audit(req, "admin.document_updated", { documentId: String(doc._id), changed, locked: doc.locked, published: doc.published });
   res.json({ document: documents.adminView(doc) });
@@ -86,7 +86,7 @@ const reorderPOST = api(async (req, res) => {
 });
 
 const locksPOST = api(async (req, res) => {
-  await documents.setLock(body(req));
+  await documents.setLock(body(req), actor(req));
   const { courseId, chapterId, videoId, locked } = body(req);
   audit(req, "admin.document_lock_changed", { courseId, chapterId, videoId, locked });
   res.json({ ok: true });
