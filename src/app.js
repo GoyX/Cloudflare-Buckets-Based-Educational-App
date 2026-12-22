@@ -55,6 +55,7 @@ app.set("view engine", "ejs");
 // Templates live OUTSIDE the static root (they used to be downloadable at /views/*.ejs).
 app.set("views", path.join(__dirname, "views"));
 app.locals.thumbAttrs = require("./utils/storageEngine.js").thumbAttrs;
+app.locals.documentIcon = require("./utils/documentTypes.js").iconFor;
 app.locals.csrfToken = ""; // overridden per request by the CSRF middleware
 
 // Cache-busting URLs for the shared CSS/JS: asset("/styles/build.css") ->
@@ -116,14 +117,17 @@ app.use(requestContext);
 
 app.use(securityHeaders(config));
 
-// HTML, CSS and JS shrink by ~70-80%. Video segments are skipped: they are
-// already compressed and must not be delayed.
+// Video segments and course documents are served byte for byte: compressing them would
+// delay video and break Content-Length / Range for downloads. Both routes also skip the
+// page-only middleware below and have their own limits.
+const isMedia = (req) => req.path.startsWith("/stream/") || req.path.startsWith("/documents/");
+
+// HTML, CSS and JS shrink by ~70-80%.
 app.use(
   compression({
     threshold: 1024,
     brotli: { params: { [require("zlib").constants.BROTLI_PARAM_QUALITY]: 4 } },
-    filter: (req, res) =>
-      !req.path.startsWith("/stream/") && compression.filter(req, res),
+    filter: (req, res) => !isMedia(req) && compression.filter(req, res),
   }),
 );
 
@@ -185,9 +189,9 @@ app.use((req, res, next) => {
 // extended:false => flat key/value pairs only (no qs nested-object parsing)
 app.use(express.urlencoded({ extended: false, limit: "256kb", parameterLimit: 5000 }));
 app.use(rejectOperatorInjection);
-app.use((req, res, next) => (req.path.startsWith("/stream/") || req.path === "/healthz" ? next() : csrf.middleware(req, res, next)));
+app.use((req, res, next) => (isMedia(req) || req.path === "/healthz" ? next() : csrf.middleware(req, res, next)));
 app.use((req, res, next) =>
-  req.path.startsWith("/stream/")
+  isMedia(req)
     ? next()
     : limit({ name: "global", max: 600, windowMs: 60 * 1000, enabled: config.security.rateLimitEnabled })(req, res, next),
 );
@@ -318,6 +322,7 @@ const start = () => {
       server.keepAliveTimeout = 65 * 1000;
       server.headersTimeout = 66 * 1000;
       counter.start && counter.start();
+      require("./utils/documentStore.js").startCleanup();
       // Deploys and restarts send SIGTERM: finish what's in flight, save the
       // pending view count, then exit.
       let shuttingDown = false;

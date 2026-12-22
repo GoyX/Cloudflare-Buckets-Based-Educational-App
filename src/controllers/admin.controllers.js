@@ -9,6 +9,7 @@ const appStatus = require("../utils/appStatus.js");
 const SupportTicket = require("../models/supportTicket.js");
 const logger = require("../utils/logger.js");
 const { saveThumbnail, deleteThumbnail } = require("../utils/storageEngine.js");
+const documents = require("../utils/documentStore.js");
 const actor = (req) => (req.user && req.user.data) || "unknown";
 
 // One place renders the dashboard so every state (search result, errors,
@@ -355,7 +356,11 @@ const deleteCoursePOST = async (req, res) => {
       { courses: courseId },
       { $pull: { courses: new mongoose.Types.ObjectId(courseId) } },
     );
-    if (deleted) await deleteThumbnail(deleted.thumbnail);
+    if (deleted) {
+      await deleteThumbnail(deleted.thumbnail);
+      // A failure here must not fail the deletion: the hourly cleanup finds orphaned documents.
+      await documents.purge({ courseId }).catch((err) => logger.warn("documents.purge_failed", { courseId, err }));
+    }
     logger.audit("admin.course_deleted", { requestId: req.id, admin: actor(req), courseId, outcome: deleted ? "success" : "not_found" });
 
     return res.redirect("/admin/courses");

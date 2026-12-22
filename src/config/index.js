@@ -53,8 +53,17 @@ function loadConfig(env = process.env) {
     }
   }
 
+  // Course documents. Video segments may be published through an R2 custom domain, and such a
+  // domain exposes the WHOLE bucket. Documents are not encrypted, so they must never share it.
+  const documentsBucket = env.R2_DOCUMENTS_BUCKET || env.R2_BUCKET || "";
+  const videoBucketIsPublic = !!(env.R2_PUBLIC_BASE_URL || "").trim();
+  const documentsBucketIsPrivate = !(videoBucketIsPublic && documentsBucket === (env.R2_BUCKET || ""));
+
   const errors = [];
   const warnings = [];
+  if (!documentsBucketIsPrivate) {
+    warnings.push("R2_DOCUMENTS_BUCKET: R2_PUBLIC_BASE_URL makes the video bucket public, so course document uploads are disabled until R2_DOCUMENTS_BUCKET names a separate private bucket");
+  }
   const require_ = (name, ok, msg) => {
     if (ok) return;
     (isProd ? errors : warnings).push(`${name}: ${msg}`);
@@ -108,6 +117,19 @@ function loadConfig(env = process.env) {
       endpoint: r2Endpoint,
       publicBaseUrl: r2PublicBaseUrl,
       uploadUrlTtlSeconds: toInt(env.R2_UPLOAD_URL_TTL_SECONDS, 7200),
+    }),
+    documents: Object.freeze({
+      bucket: documentsBucket,
+      bucketIsPrivate: documentsBucketIsPrivate,
+      maxBytes: Math.max(1, toInt(env.DOCUMENT_MAX_MB, 100)) * 1024 * 1024,
+      uploadUrlTtlSeconds: toInt(env.DOCUMENT_UPLOAD_URL_TTL_SECONDS, 900),
+      pendingTtlMs: Math.max(10, toInt(env.DOCUMENT_PENDING_TTL_MINUTES, 360)) * 60 * 1000,
+      disabledTypes: Object.freeze(
+        String(env.DOCUMENT_DISABLED_TYPES || "").toLowerCase().split(",").map((t) => t.trim()).filter(Boolean),
+      ),
+      clamavHost: env.CLAMAV_HOST || "",
+      clamavPort: toInt(env.CLAMAV_PORT, 3310),
+      scanRequired: toBool(env.DOCUMENT_SCAN_REQUIRED, false),
     }),
     mail: Object.freeze({
       resendApiKey: env.RESEND_API_KEY || "",

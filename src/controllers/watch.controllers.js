@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const connectDB = require("../utils/db.js");
 const Course = require("../models/course.js");
 const User = require("../models/user.js");
+const documents = require("../utils/documentStore.js");
 
 const watchGET = async (req, res) => {
   try {
@@ -33,7 +34,8 @@ const watchGET = async (req, res) => {
       User.findOne({ email: req.user.data }, "courses").lean(),
       Course.findById(
         courseId,
-        "title chapters._id chapters.chapTitle chapters.videos._id chapters.videos.title chapters.videos.videoId chapters.videos.durationSeconds",
+        "title documentsLocked chapters._id chapters.chapTitle chapters.documentsLocked " +
+          "chapters.videos._id chapters.videos.title chapters.videos.videoId chapters.videos.durationSeconds chapters.videos.documentsLocked",
       ).lean(),
     ]);
 
@@ -115,8 +117,15 @@ const watchGET = async (req, res) => {
         ? lessons[currentIndex + 1]
         : null;
 
+    // The files list must never take the player down with it.
+    const files = await documents.listForStudent(course).catch((error) => {
+      console.error("watchGET files error:", error);
+      return null;
+    });
+
     return res.render("watch", {
       css: "watch.css",
+      files,
       course,
       currentVideo,
       currentChapter,

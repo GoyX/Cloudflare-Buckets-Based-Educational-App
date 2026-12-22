@@ -3,6 +3,7 @@ const { validationResult } = require("express-validator");
 const connectDB = require("../utils/db.js");
 const Course = require("../models/course.js");
 const User = require("../models/user.js");
+const documents = require("../utils/documentStore.js");
 
 const validateObjectId = (id) => mongoose.isValidObjectId(id);
 
@@ -70,7 +71,8 @@ const courseGET = async (req, res) => {
       Course.findById(
         courseId,
         "title description price learnPoint thumbnail students lang hours lecturesNumber " +
-          "chapters._id chapters.chapTitle chapters.videos._id chapters.videos.title chapters.videos.durationSeconds",
+          "chapters._id chapters.chapTitle chapters.videos._id chapters.videos.title chapters.videos.durationSeconds " +
+          "documentsLocked chapters.documentsLocked chapters.videos.documentsLocked",
       ).lean(),
       req.user
         ? User.findOne({ email: req.user.data }, "courses").lean()
@@ -89,8 +91,17 @@ const courseGET = async (req, res) => {
       ? userDoc.courses.some((id) => id.toString() === courseId)
       : false;
 
+    // Files are listed for enrolled students only, and never break the page.
+    const files = userOwns
+      ? await documents.listForStudent(course).catch((error) => {
+          console.error("courseGET files error:", error);
+          return null;
+        })
+      : null;
+
     return res.render("course", {
       css: "course.css",
+      files,
       course,
       user: req.user,
       userOwns,
@@ -380,10 +391,16 @@ const deleteVideoPOST = async (req, res) => {
       });
     }
 
-    await Course.findOneAndUpdate(
+    const updated = await Course.findOneAndUpdate(
       { _id: courseId, "chapters._id": chapterId },
       { $pull: { "chapters.$.videos": { _id: videoId } } },
     );
+    if (updated) {
+      // chapterId is part of the filter: a mismatched pair must not remove another lecture's files.
+      await documents
+        .purge({ courseId, chapterId, videoId })
+        .catch((err) => console.error("lecture documents purge failed:", err.message));
+    }
 
     return res.redirect(`/manage/${courseId}`);
   } catch (error) {

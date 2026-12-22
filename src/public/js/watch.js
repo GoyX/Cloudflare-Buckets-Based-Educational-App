@@ -238,6 +238,8 @@
       if (!nextUrl) return;
       var box = document.getElementById("autonext");
       if (box && !box.checked) return;
+      // Moving on would cancel a file that is still downloading.
+      if (window.OHS && window.OHS.downloads && window.OHS.downloads.busy()) return;
       if (!overlay) return;
 
       var left = 5;

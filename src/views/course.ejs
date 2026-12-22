@@ -67,6 +67,13 @@
         </section>
         <% } %>
 
+        <% if (files && files.course.length) { %>
+        <section aria-labelledby="files-title">
+          <h2 class="section-title" id="files-title">ملفات الدورة</h2>
+          <%- include("./partials/documentList.ejs", { docs: files.course }) %>
+        </section>
+        <% } %>
+
         <% if (chapters.length > 0) { %>
         <section aria-labelledby="outline-title">
           <div class="between">
@@ -109,6 +116,12 @@
                 </li>
                 <% }) %>
               </ul>
+              <% if (files && files.chapters[String(chapter._id)]) { %>
+              <div class="chapter-files">
+                <p class="label">ملفات الفصل</p>
+                <%- include("./partials/documentList.ejs", { docs: files.chapters[String(chapter._id)] }) %>
+              </div>
+              <% } %>
             </details>
             <% }) %>
           </div>
@@ -117,5 +130,6 @@
       </div>
     </div>
   </main>
+  <% if (files && files.total) { %><script src="<%= asset('/js/downloads.js') %>" defer></script><% } %>
 </body>
 </html>

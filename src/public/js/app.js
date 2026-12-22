@@ -325,6 +325,19 @@
     if (message && !window.confirm(message)) e.preventDefault();
   });
 
+  /* ---------- signing out: tell every tab to drop its downloads ---------- */
+  document.addEventListener("submit", function (e) {
+    var form = e.target;
+    if (e.defaultPrevented || !form || form.getAttribute("action") !== "/logout") return;
+    try {
+      if (window.OHS.downloads) window.OHS.downloads.cancelAll();
+      if (window.BroadcastChannel) new BroadcastChannel("ohs-session").postMessage("logout");
+    } catch (err) {
+      /* signing out must go ahead regardless */
+    }
+    store.set("ohs:v1:logout", Date.now()); // reaches tabs without BroadcastChannel
+  });
+
   /* ---------- dismissible tip (install hint) ---------- */
   var tip = document.querySelector("[data-dismissible]");
   if (tip) {

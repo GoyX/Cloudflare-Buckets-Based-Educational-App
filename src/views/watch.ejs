@@ -88,6 +88,20 @@
             <p>ستظهر الدروس هنا فور إضافتها.</p>
           </div>
         <% } %>
+
+        <%
+          const fileGroups = !files ? [] : [
+            { id: "files-lecture", label: "ملفات المحاضرة", docs: currentVideo && files.lectures[String(currentVideo._id)] },
+            { id: "files-chapter", label: "ملفات الفصل", docs: currentChapter && files.chapters[String(currentChapter._id)] },
+            { id: "files-course", label: "مراجع الدورة", docs: files.course.length ? files.course : null },
+          ].filter((group) => group.docs);
+        %>
+        <% fileGroups.forEach((group) => { %>
+        <section class="resources" aria-labelledby="<%= group.id %>">
+          <h2 class="resources-title" id="<%= group.id %>"><%= group.label %></h2>
+          <%- include("./partials/documentList.ejs", { docs: group.docs }) %>
+        </section>
+        <% }) %>
       </section>
 
       <aside aria-label="محتوى الدورة" class="lessons-panel">
@@ -131,6 +145,7 @@
   </main>
   <script type="module" src="/js/vendor/videojs/video.js"></script>
   <script type="module" src="/js/vendor/videojs/media/hlsjs-video.js"></script>
+  <script src="<%= asset('/js/downloads.js') %>" defer></script>
   <script src="<%= asset('/js/watch.js') %>" defer></script>
 </body>
 </html>
