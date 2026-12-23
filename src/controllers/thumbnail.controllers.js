@@ -1,5 +1,5 @@
-const { pipeline } = require("stream");
 const { getConfig } = require("../config");
+const { streamToViewer } = require("../utils/streamToViewer.js");
 const { getObjectStream, isNotFoundError, isTransientError } = require("../utils/videoDelivery.js");
 const { FILE_RE, STORED_NAME_RE, DEFAULT_COVER_FILE, THUMB_CACHE_CONTROL, thumbKey } = require("../utils/storageEngine.js");
 
@@ -28,9 +28,7 @@ const thumbnailGET = async (req, res, next) => {
     res.set("Content-Type", "image/webp");
     res.set("Cache-Control", THUMB_CACHE_CONTROL);
     if (contentLength != null) res.set("Content-Length", String(contentLength));
-    pipeline(stream, res, (err) => {
-      if (err && err.code !== "ERR_STREAM_PREMATURE_CLOSE") console.error("thumbnail stream error:", err);
-    });
+    streamToViewer(stream, res, (err) => console.error("thumbnail stream error:", err));
   } catch (error) {
     if (isNotFoundError(error)) return sendDefaultCover(res);
     console.error(`thumbnailGET: ${(error && (error.name || error.code)) || "unknown"}`);

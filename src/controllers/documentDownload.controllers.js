@@ -7,7 +7,7 @@
  * stream is re-authorised as it goes, so access stops within a few megabytes.
  * Bytes already delivered to a device cannot be taken back.
  */
-const { Transform, pipeline } = require("stream");
+const { Transform } = require("stream");
 const connectDB = require("../utils/db.js");
 const Course = require("../models/course.js");
 const CourseDocument = require("../models/courseDocument.js");
@@ -19,6 +19,7 @@ const { sha256Hex } = require("../utils/tokens.js");
 const { evaluate, REASON_TEXT, COURSE_POLICY_FIELDS } = require("../utils/documentPolicy.js");
 const { downloadName, contentDisposition } = require("../utils/documentTypes.js");
 const { getObjectStream, isNotFoundError } = require("../utils/videoDelivery.js");
+const { streamToViewer } = require("../utils/streamToViewer.js");
 const { getConfig } = require("../config");
 
 const OBJECT_ID_RE = /^[0-9a-f]{24}$/i;
@@ -181,12 +182,11 @@ const contentGET = async (req, res) => {
     const session = await sessionManager.validateSession(req.user.sessionId, sessionManager.getClientIp(req));
     return !!session && (await authorize(req, documentId)).status === 200;
   };
-  return pipeline(source, revalidating(stillAllowed), res, (err) => {
-    release();
-    if (!err || err.code === "ERR_STREAM_PREMATURE_CLOSE") return;
+  const failed = (err) => {
     if (err.code === "ACCESS_REVOKED") logger.audit("documents.stream_revoked", { requestId: req.id, documentId, outcome: "denied" });
     else console.error("document stream error:", err.message);
-  });
+  };
+  return streamToViewer(source, res, failed, { through: [revalidating(stillAllowed)], onDone: release });
 };
 
 module.exports = {
