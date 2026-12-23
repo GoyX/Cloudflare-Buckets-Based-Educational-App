@@ -50,7 +50,7 @@ export function FileDesk({ courseId, t, errors, children }: { courseId: string; 
     requestAnimationFrame(() => { if (focus && document.activeElement === document.body) document.getElementById(focus)?.focus(); });
   }, [reload]);
 
-  /** Shown at once; the list that comes back with the answer corrects it if the server refused. */
+  /** Titles are shown at once, but never who may open a file: that waits for the server. The list that comes back with the answer corrects it if the server refused. */
   const expect = useCallback((id: string, values: Partial<AdminFile>) => setData((d) => d && { ...d, files: d.files.map((f) => (f.id === id ? { ...f, ...values } : f)) }), []);
 
   const add = useCallback(async (place: Place, files: File[], replaces?: AdminFile) => {
@@ -119,7 +119,7 @@ function Row({ file, list, at, place, pick }: { file: AdminFile; list: AdminFile
   const [editing, setEditing] = useState(false);
   const key = placeKey(place);
   const named = (text: string) => fill(text, { title: file.title });
-  const update = (values: Partial<AdminFile>) => { expect(file.id, values); return change(key, () => api(`${file.id}/update`, t, { revision: file.revision, ...values })); };
+  const update = (values: Partial<AdminFile>) => { if (!("locked" in values || "published" in values)) expect(file.id, values); return change(key, () => api(`${file.id}/update`, t, { revision: file.revision, ...values })); };
   const move = (by: number) => { const ids = list.map((f) => f.id); ids.splice(at + by, 0, ...ids.splice(at, 1)); void change(key, () => api("reorder", t, { ...place, ids })); };
   const save = (event: React.FormEvent<HTMLFormElement>) => { event.preventDefault(); const form = new FormData(event.currentTarget); setEditing(false); void update({ title: String(form.get("title")), description: String(form.get("description")) }); };
   const ready = file.status === "ready";
