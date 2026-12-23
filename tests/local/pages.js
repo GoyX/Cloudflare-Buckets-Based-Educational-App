@@ -44,11 +44,17 @@ const pages = [
   ["super-admins", "super", "/admin/admins"],
   ["super-settings", "super", "/admin/settings"],
   ["super-security", "super", "/admin/security"],
+  ["admin-analytics-lecture", "admin", `/admin/analytics/courses/${accounting}/lectures/${idOf("lecture-accounting-0-4")}`],
+  ["super-manage-student", "super", "/admin/manage/1042"],
 ];
 /** Screens only the new app has. */
 const added = [
   ["guest-search", null, "/search"],
   ["guest-privacy", null, "/privacy"],
+  ["admin-payments", "admin", "/admin/payments"],
+  ["admin-words", "admin", "/admin/words"],
+  ["admin-two-step", "admin", "/admin/two-step"],
+  ["super-health", "super", "/admin/diagnostics"],
   ["student-search", "student", "/search?q=المحاسبة"],
 ];
 module.exports = { pages, added };

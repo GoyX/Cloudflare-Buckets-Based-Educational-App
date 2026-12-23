@@ -1,0 +1,242 @@
+/**
+ * The new app's admin area in a real browser: everything that needs its scripts. Run: npm run test:e2e
+ * Needs mongod (or MONGOD=/path), ffmpeg and Playwright's Chromium, and the app built.
+ */
+const { test, before, after } = require("node:test");
+const assert = require("node:assert/strict");
+const crypto = require("crypto");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const mongoose = require("mongoose");
+const { chromium } = require("playwright");
+const { startWorld } = require("../local/world.js");
+const { USERS, PASSWORD, idOf } = require("../local/seed.js");
+const { pdf, docx, makeZip } = require("../helpers/files.js");
+
+let world, base, db, browser, folder;
+const problems = [];
+before(async () => {
+  world = await startWorld();
+  [base, browser] = await Promise.all([world.startNext(), chromium.launch()]);
+  db = (await mongoose.createConnection(world.mongoUri).asPromise()).db;
+  // The encoder's own output under a new video id, as an admin would have it on disk.
+  folder = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "ohs-e2e-")), "lecture");
+  fs.cpSync(path.join(os.tmpdir(), "ohs-local", "lecture"), folder, { recursive: true });
+  const file = path.join(folder, "manifest.json");
+  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, "utf8")), videoId: crypto.randomUUID() }));
+}, { timeout: 90_000 });
+after(async () => { await browser?.close(); await db?.client.close(); world?.stop(); if (folder) fs.rmSync(path.dirname(folder), { recursive: true, force: true }); });
+
+const open = async (who) => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "ar" });
+  context.setDefaultTimeout(12_000);
+  const page = await context.newPage();
+  page.on("pageerror", (error) => problems.push(`${page.url()}: ${error.message}`));
+  page.on("console", (message) => { if (message.type() === "error" && !/Failed to load resource/.test(message.text())) problems.push(`${page.url()}: ${message.text()}`); });
+  if (who) await signIn(page, who);
+  return page;
+};
+const signIn = async (page, who) => {
+  await page.goto(`${base}/login`);
+  await page.fill('[name="email"]', USERS[who].email);
+  await page.fill('[name="password"]', PASSWORD);
+  await page.locator('main form button[type="submit"]').first().click();
+};
+const at = (page, where) => page.waitForURL((url) => url.pathname === where || (where instanceof RegExp && where.test(url.pathname)));
+const eventually = async (check, ms = 12_000) => { for (const end = Date.now() + ms; ; await new Promise((r) => setTimeout(r, 80))) { const value = await check(); if (value || Date.now() > end) return value; } };
+const attach = (name, buffer, mimeType = "application/pdf") => ({ name, mimeType, buffer });
+
+test("a course with a chapter, an encoded lecture and files is made in one go, and plays", async () => {
+  const page = await open("admin");
+  await at(page, "/");
+  await page.goto(`${base}/admin/add-course`);
+  await page.fill("#courseTitle", "دورة تجريبية كاملة");
+  await page.fill("#courseDescription", "وصف قصير لدورة أُنشئت في الاختبار");
+  await page.fill("#courseLang", "العربية");
+  await page.fill("#courseHours", "2.5");
+  await page.fill("#coursePrice", "10");
+  await page.locator('[name="learnPoint"]').first().fill("نقطة أولى");
+  await page.setInputFiles("#courseDocs", attach("منهج الدورة.pdf", pdf("course")));
+  await page.locator("#chapters-title + button").click();
+  const chapter = page.locator("section[aria-labelledby=chapters-title] > .sub");
+  await chapter.locator('input:not([type="file"])').fill("الفصل التجريبي");
+  await chapter.locator('input[type="file"]').setInputFiles(attach("ملف الفصل.pdf", pdf("chapter")));
+  await chapter.locator("> div:last-child > button").click();
+  const lecture = chapter.locator(".sub");
+  await lecture.locator('input[type="file"]').first().setInputFiles(folder);
+  await lecture.locator('input[type="file"]').last().setInputFiles(attach("ملف المحاضرة.pdf", pdf("lecture")));
+  await lecture.locator(".upload-status.is-ok").waitFor();
+  await lecture.locator('input:not([type="file"])').fill("محاضرة مرفوعة");
+  await page.locator(".form-actions button").click();
+  await at(page, /^\/manage\/[0-9a-f]{24}$/);
+  const id = new URL(page.url()).pathname.split("/").pop();
+  const courseId = new mongoose.Types.ObjectId(id);
+  assert.ok(await eventually(async () => (await db.collection("coursedocuments").countDocuments({ courseId, status: "ready" })) === 3), "the three files follow");
+  const course = await db.collection("courses").findOne({ _id: courseId });
+  assert.equal(course.lecturesNumber, 1);
+  assert.equal(course.price, 10);
+  const video = course.chapters[0].videos[0];
+  assert.equal(video.title, "محاضرة مرفوعة");
+  const stored = [...world.s3.objects.keys()].filter((key) => key.includes(video.videoId));
+  assert.ok(stored.length > 5);
+  assert.ok(!stored.some((key) => /enc\.key|manifest\.json|keyinfo/.test(key)), "the key never goes to the storage");
+  await db.collection("users").updateOne({ _id: idOf("user-fresh") }, { $push: { courses: courseId } });
+  const student = await open("fresh");
+  await at(student, "/");
+  const got = await student.evaluate(async (address) => { const list = await (await fetch(address)).text(); return list.includes("#EXTM3U"); }, `/stream/${video.videoId}/master.m3u8`);
+  assert.ok(got);
+  await student.goto(`${base}/watch/${id}`);
+  await student.locator("video").waitFor({ state: "attached" });
+  assert.ok(await student.evaluate(async () => { const v = document.querySelector("hlsjs-video"); v.muted = true; await v.play().catch(() => {}); for (let i = 0; i < 80 && v.currentTime < 0.5; i++) await new Promise((r) => setTimeout(r, 100)); return v.currentTime > 0.5; }), "the lecture plays");
+  await student.context().close();
+  await page.context().close();
+});
+
+test("on the course page: chapter, lecture, titles, details; a double click adds one", async () => {
+  const page = await open("admin");
+  await at(page, "/");
+  const course = () => db.collection("courses").findOne({ _id: idOf("course-empty") });
+  await page.goto(`${base}/manage/${idOf("course-empty")}`);
+  await page.fill("#chapTitle", "فصل جديد");
+  await page.setInputFiles("#chapterDocs", attach("مرجع.docx", docx(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document"));
+  await page.locator("#ch button[type=submit]").dblclick();
+  await page.locator("#content .sub h3", { hasText: "فصل جديد" }).waitFor();
+  assert.equal((await course()).chapters.length, 1);
+  await page.locator("#content .sub > .docman .doc-title", { hasText: "مرجع" }).waitFor();
+  assert.equal(await page.inputValue("#chapTitle"), "");
+
+  await page.setInputFiles("#videoFolder", folder);
+  await page.locator("#vid .upload-status.is-ok").waitFor();
+  await page.fill("#videoTitle", "أول محاضرة");
+  await page.locator("#vid form > button[type=submit]").click();
+  await page.locator("#content .lecture-row", { hasText: "أول محاضرة" }).waitFor();
+  assert.equal((await course()).lecturesNumber, 1);
+
+  await page.locator("#content .lecture-row .fold > summary").click();
+  await page.locator("#content .lecture-row .fold input[name=title]").fill("محاضرة باسم آخر");
+  await page.locator("#content .lecture-row .fold button[type=submit]").click();
+  await page.locator("#content .lecture-row", { hasText: "محاضرة باسم آخر" }).waitFor();
+  await page.locator("#details summary").click();
+  await page.fill("#coursePrice", "25");
+  await page.locator("#details button[type=submit]").click();
+  await page.locator(".page-head .price", { hasText: "25" }).waitFor();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.locator("#content .lecture-row > .act button").click();
+  await page.locator("#content .lecture-row").waitFor({ state: "detached" });
+  assert.equal((await course()).lecturesNumber, 0);
+  await page.context().close();
+});
+
+test("files: a ZIP is unpacked, a disguised file is refused with a reason, and uploads survive moving around", async () => {
+  const page = await open("admin");
+  await at(page, "/");
+  await page.goto(`${base}/manage/${idOf("course-anatomy")}`);
+  const place = page.locator("#content > .docman");
+  await place.locator(".doc-title", { hasText: "أطلس العظام" }).waitFor();
+  const zip = makeZip([{ name: "دروس/", data: "" }, { name: "دروس/الأول.pdf", data: pdf("one") }, { name: "الثاني.pdf", data: pdf("two") }, { name: "run.exe", data: "MZ" }, { name: "__MACOSX/._x", data: "x" }]);
+  await place.locator('input[type="file"]').setInputFiles([attach("رزمة.zip", zip, "application/zip"), attach("صورة.pdf", Buffer.from("not a pdf at all, really"))]);
+  await place.locator(".doc-title", { hasText: "الأول" }).waitFor();
+  await place.locator(".doc-title", { hasText: "الثاني" }).waitFor();
+  assert.match(await place.locator(".doc-error").first().innerText(), /run\.exe/);
+  const bad = place.locator('.doc-upload[data-failed]');
+  await bad.waitFor();
+  assert.ok((await bad.locator(".doc-meta").innerText()).length > 5);
+  await bad.locator(".doc-tool.is-danger, .doc-tool").last().click();
+  await bad.waitFor({ state: "detached" });
+  assert.equal(await db.collection("coursedocuments").countDocuments({ courseId: idOf("course-anatomy"), originalName: "صورة.pdf", status: { $nin: ["deleting", "deleted"] } }), 0);
+
+  // Slow storage: leave the page inside the app while the file is on its way.
+  await page.route((url) => url.href.startsWith(world.s3.url), async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); });
+  await place.locator('input[type="file"]').setInputFiles(attach("أثناء التنقل.pdf", pdf("moving")));
+  await place.locator(".doc-upload").waitFor();
+  await page.locator('.page-head a[href="/admin/courses"]').click();
+  await at(page, "/admin/courses");
+  assert.ok(await eventually(() => db.collection("coursedocuments").findOne({ originalName: "أثناء التنقل.pdf", status: "ready" })));
+
+  // Rename, lock and order from the row's own buttons.
+  await page.goto(`${base}/manage/${idOf("course-anatomy")}`);
+  const row = place.locator(".doc-admin", { hasText: "الأول" });
+  await row.locator('[id$="-edit"]').click();
+  await row.locator("input[name=title]").fill("الدرس الأول");
+  await row.locator("form button[type=submit]").click();
+  const renamed = place.locator(".doc-admin", { hasText: "الدرس الأول" });
+  await renamed.waitFor();
+  await renamed.locator('[id$="-lock"]').click();
+  await renamed.locator(".badge").waitFor();
+  assert.equal((await db.collection("coursedocuments").findOne({ title: "الدرس الأول" })).locked, true);
+  await page.context().close();
+});
+
+test("a student says they have paid; the admin activates; the student can watch", async () => {
+  const student = await open("fresh");
+  await at(student, "/");
+  await student.goto(`${base}/payment/${idOf("course-python")}`);
+  await student.locator('form:has([name="course"]) button').click();
+  assert.ok(await eventually(() => db.collection("paymentrequests").findOne({ userId: idOf("user-fresh"), status: "waiting" })));
+  const page = await open("admin");
+  await at(page, "/");
+  await page.goto(`${base}/dashboard`);
+  await page.locator('.tile[href="/admin/payments"] .badge').waitFor();
+  await page.locator('.tile[href="/admin/payments"]').click();
+  await at(page, "/admin/payments");
+  await page.locator("li.panel", { hasText: USERS.fresh.userName }).locator("button").first().click();
+  await page.locator("li.panel", { hasText: USERS.fresh.userName }).waitFor({ state: "detached" });
+  await page.locator(".toast").waitFor();
+  assert.equal((await student.goto(`${base}/watch/${idOf("course-python")}`)).status(), 200);
+  await student.context().close();
+  await page.context().close();
+});
+
+test("words an admin joins together are found by a student's search", async () => {
+  const page = await open("admin");
+  await at(page, "/");
+  await page.goto(`${base}/admin/words`);
+  await page.fill("#words", "محاسبة، دفاتر الحسابات، bookkeeping");
+  await page.locator("#new button[type=submit]").click();
+  await page.locator("#groups li", { hasText: "bookkeeping" }).waitFor();
+  const guest = await open();
+  await guest.goto(`${base}/search?q=bookkeeping`);
+  await guest.locator('main a[href*="/course/"]', { hasText: "المحاسبة" }).first().waitFor();
+  await guest.context().close();
+  await page.context().close();
+});
+
+const totp = (key, now = Date.now()) => {
+  const bits = [...key.replace(/\s/g, "")].map((ch) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(ch).toString(2).padStart(5, "0")).join("");
+  const secret = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(now / 30_000)));
+  const mac = crypto.createHmac("sha1", secret).update(counter).digest();
+  return String((mac.readUInt32BE(mac[19] & 15) & 0x7fffffff) % 1e6).padStart(6, "0");
+};
+test("two-step sign-in: turned on with a first code, asked at the next sign-in, an emergency code works once", async () => {
+  const page = await open("super");
+  await at(page, "/");
+  await page.goto(`${base}/admin/two-step`);
+  await page.locator(".qr svg").waitFor();
+  const key = (await page.locator("section.panel bdi.mono").innerText()).replace(/\s/g, "");
+  await page.fill("#code", "000000");
+  await page.locator("section.panel form button").click();
+  await page.locator("section.panel .notice-error").waitFor();
+  await page.fill("#code", totp(key));
+  await page.locator("section.panel form button").click();
+  const codes = await page.locator(".codes li").allInnerTexts();
+  assert.ok(codes.length >= 8);
+  const kept = JSON.stringify((await db.collection("users").findOne({ _id: idOf("user-super") })).mfa);
+  assert.ok(!kept.includes(codes[0]) && !kept.includes(key), "neither the key nor the codes are stored readable");
+  for (const [code, works] of [[codes[0], true], [codes[0], false]]) {
+    const next = await open("super");
+    await next.locator('[name="code"]').waitFor();
+    assert.equal((await next.goto(`${base}/dashboard`)) && new URL(next.url()).pathname, "/login", "the password alone opens nothing");
+    await signIn(next, "super");
+    await next.fill('[name="code"]', code);
+    await next.locator('main form button[type="submit"]').first().click();
+    if (works) await at(next, "/");
+    else { await next.locator(".notice-error").waitFor(); assert.equal(new URL(next.url()).pathname, "/login"); }
+    await next.context().close();
+  }
+  await page.context().close();
+});
+
+test("no page reported an error of its own", () => assert.deepEqual(problems, []));
