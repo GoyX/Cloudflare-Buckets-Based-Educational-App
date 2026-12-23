@@ -1,0 +1,47 @@
+/** Every kind of screen, and who sees it. Shared by the screenshots, the size report and the accessibility checks. */
+const { idOf } = require("./seed.js");
+
+const accounting = idOf("course-accounting");
+const anatomy = idOf("course-anatomy");
+const pages = [
+  // [name, account or null for a guest, address, preparation]
+  ["guest-home", null, "/"],
+  ["guest-courses", null, "/courses"],
+  ["guest-course", null, `/course/${anatomy}`],
+  ["guest-login", null, "/login"],
+  ["guest-signup", null, "/signup"],
+  ["guest-forgot", null, "/forgot-password"],
+  ["guest-support", null, "/support"],
+  ["guest-not-found", null, "/no-such-page"],
+  ["guest-offline", null, "/offline"],
+  ["new-home", "fresh", "/"],
+  ["new-profile", "fresh", "/profile"],
+  ["student-home", "student", "/"],
+  ["student-courses", "student", "/courses"],
+  ["student-course-owned", "student", `/course/${accounting}`],
+  ["student-course-other", "student", `/course/${anatomy}`],
+  ["student-payment", "student", `/payment/${anatomy}`],
+  ["student-watch", "student", `/watch/${accounting}`],
+  ["student-watch-files", "student", `/watch/${accounting}`, async (page) => page.locator("details.attachments summary").click()],
+  ["student-notifications", "student", "/notifications"],
+  ["student-profile", "student", "/profile"],
+  ["student-settings", "student", "/profile?tab=settings"],
+  ["student-password", "student", "/change-password"],
+  ["student-support", "student", "/support"],
+  ["admin-dashboard", "admin", "/dashboard"],
+  ["admin-courses", "admin", "/admin/courses"],
+  ["admin-add-course", "admin", "/admin/add-course"],
+  ["admin-manage-course", "admin", `/manage/${accounting}`],
+  ["admin-manage-student", "admin", "/admin/manage/1042"],
+  ["admin-analytics", "admin", "/admin/analytics"],
+  ["admin-analytics-course", "admin", `/admin/analytics/courses/${accounting}`],
+  ["admin-analytics-students", "admin", "/admin/analytics/users"],
+  ["admin-analytics-student", "admin", "/admin/analytics/users/1042"],
+  ["admin-history", "admin", "/admin/analytics/history"],
+  ["admin-support", "admin", "/admin/support"],
+  ["admin-ticket", "admin", `/admin/support/${idOf("ticket-1")}`],
+  ["super-admins", "super", "/admin/admins"],
+  ["super-settings", "super", "/admin/settings"],
+  ["super-security", "super", "/admin/security"],
+];
+module.exports = { pages };

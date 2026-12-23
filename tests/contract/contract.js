@@ -1,0 +1,232 @@
+/**
+ * What the app must keep doing, checked from outside over HTTP. The same file runs against today's Express
+ * app and the new one:   npm run test:contract            (Express)
+ *                        npm run test:contract -- next    (the new app, once built)
+ * Needs mongod (or MONGOD=/path) and ffmpeg.
+ */
+const { test, before, after, beforeEach } = require("node:test");
+const assert = require("node:assert/strict");
+const crypto = require("crypto");
+const mongoose = require("mongoose");
+const { startWorld } = require("../local/world.js");
+const { USERS, PASSWORD, idOf, uuidOf } = require("../local/seed.js");
+const { createClient } = require("./client.js");
+const { survey } = require("./record.js");
+const expected = require("./access.json");
+const changes = require("./access-changes.json");
+
+const APP = process.env.CONTRACT_APP || "express";
+let world, base, db;
+const client = () => createClient(base);
+const signedIn = async (who, password) => { const c = client(); await c.signIn(who, password); return c; };
+const visible = (html) => html.replace(/<script[\s\S]*?<\/script>/g, "");
+const eventually = async (check, ms = 4000) => {
+  const end = Date.now() + ms;
+  for (;;) {
+    const value = await check();
+    if (value || Date.now() > end) return value;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+};
+
+before(async () => {
+  world = await startWorld();
+  base = await (APP === "next" ? world.startNext() : world.startExpress());
+  db = (await mongoose.createConnection(world.mongoUri).asPromise()).db;
+}, { timeout: 90_000 });
+after(async () => { await db?.client.close(); world?.stop(); });
+beforeEach(() => { world.mail.messages.length = 0; });
+
+test("every address gives every kind of account the answer it gives today", async () => {
+  const got = await survey(base);
+  const wrong = [];
+  for (const [name, groups] of Object.entries(expected)) {
+    const rules = APP === "next" && changes[name] ? changes[name].now : groups;
+    for (const [who, answer] of Object.entries(rules)) {
+      for (const account of who === "everyone" ? Object.keys(got[name]) : who.split(" ")) if (got[name][account] !== answer) wrong.push(`${name} as ${account}: expected ${answer}, got ${got[name][account]}`);
+    }
+  }
+  assert.deepEqual(wrong, []);
+});
+
+test("signing in: same answer for a wrong password and an unknown address, and the cookie is safe", async () => {
+  const wrong = await client().signIn("student", "not-the-password");
+  const unknown = await client().signIn("nobody@example.test", "not-the-password");
+  for (const res of [wrong, unknown]) assert.match(res.text, /البريد الالكتروني أو كلمة المرور خاطئة/);
+  const c = client();
+  const res = await c.signIn("student");
+  assert.equal(res.location, "/");
+  const cookie = res.headers.getSetCookie().find((line) => line.startsWith("toJtkn="));
+  assert.match(cookie, /HttpOnly/i);
+  assert.match(cookie, /SameSite=lax/i);
+  const [head, body] = c.jar.get("toJtkn").split(".").map((part) => { try { return JSON.parse(Buffer.from(part, "base64url")); } catch { return null; } });
+  assert.equal(head.alg, "HS256");
+  assert.deepEqual(Object.keys(body).sort(), ["admin", "data", "exp", "iat", "sessionId"]);
+  assert.equal(body.exp - body.iat, 7 * 24 * 3600);
+});
+
+test("unverified and stopped accounts are told why, but only with the right password", async () => {
+  assert.match((await client().signIn("unverified")).text, /يجب تأكيد البريد/);
+  assert.match((await client().signIn("stopped")).text, /هذا الحساب موقوف/);
+  assert.match((await client().signIn("stopped", "wrong-password")).text, /خاطئة/);
+});
+
+test("one device: a second sign-in ends the first, except for admins", async () => {
+  const first = await signedIn("student");
+  await signedIn("student");
+  assert.equal((await first.get("/profile")).location, "/login");
+  const admin = await signedIn("admin");
+  await signedIn("admin");
+  assert.equal((await admin.get("/profile")).status, 200);
+});
+
+test("a cookie made with another key, or for an ended session, opens nothing", async () => {
+  const c = await signedIn("student");
+  const [head, body] = c.jar.get("toJtkn").split(".");
+  const forged = client();
+  forged.jar.set("toJtkn", `${head}.${body}.${crypto.createHmac("sha256", "another-key").update(`${head}.${body}`).digest("base64url")}`);
+  assert.equal((await forged.get("/profile")).location, "/login");
+  const copy = client();
+  copy.jar.set("toJtkn", c.jar.get("toJtkn"));
+  assert.equal((await copy.get("/profile")).status, 200);
+  await c.submit("/profile", APP === "next" ? "logout" : "_csrf", {});
+  assert.equal((await copy.get("/profile")).location, "/login");
+});
+
+test("new account: sign up, follow the e-mailed link once, sign in", async () => {
+  const email = "brand-new@example.test";
+  const password = "river-stone-7731";
+  const res = await client().submit("/signup", "userName", { userName: "حساب جديد", email, password });
+  assert.match(res.text, /تم تسجيل الحساب/);
+  const link = await eventually(() => world.mail.messages.flatMap((m) => m.text.match(/\/verify\/\S+/) || [])[0]);
+  assert.match((await client().signIn(email, password)).text, /يجب تأكيد البريد/);
+  assert.match((await client().get(link)).text, /تم توثيق الحساب بنجاح/);
+  assert.match((await client().get(link)).text, /موثق بالفعل/);
+  assert.equal((await client().signIn(email, password)).location, "/");
+  const user = await db.collection("users").findOne({ email });
+  assert.match(user.password, /^\$2[aby]\$12\$/);
+  assert.ok(user.userId >= 100000 && user.userId <= 999999);
+  assert.match((await client().submit("/signup", "userName", { userName: "آخر", email, password })).text, /مسجل بالفعل/);
+});
+
+test("forgotten password: same answer for everyone; the link works once and signs out every device", async () => {
+  const known = await client().submit("/forgot-password", "email", { email: USERS.finished.email });
+  const unknown = await client().submit("/forgot-password", "email", { email: "nobody@example.test" });
+  for (const res of [known, unknown]) assert.match(res.text, /إذا كان البريد مسجلاً/);
+  const link = await eventually(() => world.mail.messages.flatMap((m) => m.text.match(/\/reset-password\/\S+/) || [])[0]);
+  const old = await signedIn("finished");
+  assert.match((await client().submit(link, "password", { password: "short" })).text, /8 أحرف/);
+  const fresh = "green-mountain-2210";
+  assert.match((await client().submit(link, "password", { password: fresh, confirmPassword: fresh })).text, /تم إعادة تعيين كلمة المرور/);
+  assert.equal((await old.get("/profile")).location, "/login");
+  assert.match((await client().get(link)).text, /انتهت صلاحية الجلسة/);
+  assert.equal((await client().signIn("finished", fresh)).location, "/");
+});
+
+test("changing the password needs the old one and keeps this device signed in", async () => {
+  const c = await signedIn("fresh");
+  assert.match((await c.submit("/change-password", "oldPassword", { oldPassword: "wrong-password", newPassword: "blue-window-5512" })).text, /كلمة المرور الحالية غير صحيحة/);
+  assert.match((await c.submit("/change-password", "oldPassword", { oldPassword: PASSWORD, newPassword: "blue-window-5512" })).text, /تم تغيير كلمة المرور بنجاح/);
+  assert.equal((await c.get("/profile")).status, 200);
+  assert.match((await client().signIn("fresh")).text, /خاطئة/);
+});
+
+test("forms sent by another site are refused", async () => {
+  const c = await signedIn("student");
+  const headers = { origin: "https://evil.example", "sec-fetch-site": "cross-site", "content-type": "application/x-www-form-urlencoded" };
+  for (const url of ["/logout", "/notifications/read-all"]) assert.ok((await c.request("POST", url, { headers, body: "a=1" })).status >= 400, url);
+  assert.equal((await c.get("/profile")).status, 200);
+});
+
+test("files: locked ones are shown without an address, hidden ones not at all, and others never see any", async () => {
+  const student = await signedIn("student");
+  const html = visible((await student.get(`/watch/${idOf("course-accounting")}`)).text);
+  const id = (name) => String(idOf(`file-${name}`));
+  assert.ok(html.includes(id("خطة الدورة")) && html.includes(id("تمارين المحاضرة 1")));
+  assert.ok(html.includes("حلول التمارين"));
+  const all = (await student.get(`/watch/${idOf("course-accounting")}`)).text;
+  for (const hidden of [id("حلول التمارين"), id("مسودة غير منشورة"), "مسودة غير منشورة"]) assert.ok(!all.includes(hidden), hidden);
+  for (const c of [client(), student]) {
+    const other = (await c.get(`/course/${idOf("course-anatomy")}`)).text;
+    assert.ok(!other.includes("أطلس العظام") && !other.includes(id("أطلس العظام")));
+  }
+});
+
+test("files download whole or in pieces, with a safe name and no shared caching", async () => {
+  const c = await signedIn("student");
+  const url = `/documents/${idOf("file-خطة الدورة")}/content`;
+  const whole = await c.get(url);
+  assert.equal(Number(whole.headers.get("content-length")), whole.bytes.length);
+  assert.match(whole.headers.get("content-disposition"), /filename\*=UTF-8''/);
+  assert.match(whole.headers.get("cache-control"), /private|no-store/);
+  assert.equal(whole.headers.get("x-content-type-options"), "nosniff");
+  const piece = await c.get(url, { range: "bytes=5-9" });
+  assert.equal(piece.status, 206);
+  assert.equal(piece.headers.get("content-range"), `bytes 5-9/${whole.bytes.length}`);
+  assert.deepEqual(piece.bytes, whole.bytes.subarray(5, 10));
+  assert.equal((await c.get(url, { range: "bytes=999999-" })).status, 416);
+});
+
+test("video: the playlist leads to a key and pieces that decrypt to real video", async () => {
+  const c = await signedIn("student");
+  const master = await c.get(`/stream/${uuidOf("video-accounting-0-0")}/master.m3u8`);
+  assert.match(master.text, /#EXT-X-STREAM-INF/);
+  const listUrl = new URL(master.text.split("\n").find((line) => line.includes("480p/")), `${base}/stream/${uuidOf("video-accounting-0-0")}/master.m3u8`);
+  const list = await c.get(listUrl.href);
+  const key = await c.get(new URL(list.text.match(/URI="([^"]+)"/)[1], listUrl).href);
+  assert.equal(key.bytes.length, 16);
+  assert.match(key.headers.get("cache-control"), /no-store/);
+  const segment = await c.get(new URL(list.text.split("\n").find((line) => line && !line.startsWith("#")), listUrl).href);
+  const iv = list.text.match(/IV=0x([0-9a-f]+)/i);
+  const decipher = crypto.createDecipheriv("aes-128-cbc", key.bytes, iv ? Buffer.from(iv[1], "hex") : Buffer.alloc(16));
+  const plain = Buffer.concat([decipher.update(segment.bytes), decipher.final()]);
+  assert.equal(plain[0], 0x47);
+  assert.equal(plain[188], 0x47);
+  assert.match(segment.headers.get("cache-control"), /private/);
+});
+
+test("watching is recorded: a visit, the seconds, and completion", async () => {
+  const c = await signedIn("student");
+  const courseId = String(idOf("course-accounting"));
+  const lectureId = String(idOf("lecture-accounting-1-0"));
+  await c.get(`/watch/${courseId}/${lectureId}`);
+  const report = (body) => c.request("POST", "/analytics/watch", { body: JSON.stringify({ courseId, lectureId, duration: 20, ...body }), headers: { "content-type": "application/json", origin: base, "sec-fetch-site": "same-origin", ...(c.csrf ? { "x-csrf-token": c.csrf } : {}) } });
+  assert.equal((await report({ start: true, ranges: [[0, 8]] })).status, 204);
+  assert.equal((await report({ ranges: [[8, 20]] })).status, 204);
+  const row = await eventually(() => db.collection("lectureprogresses").findOne({ userId: idOf("user-student"), lectureId: idOf("lecture-accounting-1-0"), completedAt: { $exists: true } }));
+  assert.equal(row.views, 1);
+  assert.equal(row.watchSeconds, 20);
+});
+
+test("notices: opening one goes to its page, all can be marked read, the count follows", async () => {
+  const c = await signedIn("student");
+  assert.equal(JSON.parse((await c.get("/notifications/unread-count")).text).count, 2);
+  assert.equal((await c.get(`/notifications/${idOf("notice-1")}/open`)).location, `/watch/${idOf("course-accounting")}`);
+  assert.equal(await eventually(async () => JSON.parse((await c.get("/notifications/unread-count")).text).count), 1);
+  await c.submit("/notifications", APP === "next" ? "readAll" : "_csrf", {});
+  assert.equal(JSON.parse((await c.get("/notifications/unread-count")).text).count, 0);
+});
+
+test("support: a visitor's message reaches the admins", async () => {
+  const res = await client().submit("/support", "message", { page: "login", issue: "cant-login", message: "لا أستطيع الدخول إلى حسابي منذ أمس", guestName: "زائر", guestContact: "@someone" });
+  assert.ok([200, 302, 303].includes(res.status));
+  const ticket = await eventually(() => db.collection("supporttickets").findOne({ message: /منذ أمس/ }));
+  assert.equal(ticket.status, "open");
+  assert.equal(ticket.guestContact, "@someone");
+  assert.match((await (await signedIn("admin")).get(`/admin/support/${ticket._id}`)).text, /منذ أمس/);
+});
+
+test("pages send the protective headers and are never stored by shared caches", async () => {
+  const c = await signedIn("student");
+  for (const url of ["/", "/profile", `/watch/${idOf("course-accounting")}`]) {
+    const { headers } = await c.get(url);
+    const csp = headers.get("content-security-policy");
+    assert.match(csp, /default-src|script-src/);
+    assert.ok(!/script-src[^;]*'unsafe-inline'/.test(csp), "inline scripts must stay refused");
+    assert.match(csp, /frame-ancestors 'none'/);
+    assert.match(csp, /object-src 'none'/);
+    assert.equal(headers.get("x-content-type-options"), "nosniff");
+    assert.match(headers.get("cache-control"), /private|no-store/);
+    assert.equal(headers.get("x-powered-by"), null);
+  }
+});
