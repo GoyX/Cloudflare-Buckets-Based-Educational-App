@@ -15,6 +15,7 @@ import * as tickets from "./admin/tickets";
 import * as courses from "./courses";
 import { fileAccess } from "./files";
 import { log } from "./log";
+import { searchMeaning } from "./meaning";
 import * as notify from "./notify";
 import * as preferences from "./preferences";
 import { Refusal, must } from "./session";
@@ -28,7 +29,7 @@ export const core = {
   signup: account.signup, signupState: account.signupState, verify: account.verify, verifyAgain: account.verifyAgain, login: account.login, loginCode: account.loginCode, logout: account.logout, signedIn: account.signedIn, forgot: account.forgot, reset: account.reset, resetCheck: account.resetCheck, changePassword: account.changePassword, setLanguage: account.setLanguage,
   notifications: notify.list, openNotification: notify.open, readAll: notify.readAll, subscribe: notify.subscribe, unsubscribe: notify.unsubscribe, preferences: preferences.preferences, savePreferences: preferences.savePreferences,
   mustBeSignedIn: async (ctx: Parameters<typeof must>[0]) => { await must(ctx); return true; },
-  supportPage: support.supportPage, report: support.report, playable, fileAccess, pulse, searchIndex, searchMiss,
+  supportPage: support.supportPage, report: support.report, playable, fileAccess, pulse, searchIndex, searchMiss, searchMeaning,
   adminDoor, desk: desk.desk, findStudents: desk.findStudents, setStatus: desk.setStatus, payments: desk.payments, answerPayment: desk.answerPayment,
   student: students.student, setCourse: students.setCourse, setExempt: students.setExempt, endSession: students.endSession, stopStudent: students.stopStudent, reviveStudent: students.reviveStudent, eraseStudent: students.eraseStudent,
   adminCourses: adminCourses.adminCourses, fileRules: adminCourses.fileRules, manageCourse: adminCourses.manageCourse, createCourse: adminCourses.createCourse, editCourse: adminCourses.editCourse, deleteCourse: adminCourses.deleteCourse, addChapter: adminCourses.addChapter, addLecture: adminCourses.addLecture, renamePart: adminCourses.renamePart, deleteLecture: adminCourses.deleteLecture, videoUploadUrls: adminCourses.videoUploadUrls, adminFiles,

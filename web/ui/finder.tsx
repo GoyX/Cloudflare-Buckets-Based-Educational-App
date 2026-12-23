@@ -38,6 +38,20 @@ export function Finder({ t, signedIn, start, retry, browse }: { t: Text["search"
 
   const words = question.trim();
   const { hits, instead } = useMemo(() => (index && words ? find(index, words) : { hits: [] as Hit[], instead: undefined }), [index, words]);
+  // Nothing here fits the words well: ask the server what is close in meaning. Its answers come below and move nothing.
+  const [close, setClose] = useState<{ words: string; keys: string[] }>({ words: "", keys: [] });
+  const unsure = !!index?.meaning && words.length > 2 && !(hits.length > 2 && hits.some((h) => h.score >= 50));
+  useEffect(() => {
+    if (!unsure) return;
+    const stop = new AbortController();
+    const timer = setTimeout(() => fetch(`/search/meaning?q=${encodeURIComponent(words)}`, { signal: stop.signal }).then((r) => (r.ok ? r.json() : [])).then((keys: string[]) => setClose({ words, keys })).catch(() => {}), 450);
+    return () => { clearTimeout(timer); stop.abort(); };
+  }, [unsure, words]);
+  const alsoClose = useMemo(() => {
+    if (!index || !unsure || close.words !== words) return [];
+    const have = new Set(hits.map((h) => h.key));
+    return close.keys.filter((key) => !have.has(key)).flatMap((key) => index.rows.find((r) => r.entry.key === key)?.entry ?? []).filter((e) => filter === "all" || e.kind === filter || (filter === "course" && e.kind === "chapter")).slice(0, SHOWN);
+  }, [index, unsure, close, words, hits, filter]);
   const visible = filter === "all" ? hits : hits.filter((h) => h.kind === filter || (filter === "course" && h.kind === "chapter"));
   // Groups follow their best result, so the likeliest thing is at the top whatever it is.
   const groups = [...Map.groupBy(visible, (h) => h.kind)];
@@ -64,6 +78,16 @@ export function Finder({ t, signedIn, start, retry, browse }: { t: Text["search"
     e.preventDefault();
     if (at < 0) field.current?.focus(); else all[Math.min(at, all.length - 1)]?.focus();
   };
+  const line = (h: Entry & { related?: string }, marked?: string) => (
+    <li key={h.kind + h.key}>
+      <Go className="row-link" href={h.href} play={h.kind === "lecture" && h.owned} onClick={remember}>
+        <Icon name={h.kind === "lecture" && !h.owned ? "lock" : ICONS[h.kind]} flip={h.kind === "place"} />
+        <span className="grow"><strong><Name>{marked ? marks(h.title, marked).map((m, i) => (m.hit ? <mark key={i}>{m.text}</mark> : m.text)) : h.title}</Name></strong>{h.where && <span className="small muted" style={{ display: "block" }}><Name>{h.where}</Name></span>}{h.related && <span className="small faint" style={{ display: "block" }}>{fill(t.related, { word: h.related })}</span>}</span>
+        {h.locked && <span className="badge"><Icon name="lock" size="sm" />{t.locked}</span>}
+        {!!h.seconds && <span className="num small faint">{clock(h.seconds)}</span>}
+      </Go>
+    </li>
+  );
   return (
     <main id="main" className="wrap-narrow finder" onKeyDown={move}>
       <h1 className="sr-only">{t.title}</h1>
@@ -89,7 +113,7 @@ export function Finder({ t, signedIn, start, retry, browse }: { t: Text["search"
           )}
           <section className="finder-group" aria-labelledby="go"><h2 id="go" className="section-title">{t.go}</h2><ul className="list-rows">{places.map((p) => <li key={p.key}><Go className="row-link" href={p.href}><span className="grow">{p.title}</span><Icon name="arrow" flip /></Go></li>)}</ul></section>
         </>
-      ) : !index ? (failed ? null : <p className="muted" role="status">{t.preparing}</p>) : visible.length === 0 ? (
+      ) : !index ? (failed ? null : <p className="muted" role="status">{t.preparing}</p>) : visible.length === 0 ? alsoClose.length === 0 && (
         <Empty icon="search" title={fill(t.noneTitle, { words })} body={t.noneBody}><Go className="btn btn-quiet" href="/courses">{browse}</Go></Empty>
       ) : (
         <>
@@ -100,22 +124,19 @@ export function Finder({ t, signedIn, start, retry, browse }: { t: Text["search"
               <section className="finder-group" key={kind} aria-labelledby={`g-${kind}`}>
                 <h2 id={`g-${kind}`}>{t.kinds[kind]}</h2>
                 <ul className="list-rows">
-                  {(all ? list.slice(0, 100) : list.slice(0, SHOWN)).map((h) => (
-                    <li key={h.kind + h.key}>
-                      <Go className="row-link" href={h.href} play={h.kind === "lecture" && h.owned} onClick={remember}>
-                        <Icon name={h.kind === "lecture" && !h.owned ? "lock" : ICONS[h.kind]} flip={h.kind === "place"} />
-                        <span className="grow"><strong><Name>{marks(h.title, instead ?? words).map((m, i) => (m.hit ? <mark key={i}>{m.text}</mark> : m.text))}</Name></strong>{h.where && <span className="small muted" style={{ display: "block" }}><Name>{h.where}</Name></span>}{h.related && <span className="small faint" style={{ display: "block" }}>{fill(t.related, { word: h.related })}</span>}</span>
-                        {h.locked && <span className="badge"><Icon name="lock" size="sm" />{t.locked}</span>}
-                        {!!h.seconds && <span className="num small faint">{clock(h.seconds)}</span>}
-                      </Go>
-                    </li>
-                  ))}
+                  {(all ? list.slice(0, 100) : list.slice(0, SHOWN)).map((h) => line(h, instead ?? words))}
                 </ul>
                 {!all && <button type="button" className="btn btn-quiet btn-sm" style={{ justifySelf: "start" }} onClick={() => setOpen({ ...open, [kind]: true })}>{t.more} ({list.length - SHOWN})</button>}
               </section>
             );
           })}
         </>
+      )}
+      {alsoClose.length > 0 && (
+        <section className="finder-group" aria-labelledby="close">
+          {visible.length === 0 && <p className="muted">{fill(t.noneTitle, { words })}</p>}
+          <h2 id="close">{t.closeTitle}</h2><ul className="list-rows">{alsoClose.map((e) => line(e))}</ul>
+        </section>
       )}
     </main>
   );

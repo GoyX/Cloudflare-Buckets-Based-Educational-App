@@ -6,6 +6,7 @@ import { evaluate } from "./files-policy";
 import { catalogue, outline } from "./courses";
 import { throttle } from "./limits";
 import { type Ctx, identify } from "./session";
+import { meaningIsOn } from "./meaning";
 import { remembered } from "./site";
 import { sha256Hex } from "./tokens";
 
@@ -41,6 +42,7 @@ export const searchIndex = async (ctx: Ctx, known: string): Promise<IndexData | 
   // Only ideas that lead to something here are sent.
   const written = new Set([...data.courses.map((x) => x[1]), ...data.chapters.map((x) => x[1]), ...data.lectures.map((x) => x[2]), ...data.files.map((x) => x[4])].flatMap((title) => split(title).map(stem)));
   data.ideas = groups.filter((group) => group.some((words) => split(words).every((w) => written.has(stem(w)))));
+  if (meaningIsOn()) data.meaning = 1;
   data.v = sha256Hex(JSON.stringify([me?.id ?? "", data])).slice(0, 16);
   return data.v === known ? "same" : data;
 };

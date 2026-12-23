@@ -6,14 +6,24 @@
 import { isFiller, near, normalise, otherLayout, sound, split, stem } from "./words";
 
 /** course: [id, title, owned] · chapter: [course, title] · lecture: [chapter, id, title, seconds, state] · file: [course, chapter|-1, lecture id|"", id|"", title, ext] · idea: words that mean the same */
-export interface IndexData { v: string; courses: [string, string, 0 | 1][]; chapters: [number, string][]; lectures: [number, string, string, number, 0 | 1 | 2][]; files: [number, number, string, string, string, string][]; ideas: string[][] }
+export interface IndexData { v: string; courses: [string, string, 0 | 1][]; chapters: [number, string][]; lectures: [number, string, string, number, 0 | 1 | 2][]; files: [number, number, string, string, string, string][]; ideas: string[][]; /** the server can also search by meaning */ meaning?: 1 }
 export type Kind = "course" | "chapter" | "lecture" | "file" | "place";
 export interface Entry { kind: Kind; key: string; title: string; where: string; href: string; owned: boolean; seconds?: number; ext?: string; locked?: boolean; state?: 0 | 1 | 2 }
 export interface Hit extends Entry { score: number; /** the idea that led here, when no word matched */ related?: string }
 /** Titles share most of their words, so each word is kept once and compared once: `words` and `around` are places in the list. */
 interface Row { entry: Entry; words: number[]; around: number[]; plain: string; ideas: number[] }
-export interface Index { rows: Row[]; words: { word: string; stem: string }[]; ideas: { words: string[][]; label: string[] }[] }
+export interface Index { rows: Row[]; meaning: boolean; words: { word: string; stem: string }[]; ideas: { words: string[][]; label: string[] }[] }
 
+/** Everything that can be found, in the order of the courses. */
+export const entriesOf = (data: IndexData): Entry[] => {
+  const course = (i: number) => data.courses[i]!;
+  return [
+    ...data.courses.map(([id, title, owned]): Entry => ({ kind: "course", key: id, title, where: "", href: `/course/${id}`, owned: !!owned })),
+    ...data.chapters.map(([c, title], i): Entry => ({ kind: "chapter", key: `c${i}`, title, where: course(c)[1], href: `/course/${course(c)[0]}`, owned: !!course(c)[2] })),
+    ...data.lectures.map(([ch, id, title, seconds, state]): Entry => { const [c, chapter] = data.chapters[ch]!; const [courseId, name, owned] = course(c); return { kind: "lecture", key: id, title, where: `${name} · ${chapter}`, href: owned ? `/watch/${courseId}/${id}` : `/course/${courseId}`, owned: !!owned, seconds, state }; }),
+    ...data.files.map(([c, ch, lecture, id, title, ext], i): Entry => ({ kind: "file", key: id || `f${i}`, title, where: `${course(c)[1]}${ch >= 0 ? ` · ${data.chapters[ch]![1]}` : ""}`, href: lecture ? `/watch/${course(c)[0]}/${lecture}#files` : `/course/${course(c)[0]}#files`, owned: true, ext, locked: !id })),
+  ];
+};
 const has = (words: string[], phrase: string[]) => phrase.length > 0 && phrase.every((p) => words.includes(p));
 export const build = (data: IndexData, places: Entry[] = []): Index => {
   const ideas = data.ideas.map((group) => ({ label: group, words: group.map((w) => split(w).map(stem)) }));
@@ -25,18 +35,7 @@ export const build = (data: IndexData, places: Entry[] = []): Index => {
     const stems = words.map(stem);
     return { entry, words: words.map(place), around: split(entry.where).map(place), plain: words.join(" "), ideas: ideas.flatMap((idea, i) => (idea.words.some((phrase) => has(stems, phrase)) ? [i] : [])) };
   };
-  const course = (i: number) => data.courses[i]!;
-  return {
-    ideas,
-    words: list,
-    rows: [
-      ...data.courses.map(([id, title, owned]) => row({ kind: "course", key: id, title, where: "", href: `/course/${id}`, owned: !!owned })),
-      ...data.chapters.map(([c, title], i) => row({ kind: "chapter", key: `c${i}`, title, where: course(c)[1], href: `/course/${course(c)[0]}`, owned: !!course(c)[2] })),
-      ...data.lectures.map(([ch, id, title, seconds, state]) => { const [c, chapter] = data.chapters[ch]!; const [courseId, name, owned] = course(c); return row({ kind: "lecture", key: id, title, where: `${name} · ${chapter}`, href: owned ? `/watch/${courseId}/${id}` : `/course/${courseId}`, owned: !!owned, seconds, state }); }),
-      ...data.files.map(([c, ch, lecture, id, title, ext], i) => row({ kind: "file", key: id || `f${i}`, title, where: `${course(c)[1]}${ch >= 0 ? ` · ${data.chapters[ch]![1]}` : ""}`, href: lecture ? `/watch/${course(c)[0]}/${lecture}#files` : `/course/${course(c)[0]}#files`, owned: true, ext, locked: !id })),
-      ...places.map(row),
-    ],
-  };
+  return { ideas, words: list, meaning: !!data.meaning, rows: [...entriesOf(data), ...places].map(row) };
 };
 
 /** How well one asked word meets one written word. */

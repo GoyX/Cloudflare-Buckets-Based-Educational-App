@@ -31,6 +31,7 @@ const read = () => {
       private: !(text("R2_PUBLIC_BASE_URL") && (new URL(endpoint).pathname.replace(/\//g, "") !== "" || text("R2_DOCUMENTS_BUCKET", bucket) === bucket)),
       scanHost: text("CLAMAV_HOST"), scanPort: int("CLAMAV_PORT", 3310), scanRequired: yes("DOCUMENT_SCAN_REQUIRED"), sweepAll: yes("DOCUMENT_SWEEP_ORPHANS"),
     },
+    ai: { url: text("AI_URL"), token: text("AI_TOKEN") },
     vapid: { publicKey: text("VAPID_PUBLIC_KEY"), privateKey: text("VAPID_PRIVATE_KEY"), subject: text("VAPID_SUBJECT") },
   };
   if (env.privateKey.length < 32) throw new Error("PRIVATE_KEY must be the app's secret (at least 32 characters)");

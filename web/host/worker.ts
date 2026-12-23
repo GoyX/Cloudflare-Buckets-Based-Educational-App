@@ -13,11 +13,12 @@ import { type Answer, run } from "../server/core";
 import { forgetDb } from "../server/core/db";
 import { housekeeping } from "../server/core/housekeeping";
 import { log, onBackgroundWork } from "../server/core/log";
+import { useEmbedder } from "../server/core/meaning";
 import { onSoon } from "../server/core/notify";
 import { useHasher } from "../server/core/passwords";
 import { front } from "../server/http/front";
 
-interface Bindings { CORE: Room<Core>; PASSWORDS: Room<Passwords>; ASSETS: { fetch(request: Request): Promise<Response> } }
+interface Bindings { AI?: { run(model: string, input: { text: string[] }): Promise<{ data: number[][] }> }; CORE: Room<Core>; PASSWORDS: Room<Passwords>; ASSETS: { fetch(request: Request): Promise<Response> } }
 interface Room<T> { getByName(name: string): T }
 const env = bindings as unknown as Bindings;
 const HOUR = 3_600_000;
@@ -29,6 +30,8 @@ export class Core extends DurableObject {
     // Several, so that people who sign in at the same moment do not wait for each other.
     const one = () => env.PASSWORDS.getByName(String(Math.floor(Math.random() * 8)));
     useHasher({ hash: (password, rounds) => one().hash(password, rounds), compare: (password, hash) => one().compare(password, hash) });
+    const ai = env.AI;
+    if (ai) useEmbedder(async (text) => (await ai.run("@cf/baai/bge-m3", { text })).data);
     onSoon((ms) => { void this.wake(ms); });
     void this.wake(HOUR);
   }
