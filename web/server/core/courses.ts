@@ -1,4 +1,5 @@
 /** Courses as visitors and students see them. Keys and object names never leave this file's queries. */
+import { createHash } from "node:crypto";
 import { type Course, type FileRecord, type Progress, c, isId, oid, same } from "./db";
 import * as activity from "./activity";
 import { evaluate } from "./files-policy";
@@ -185,8 +186,13 @@ export const watchReport = async (ctx: Ctx, body: Record<string, unknown>): Prom
  * Progress that today's app kept only in the browser, moved here once. Per lecture the newer of the two
  * positions stays, and a lecture that is finished on either side stays finished.
  */
-export const importProgress = async (ctx: Ctx, entries: Record<string, { t?: number; d?: number; done?: boolean; u?: number }>) => {
+/** The earlier app kept each student's places under a short code of theirs. A shared phone holds several: only one's own are taken. */
+const oldKey = (email: string) => createHash("sha1").update(email).digest("hex").slice(0, 12);
+export const importProgress = async (ctx: Ctx, found: Record<string, Record<string, { t?: number; d?: number; done?: boolean; u?: number }>>) => {
   const me = await must(ctx);
+  const mine = oldKey(me.email);
+  const entries = Object.hasOwn(found, mine) ? found[mine] : null;
+  if (!entries || typeof entries !== "object") return null;
   const owned = (await Promise.all(me.courses.map(outline))).filter((x) => !!x);
   const lectures = new Map(owned.flatMap((o) => o.chapters.flatMap((ch) => (ch.videos ?? []).map((v) => [v.videoId, { v, course: o._id }] as const))));
   const rows = await c("lectureprogresses");
@@ -206,7 +212,7 @@ export const importProgress = async (ctx: Ctx, entries: Record<string, { t?: num
     await rows.updateOne(key, { $set: set, $setOnInsert: { courseId: target.course, duration, firstAt: at, lastAt: at, __v: 0 } as never }, { upsert: true }).catch(() => {});
     moved++;
   }
-  return moved;
+  return { key: mine, moved };
 };
 
 export const profile = async (ctx: Ctx) => {

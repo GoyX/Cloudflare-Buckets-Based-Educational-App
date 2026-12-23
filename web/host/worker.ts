@@ -3,7 +3,8 @@
  *
  * A Worker lives for one request, so it cannot keep a database connection. One Durable Object ("Core") holds the
  * connection and does everything that needs the database; the Worker asks it by a direct call. Passwords are hashed
- * in objects of their own, because hashing is slow on purpose and would hold everybody else up.
+ * and push messages sent by objects of their own ("Helper"): hashing is slow on purpose and would hold everybody
+ * else up, and one call may only contact fifty addresses.
  *
  * Pages are drawn in Core as well: on the free plan a Worker may compute for 10 ms per request and an object for 30
  * seconds, and there the database is one step away. With PAGES_IN=worker (paid plan, many visitors at once) the
@@ -24,9 +25,10 @@ import { log, onBackgroundWork } from "../server/core/log";
 import { useEmbedder } from "../server/core/meaning";
 import { onSoon } from "../server/core/notify";
 import { useHasher } from "../server/core/passwords";
+import { type PushJob, sendBatch, useDelivery } from "../server/core/push";
 import { front } from "../server/http/front";
 
-interface Bindings { LOCAL_TEST?: string; CORE_NAME?: string; PAGES_IN?: string; AI?: { run(model: string, input: { text: string[] }): Promise<{ data: number[][] }> }; CORE: Room<Core>; PASSWORDS: Room<Passwords>; ASSETS: { fetch(request: Request): Promise<Response> } }
+interface Bindings { LOCAL_TEST?: string; CORE_NAME?: string; PAGES_IN?: string; AI?: { run(model: string, input: { text: string[] }): Promise<{ data: number[][] }> }; CORE: Room<Core>; HELPER: Room<Helper>; ASSETS: { fetch(request: Request): Promise<Response> } }
 interface Room<T> { getByName(name: string): T }
 interface Page { request: Record<string, string>; response: Record<string, string> }
 const env = bindings as unknown as Bindings;
@@ -49,12 +51,13 @@ export class Core extends DurableObject {
     super(ctx, settings);
     forgetDb();
     // Several, so that people who sign in at the same moment do not wait for each other.
-    const one = () => env.PASSWORDS.getByName(String(Math.floor(Math.random() * 8)));
+    const one = () => env.HELPER.getByName(String(Math.floor(Math.random() * 8)));
     useHasher({ hash: (password, rounds) => one().hash(password, rounds), compare: (password, hash) => one().compare(password, hash) });
+    useDelivery((jobs, batch) => env.HELPER.getByName(`push-${batch}`).push(jobs));
     const ai = env.LOCAL_TEST ? undefined : env.AI; // the tests bring their own
     if (ai) useEmbedder(async (text) => (await ai.run("@cf/baai/bge-m3", { text })).data);
     onSoon((ms) => { void this.wake(ms); });
-    void this.wake(HOUR);
+    void this.wake(5000);
   }
   /** Brings the next round of housekeeping forward, never back. */
   private async wake(ms: number) {
@@ -74,9 +77,10 @@ export class Core extends DurableObject {
     await this.wake(again ? 20_000 : HOUR);
   }
 }
-export class Passwords extends DurableObject {
+export class Helper extends DurableObject {
   hash(password: string, rounds: number) { return bcrypt.hash(password, rounds); }
   compare(password: string, hash: string) { return bcrypt.compare(password, hash); }
+  push(jobs: PushJob[]) { return sendBatch(jobs); }
 }
 
 onBackgroundWork((work) => waitUntil(work));

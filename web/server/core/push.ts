@@ -5,6 +5,7 @@
  */
 import { createECDH, createHash, createHmac, hkdfSync, randomBytes, webcrypto } from "node:crypto";
 import { env } from "./env";
+import { log } from "./log";
 
 // The address comes from a browser and this server posts to it, so only real push services are accepted.
 const HOSTS = [/^fcm\.googleapis\.com$/, /^jmt\d{1,3}\.google\.com$/, /^([a-z0-9-]+\.)*push\.services\.mozilla\.com$/, /^([a-z0-9-]+\.)*push\.apple\.com$/, /^([a-z0-9-]+\.)*notify\.windows\.com$/];
@@ -66,7 +67,7 @@ export const encrypt = async (message: string, keys: { p256dh: string; auth: str
 };
 
 /** "gone" means the subscription is dead and can be deleted. */
-export const sendPush = async (to: { endpoint: string; p256dh: string; auth: string }, message: { tag: string }): Promise<"sent" | "gone"> => {
+const sendPush = async (to: { endpoint: string; p256dh: string; auth: string }, message: { tag: string }): Promise<"sent" | "gone"> => {
   if (!isPushService(to.endpoint)) return "gone";
   const response = await fetch(to.endpoint, {
     method: "POST",
@@ -79,4 +80,28 @@ export const sendPush = async (to: { endpoint: string; p256dh: string; auth: str
   if ([403, 404, 410].includes(response.status)) return "gone";
   if (!response.ok) throw new Error(`push service answered ${response.status}`);
   return "sent";
+};
+
+export interface PushJob { to: { endpoint: string; p256dh: string; auth: string }; message: { tag: string } & Record<string, unknown> }
+export type PushResult = "sent" | "gone" | "failed";
+/** Sends a batch, five at a time; one that fails does not stop the others. */
+export const sendBatch = async (jobs: PushJob[]): Promise<PushResult[]> => {
+  const results: PushResult[] = [];
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(5, jobs.length) }, async () => {
+    while (next < jobs.length) {
+      const i = next++;
+      try { results[i] = await sendPush(jobs[i]!.to, jobs[i]!.message); } catch (err) { results[i] = "failed"; log.warn("push.failed", { host: new URL(jobs[i]!.to.endpoint).hostname, err }); }
+    }
+  }));
+  return results;
+};
+/** On Workers one call may only contact fifty addresses, so there each batch is sent by an object of its own. */
+const BATCH = 40;
+let deliver: (jobs: PushJob[], batch: number) => Promise<PushResult[]> = sendBatch;
+export const useDelivery = (other: typeof deliver) => { deliver = other; };
+export const sendAll = async (jobs: PushJob[]) => {
+  const results: PushResult[] = [];
+  for (let at = 0; at < jobs.length; at += BATCH) results.push(...await deliver(jobs.slice(at, at + BATCH), at / BATCH));
+  return results;
 };

@@ -36,6 +36,6 @@ jobs:
         run: npm run test:search
       - name: Browser
         run: |
-          npx --yes playwright@$(node -p "require('./package.json').devDependencies.playwright") install --with-deps chromium
+          npx playwright install --with-deps chromium
           npm run test:e2e
           npm run test:access

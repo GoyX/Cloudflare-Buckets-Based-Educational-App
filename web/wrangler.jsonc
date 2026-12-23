@@ -9,8 +9,8 @@
   // Close to the database. A page asks it several things, a visitor is asked only once.
   "placement": { "region": "aws:eu-central-1" },
   // "immediate": otherwise a running object keeps the old code for up to five minutes and does not fit the new pages.
-  "durable_objects": { "code_update_strategy": { "mode": "immediate" }, "bindings": [{ "name": "CORE", "class_name": "Core" }, { "name": "PASSWORDS", "class_name": "Passwords" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Core", "Passwords"] }],
+  "durable_objects": { "code_update_strategy": { "mode": "immediate" }, "bindings": [{ "name": "CORE", "class_name": "Core" }, { "name": "HELPER", "class_name": "Helper" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Core", "Helper"] }],
   // Search by meaning: Cloudflare's own model, within its free daily amount. Search works without it.
   "ai": { "binding": "AI" },
   "observability": { "enabled": true },

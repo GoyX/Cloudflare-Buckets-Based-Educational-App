@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { importProgress } from "@/app/actions";
 import { diary } from "./diary";
 import { checkOwner } from "./search-index";
-import { oldProgress, store } from "./store";
+import { keyOf, oldProgress, store } from "./store";
 import { vitals } from "./vitals";
 
 /** What runs once when the app opens. */
@@ -23,11 +23,10 @@ export function Startup({ signedIn }: { signedIn: boolean }) {
   useEffect(() => {
     checkOwner(signedIn);
     if (!signedIn) return;
-    for (const key of oldProgress()) {
-      const entries = store.get<Record<string, { t: number; d: number; done: boolean; u: number }>>(key);
-      if (!entries || typeof entries !== "object") { store.set(key, null); continue; }
-      void importProgress(entries).then((moved) => { if (moved) { store.set(`${key}:moved`, entries); store.set(key, null); } }).catch(() => {});
-    }
+    const found = Object.fromEntries(oldProgress().map((code) => [code, store.get<Record<string, object>>(keyOf(code)) ?? {}]));
+    if (!Object.keys(found).length) return;
+    // What another student left on a shared phone stays where it is, for them.
+    void importProgress(found).then((code) => { if (code) { store.set(`${keyOf(code)}:moved`, found[code]); store.set(keyOf(code), null); } }).catch(() => {});
   }, [signedIn]);
   return null;
 }

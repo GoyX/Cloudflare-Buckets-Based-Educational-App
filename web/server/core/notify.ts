@@ -7,7 +7,7 @@ import { count, fill } from "@/text/fill";
 import { type FileRecord, type Notice, type ObjectId, c, isDuplicate, isId, oid, same } from "./db";
 import { evaluate } from "./files-policy";
 import { background, log } from "./log";
-import { areKeys, isPushService, sendPush } from "./push";
+import { areKeys, isPushService, sendAll } from "./push";
 import { type Ctx, type Me, must } from "./session";
 import { isQuiet, wants } from "./preferences";
 
@@ -26,8 +26,6 @@ export const describe = (n: Pick<Notice, "kind" | "subject" | "detail" | "count"
   return { title: t.supportTitle, body: n.detail };
 };
 
-const lanes = async <T>(items: T[], width: number, work: (item: T) => Promise<void>) => { let next = 0; await Promise.all(Array.from({ length: Math.min(width, items.length) }, async () => { while (next < items.length) await work(items[next++]!); })); };
-
 /** The unread line of one group, to every signed-in device of these people. */
 const pushTo = async (userIds: string[], groupKey: string) => {
   const [devices, groups, notices, users] = await Promise.all([c("pushsubscriptions"), c("sessiongroups"), c("notifications"), c("users")]);
@@ -44,20 +42,19 @@ const pushTo = async (userIds: string[], groupKey: string) => {
     const live = new Set(sessions.flatMap((g) => g.sessions.map((s) => s.sessionId)));
     const stale = subscriptions.filter((s) => !live.has(s.sessionId));
     if (stale.length) await devices.deleteMany({ _id: { $in: stale.map((s) => s._id) } });
-    let accepted = 0;
-    await lanes(subscriptions.filter((s) => live.has(s.sessionId)), 5, async (device) => {
-      const mine = unread.filter((n) => same(n.userId, device.userId));
-      const line = mine.find((n) => n.groupKey === groupKey);
+    const mine = new Map(owners.map((id) => [String(id), unread.filter((n) => same(n.userId, id))]));
+    const jobs = subscriptions.filter((s) => live.has(s.sessionId)).flatMap((device) => {
+      const lines = mine.get(String(device.userId)) ?? [];
+      const line = lines.find((n) => n.groupKey === groupKey);
       const person = people.find((p) => same(p._id, device.userId));
-      if (!line || !wants(person, line.kind) || isQuiet(person)) return;
-      try {
-        const sent = await sendPush(device as never, { ...describe(line, person?.lang === "en" ? "en" : "ar"), tag: groupKey, url: `/notifications/${line._id}/open`, unread: mine.length, lang: person?.lang ?? "ar" } as never);
-        if (sent === "gone") await devices.deleteOne({ _id: device._id });
-        else accepted++;
-      } catch (err) {
-        log.warn("push.failed", { host: new URL(device.endpoint).hostname, err });
-      }
+      if (!line || !wants(person, line.kind) || isQuiet(person)) return [];
+      const lang = person?.lang === "en" ? "en" : "ar";
+      return [{ id: device._id, to: { endpoint: device.endpoint, p256dh: device.p256dh, auth: device.auth }, message: { ...describe(line, lang), tag: groupKey, url: `/notifications/${line._id}/open`, unread: lines.length, lang } }];
     });
+    const results = await sendAll(jobs.map(({ to, message }) => ({ to, message })));
+    const dead = jobs.filter((_, i) => results[i] === "gone").map((job) => job.id);
+    if (dead.length) await devices.deleteMany({ _id: { $in: dead } });
+    const accepted = results.filter((r) => r === "sent").length;
     log.info("push.sent", { devices: subscriptions.length - stale.length, accepted });
   }
 };

@@ -4,4 +4,5 @@ export const store = {
   set(key: string, value: unknown) { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode or full */ } },
 };
 /** Progress that the earlier app kept only here: `ohs:v1:<student>:progress`. */
-export const oldProgress = () => { try { return Object.keys(localStorage).filter((k) => /^ohs:v1:[0-9a-f]{12}:progress$/.test(k)); } catch { return []; } };
+export const keyOf = (code: string) => `ohs:v1:${code}:progress`;
+export const oldProgress = () => { try { return Object.keys(localStorage).flatMap((k) => /^ohs:v1:([0-9a-f]{12}):progress$/.exec(k)?.[1] ?? []); } catch { return []; } };
