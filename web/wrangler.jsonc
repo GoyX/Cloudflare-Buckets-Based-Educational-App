@@ -16,7 +16,8 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Core", "Helper"] }],
   // Search by meaning: Cloudflare's own model, within its free daily amount. Search works without it.
   "ai": { "binding": "AI" },
-  "observability": { "enabled": true },
+  // Only the app's own lines (core/log.ts). Cloudflare's line for each request would keep addresses with reset links, and visitors' IPs.
+  "observability": { "enabled": true, "redact_query_string": true, "logs": { "enabled": true, "invocation_logs": false } },
   // Settings are not kept here: this repository is public. They are saved as secrets of the Worker (docs/deploy.md).
   "keep_vars": true
 }

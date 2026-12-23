@@ -305,3 +305,10 @@ test("the new app makes sure of every index of today's app, with the same rules"
     assert.deepEqual(now, rules, `${name} ${JSON.stringify(key)}`);
   }
 });
+
+test("www leads to the one address, with the rest of the link", { skip: !NEW }, async () => {
+  const { hostname, port } = new URL(await world.start(APP, { BASE_URL: "http://ohs.test" }));
+  const res = await new Promise((resolve, reject) => require("node:http").get({ hostname, port, path: "/courses?x=1", headers: { host: "www.ohs.test" } }, resolve).on("error", reject));
+  res.resume();
+  assert.deepEqual([res.statusCode, res.headers.location], [301, "http://ohs.test/courses?x=1"]);
+});
