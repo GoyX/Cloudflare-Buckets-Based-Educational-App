@@ -22,6 +22,8 @@ export const db = (): Promise<Db> =>
       throw error;
     }
   })());
+/** On Workers an object can start again beside what its predecessor left in memory. That connection is dead and may not be touched. */
+export const forgetDb = () => { client = null; opening = null; };
 export const closeDb = async () => { await client?.close(); opening = null; };
 
 export interface Lecture { _id: ObjectId; title: string; videoId: string; durationSeconds?: number; keyHex: string; documentsLocked?: boolean; qualities: { label: string; bandwidth: number; playlist: string; resolution?: string }[] }

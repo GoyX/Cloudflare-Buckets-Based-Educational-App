@@ -23,3 +23,8 @@ encoded/
 
 # database backups (personal data, never commit)
 backups/
+
+# Cloudflare Workers: build output, local state and local settings
+.open-next/
+.wrangler/
+.dev.vars*

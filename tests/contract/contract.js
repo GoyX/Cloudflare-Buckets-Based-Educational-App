@@ -1,7 +1,8 @@
 /**
  * What the app must keep doing, checked from outside over HTTP. The same file runs against today's Express
  * app and the new one:   npm run test:contract            (Express)
- *                        npm run test:contract -- next    (the new app, once built)
+ *                        npm run test:contract -- next    (the new app on Node, once built)
+ *                        npm run test:contract -- worker  (the new app on Cloudflare Workers, once built)
  * Needs mongod (or MONGOD=/path) and ffmpeg.
  */
 const { test, before, after, beforeEach } = require("node:test");
@@ -16,6 +17,7 @@ const expected = require("./access.json");
 const changes = require("./access-changes.json");
 
 const APP = process.env.CONTRACT_APP || "express";
+const NEW = APP !== "express"; // the new app, on Node ("next") or on Cloudflare Workers ("worker")
 let world, base, db;
 const client = () => createClient(base);
 const signedIn = async (who, password) => { const c = client(); await c.signIn(who, password); return c; };
@@ -31,20 +33,20 @@ const eventually = async (check, ms = 4000) => {
 
 before(async () => {
   world = await startWorld();
-  base = await (APP === "next" ? world.startNext() : world.startExpress());
+  base = await world.start(APP);
   db = (await mongoose.createConnection(world.mongoUri).asPromise()).db;
 }, { timeout: 90_000 });
 after(async () => { await db?.client.close(); world?.stop(); });
 beforeEach(() => { world.mail.messages.length = 0; });
 
 /** The new app may say "go there" with 307 instead of 302, and send an error without a text. For a browser both are the same. */
-const alike = (answer) => (APP === "next" ? answer?.replace(/^30[27] /, "302 ").replace(/^(4\d\d) (-|text\/plain)$/, "$1 -") : answer);
+const alike = (answer) => (NEW ? answer?.replace(/^30[27] /, "302 ").replace(/^(4\d\d) (-|text\/plain)$/, "$1 -") : answer);
 
 test("every address gives every kind of account the answer it gives today", async () => {
   const got = await survey(base);
   const wrong = [];
   for (const [name, groups] of Object.entries(expected)) {
-    const rules = APP === "next" && changes[name] ? changes[name].now : groups;
+    const rules = NEW && changes[name] ? changes[name].now : groups;
     for (const [who, answer] of Object.entries(rules)) {
       for (const account of who === "everyone" ? Object.keys(got[name]) : who.split(" ")) if (alike(got[name][account]) !== alike(answer)) wrong.push(`${name} as ${account}: expected ${answer}, got ${got[name][account]}`);
     }
@@ -92,7 +94,7 @@ test("a cookie made with another key, or for an ended session, opens nothing", a
   const copy = client();
   copy.jar.set("toJtkn", c.jar.get("toJtkn"));
   assert.equal((await copy.get("/profile")).status, 200);
-  await c.submit("/profile", APP === "next" ? "logout" : "_csrf", {});
+  await c.submit("/profile", NEW ? "logout" : "_csrf", {});
   assert.equal((await copy.get("/profile")).location, "/login");
 });
 
@@ -207,7 +209,7 @@ test("notices: opening one goes to its page, all can be marked read, the count f
   assert.equal(JSON.parse((await c.get("/notifications/unread-count")).text).count, 2);
   assert.equal((await c.get(`/notifications/${idOf("notice-1")}/open`)).location, `/watch/${idOf("course-accounting")}`);
   assert.equal(await eventually(async () => JSON.parse((await c.get("/notifications/unread-count")).text).count), 1);
-  await c.submit("/notifications", APP === "next" ? "readAll" : "_csrf", {});
+  await c.submit("/notifications", NEW ? "readAll" : "_csrf", {});
   assert.equal(JSON.parse((await c.get("/notifications/unread-count")).text).count, 0);
 });
 

@@ -109,6 +109,20 @@ const startWorld = async ({ withVideo = true } = {}) => {
     await until(async () => (await fetch(`http://127.0.0.1:${port}/healthz`).catch(() => null))?.ok, "the new app");
     return `http://127.0.0.1:${port}`;
   };
+  /** Runs the new app as it runs on Cloudflare Workers, in their own runtime. Build it first: npm --prefix web run build:worker. */
+  world.startWorker = async (extra) => {
+    const [port, inspector] = [await freePort(), await freePort()];
+    const { PATH, HOME, NODE_ENV, PORT, ...vars } = envFor(world, port, { LOCAL_TEST: "1", ...extra });
+    const state = fs.mkdtempSync(path.join(os.tmpdir(), "ohs-worker-"));
+    const settings = path.join(state, "vars.env");
+    fs.writeFileSync(settings, Object.entries(vars).map(([name, value]) => `${name}=${JSON.stringify(value)}`).join("\n"));
+    const child = spawn(path.join(ROOT, "web/node_modules/.bin/wrangler"), ["dev", "--ip", "127.0.0.1", "--port", String(port), "--inspector-port", String(inspector), "--persist-to", state, "--env-file", settings, "--show-interactive-dev-session=false", "--log-level", process.env.SHOW_LOGS ? "log" : "error"], { cwd: path.join(ROOT, "web"), env: { PATH, HOME, WRANGLER_SEND_METRICS: "false" }, stdio: ["ignore", process.env.SHOW_LOGS ? "inherit" : "ignore", "inherit"], detached: true });
+    apps.push({ kill: () => { try { process.kill(-child.pid, "SIGKILL"); } catch { /* already gone */ } fs.rmSync(state, { recursive: true, force: true, maxRetries: 5 }); } });
+    await until(async () => (await fetch(`http://127.0.0.1:${port}/healthz`).catch(() => null))?.ok, "the worker", 60_000);
+    return `http://127.0.0.1:${port}`;
+  };
+  /** The app a test run was asked for: "express" (today's), "next" (on Node) or "worker" (on Workers). */
+  world.start = (which, extra) => ({ express: world.startExpress, next: world.startNext, worker: world.startWorker })[which](extra);
   world.stop = () => { for (const app of apps) app.kill("SIGKILL"); for (const { server } of [s3, mail]) { server.closeAllConnections(); server.close(); } mongo.stop(); };
   return world;
 };

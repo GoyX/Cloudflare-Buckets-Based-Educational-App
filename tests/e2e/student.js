@@ -13,7 +13,7 @@ let world, base, db, browser;
 const problems = [];
 before(async () => {
   world = await startWorld();
-  [base, browser] = await Promise.all([world.startNext(), chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] })]);
+  [base, browser] = await Promise.all([world.start(process.env.E2E_APP || "next"), chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] })]);
   db = (await mongoose.createConnection(world.mongoUri).asPromise()).db;
 }, { timeout: 90_000 });
 after(async () => { await browser?.close(); await db?.client.close(); world?.stop(); });

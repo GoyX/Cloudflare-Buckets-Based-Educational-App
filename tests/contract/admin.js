@@ -10,11 +10,12 @@ const { USERS, PASSWORD, idOf } = require("../local/seed.js");
 const { pdf } = require("../helpers/files.js");
 const { createClient } = require("./client.js");
 
-const NEXT = process.env.CONTRACT_APP === "next";
+const APP = process.env.CONTRACT_APP || "express";
+const NEXT = APP !== "express";
 let world, base, db;
 before(async () => {
   world = await startWorld({ withVideo: false });
-  base = await (NEXT ? world.startNext() : world.startExpress());
+  base = await world.start(APP);
   db = (await mongoose.createConnection(world.mongoUri).asPromise()).db;
 }, { timeout: 90_000 });
 after(async () => { await db?.client.close(); world?.stop(); });
