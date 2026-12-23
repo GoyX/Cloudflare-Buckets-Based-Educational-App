@@ -312,3 +312,31 @@ test("www leads to the one address, with the rest of the link", { skip: !NEW }, 
   res.resume();
   assert.deepEqual([res.statusCode, res.headers.location], [301, "http://ohs.test/courses?x=1"]);
 });
+
+test("viewers who leave in the middle of a video do not stop the app", { skip: !NEW }, async () => {
+  const c = await signedIn("student");
+  const cookie = [...c.jar].map(([k, v]) => `${k}=${v}`).join("; ");
+  const video = `/stream/${uuidOf("video-accounting-0-0")}/`;
+  const list = await c.get(`${video}480p/playlist.m3u8`);
+  const piece = new URL(list.text.split("\n").find((line) => line && !line.startsWith("#")), `${base}${video}480p/playlist.m3u8`);
+  // Some leave before the first byte, some after it. On Render this ended the whole server.
+  await Promise.all(Array.from({ length: 60 }, async (_, i) => {
+    const stop = new AbortController();
+    const asked = fetch(piece, { headers: { cookie }, signal: stop.signal });
+    if (i % 2) setTimeout(() => stop.abort(), i % 12); else await asked.then((res) => res.body.getReader().read()).catch(() => {}).finally(() => stop.abort());
+    await asked.catch(() => {});
+  }));
+  assert.equal((await fetch(piece, { headers: { cookie } }).then((res) => res.arrayBuffer().then(() => res))).status, 200);
+  assert.equal((await fetch(`${base}/healthz`)).status, 200);
+});
+
+test("a course page sends its lectures once: no ids for those who may not open them, little beside the HTML", { skip: !NEW }, async () => {
+  const course = await db.collection("courses").findOne({ _id: idOf("course-accounting") });
+  const ids = course.chapters.flatMap((chapter) => chapter.videos.map((v) => String(v._id)));
+  const guest = await client().get(`/course/${course._id}`);
+  for (const chapter of course.chapters) for (const v of chapter.videos) assert.ok(guest.text.includes(v.title), v.title);
+  assert.ok(ids.every((id) => !guest.text.includes(id)), "a lecture's id");
+  const owner = await (await signedIn("student")).get(`/course/${course._id}`);
+  assert.ok(ids.every((id) => owner.text.includes(`/watch/${course._id}/${id}`)));
+  assert.equal(owner.text.match(/lesson-num/g).length, ids.length, "each row's markup only once");
+});

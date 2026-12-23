@@ -5,6 +5,7 @@ import { c, isId, oid } from "../db";
 import { background } from "../log";
 import { ticketUpdated } from "../notify";
 import { ideas } from "../search";
+import { MEDICAL, groupsOf } from "@/search/medical";
 import { type Ctx, mustAdmin } from "../session";
 import { type Did, PAGE, no, pageOf } from "./common";
 
@@ -67,6 +68,19 @@ export const saveWords = async (ctx: Ctx, id: string, typed: string): Promise<Di
   // A word that now leads somewhere is no longer a gap.
   await (await c("searchmisses")).deleteMany({ words: { $in: [...seen] } });
   background("adminDid", () => adminDid(me, "words_saved", { target: words.join(", ") }));
+  return { note: "saved" };
+};
+/** Adds the medical list, one press. A group is left out when one of the owner's own already begins with the same word, so a second press adds nothing. */
+export const addMedicalWords = async (ctx: Ctx): Promise<Did> => {
+  const me = await mustAdmin(ctx);
+  const groups = await c("searchideas");
+  const there = new Set((await groups.find({}, { projection: { words: 1 } }).limit(2000).toArray()).map((g) => normalise((g.words as string[])[0] ?? "")));
+  const at = new Date();
+  const fresh = groupsOf(MEDICAL).filter((words) => !there.has(normalise(words[0]!))).map((words) => ({ words, at }));
+  // The page shows the newest first: written backwards, the list reads in its own order.
+  if (fresh.length) await groups.insertMany(fresh.reverse());
+  ideas.forget();
+  background("adminDid", () => adminDid(me, "words_saved", { target: `medical (${fresh.length})` }));
   return { note: "saved" };
 };
 export const deleteWords = async (ctx: Ctx, id: string): Promise<Did> => {

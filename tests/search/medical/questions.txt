@@ -1,0 +1,220 @@
+# kind | what a student types | what should be among the first ten (any order; the first result should be one of them)
+exact | Cell Injury | pa1
+exact | Heart Failure | cm1 d7
+exact | Glycolysis | k1
+exact | Upper Limb | an2 an3 an4 an5
+exact | Beta Blockers | d3
+exact | Basal Ganglia | p11
+exact | Vital Signs | pp5
+exact | Peptic Ulcer Drugs | d13
+exact | Helicobacter Pylori | b9
+exact | Suture Materials | s311
+exact | مقدمة التشريح | an1
+exact | تعديل المجهر | bh10
+exact | ملزمة التشريح | s1f1
+exact | الكاربوهيدرات | ch5
+exact | COPD | rm2
+exact | Chi-Squared Test | m3
+exact | Normal Flora | b3
+exact | Oral Cavity | a22
+exact | Antenatal Care | o5
+exact | Pharmacology MCQs | s3f1
+partial | staph | b4
+partial | strep | b5
+partial | thromb | pa4
+partial | cereb | p10 p12
+partial | hemo | pp3 pa3 h1 r3 b12
+partial | embry | e5
+partial | hyper | d4 d5 pa9
+partial | anesth | d23
+partial | gluco | k15 k3
+partial | parkinson | d22
+partial | plasmod | r4
+partial | toxo | r5
+partial | pseudo | b10
+partial | histol | bh8 bh9 r2
+partial | insulin | d19
+partial | ecg | mp13 pp8
+partial | hba | k16
+partial | hiv | v2
+partial | bone | bh9 an4
+partial | skin | h4 pa14 s39
+partial | ear | a25 mp8
+partial | هرمونات | s2f2 k12
+partial | باثولوجي | s3f2
+partial | مجهر | bh10
+partial | كهربائية | mp12
+several | drugs heart | d7
+several | drugs hypertension | d4 d5
+several | upper limb nerve | an5
+several | inflammation 2 | pa8
+several | renal physiology | p6 p7
+several | anatomy brain | a27 a28
+several | مختبر potassium | k20
+several | شرح genetics | bh5
+several | مختبر بكتيريا | pm2
+several | liver test | k14
+several | cell membrane شرح | bh1
+several | skin tumors surgery | s39
+several | hepatitis virus | v3
+several | cvs histology | h2
+several | respiratory drugs | d15
+several | medicine respiratory | rm1
+typo | inflamation | pa7 pa8
+typo | infalmmation | pa7 pa8
+typo | hemorrage | pa3 s34
+typo | pharmacolgy | d1 d2
+typo | staphylococus | b4
+typo | respiratory system | h5
+typo | tuberclosis | pm3
+typo | diabetis | d19
+typo | histollogy | bh8 bh9
+typo | cerebelum | p12
+typo | thrombossis | pa4
+typo | antidepresants | d20
+typo | anasthesia | d23
+typo | diuretcs | d17
+typo | parasitolgy | r1
+typo | embolisim | pa5
+typo | esophagous | g2
+typo | hypertention | d4 d5
+typo | الكربوهيدرات | ch5
+typo | التشريج | an1 s1f1
+typo | leishmania | r3
+typo | echinococus | r9
+keyboard | اثشقف | cm1 d7
+keyboard | يقعلس | d4 d5 d7
+keyboard | hgjavdp | an1 s1f1
+keyboard | لاقشهى | a27 a28
+arabic | القلب | cm1 cm3 d7
+arabic | عجز القلب | cm1 d7
+arabic | فشل القلب | cm1 d7
+arabic | ضغط الدم | d4 d5
+arabic | ادوية الضغط | d4 d5
+arabic | السكري | d19
+arabic | ادوية السكر | d19
+arabic | تخثر | pa4 pp4 d10
+arabic | الخثرة | pa4 pp4 d10
+arabic | الجلطة | pa4 pp4 d10
+arabic | نزيف | pa3 s34 pp4
+arabic | التهاب | pa7 pa8
+arabic | الالتهابات | pa7 pa8
+arabic | وذمة | pa2
+arabic | استسقاء | pa2
+arabic | الاورام | pa12 pa13
+arabic | السرطان | pa12 d14
+arabic | الحروق | s32
+arabic | الجروح | s33
+arabic | الصدمة | s31 pa6
+arabic | الدماغ | a27 a28
+arabic | المخ | a27 a28
+arabic | المخيخ | p12
+arabic | الحبل الشوكي | a26
+arabic | الاعصاب | an5 pp7
+arabic | الكلى | p6 p7 h6 a213
+arabic | الكلية | p6 p7 h6 a213
+arabic | الكبد | a213 k14
+arabic | المعدة | a210 g2
+arabic | الامعاء | a210 a211
+arabic | الجهاز الهضمي | p1 g1
+arabic | الجهاز التنفسي | h5 p4 rm1 pp6 pa17 d15
+arabic | الرئة | h5 p4 rm1 pp6 pa17 d15
+arabic | الجلد | h4 pa14
+arabic | العظام | bh9 an4 mp2
+arabic | الغضاريف | bh8
+arabic | العضلات | ph5
+arabic | الاذن | a25 mp8
+arabic | العين | a24 mp6
+arabic | الطرف العلوي | an2 an3 an4 an5
+arabic | الطرف السفلي | an6 an7
+arabic | الحوض | a214
+arabic | الرقبة | a215
+arabic | المشيمة | e3
+arabic | الحمل | o4 o5
+arabic | الولادة | o3
+arabic | الاجنة | e5
+arabic | الهرمونات | k12 s2f2
+arabic | الغدد الصماء | h9 p5
+arabic | الغدة الدرقية | d18
+arabic | الفيتامينات | k10 k11
+arabic | الدهون | k7 k4
+arabic | الكولسترول | k5
+arabic | الانزيمات | ch4
+arabic | الاحماض الامينية | ch6
+arabic | البكتيريا | b1
+arabic | الفيروسات | v1
+arabic | الايدز | v2
+arabic | التهاب الكبد | v3
+arabic | الانفلونزا | v4
+arabic | السل | pm3 b8
+arabic | التدرن | pm3 b8
+arabic | الطفيليات | r1
+arabic | الملاريا | r4
+arabic | اللشمانيا | r3
+arabic | الديدان | r6 r7 r8 r9
+arabic | الاكياس المائية | r9
+arabic | المناعة | i1 i2
+arabic | الحساسية | pa9
+arabic | اللقاحات | i6
+arabic | التعقيم | b2
+arabic | الاوساط الزرعية | pm1
+arabic | المضادات الحيوية | d11 d12
+arabic | المدرات | d17
+arabic | التخدير | d23
+arabic | الصرع | d21
+arabic | الاكتئاب | d20
+arabic | مسكنات | d16 d24
+arabic | الوصفة الطبية | d26
+arabic | التغذية | m4
+arabic | التسمم الغذائي | m5
+arabic | الجراحة | s31 s34
+arabic | الادوية | d1
+arabic | علم الامراض | pa15 pa14
+arabic | الانسجة | bh6 bh7
+arabic | فسلجة | pp5
+arabic | فقر الدم | k18
+arabic | فصائل الدم | pp2
+arabic | تخطيط القلب | mp13 pp8
+arabic | اليرقان | k17
+arabic | النقرس | k19
+arabic | الوراثة | bh5 pa16
+arabic | كورونا | bh4
+arabic | الغرغرينا | s36
+arabic | القرحة | s37 d13
+arabic | الذبحة الصدرية | d6 cm3
+concept | cancer | pa12 d14
+concept | tumor | pa12 s39
+concept | malaria | r4
+concept | TB | pm3 b8
+concept | blood pressure | d4 d5
+concept | kidney | p6 p7 a213
+concept | lung | h5 p4 rm1 pp6 pa17 d15
+concept | liver enzymes | k14
+concept | antibiotics | d11 d12
+concept | painkillers | d16 d24
+concept | clot | pa4 pp4 d10
+concept | worms | r6 r7 r8 r9
+concept | pregnancy | o4
+concept | delivery | o3
+concept | krebs cycle | k2
+concept | angina | d6
+concept | gout | k19
+concept | jaundice | k17
+concept | anemia | k18
+concept | hydatid cyst | r9
+concept | digestive system | p1 g1
+concept | heart attack | cm3
+dialect | شلون احفظ التشريح | an1 s1f1
+dialect | اريد محاضرات القلب | cm1 cm3 d7
+dialect | وين مختبر البوتاسيوم | k20
+dialect | شرح ضغط الدم | d4 d5
+dialect | شنو هو الالتهاب | pa7 pa8
+mixed | ادوية heart failure | d7
+mixed | مختبر elisa | pm4
+mixed | شرح الـ glycolysis | k1
+mixed | محاضرة neoplasia | pa12 pa13
+mixed | فيتامين D | k10
+nothing | طبخ الرز | 
+nothing | كرة القدم | 
+nothing | عقد إيجار | 
+nothing | zzqqxx | 

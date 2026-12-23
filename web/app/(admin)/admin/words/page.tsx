@@ -6,7 +6,7 @@ import { count, fill } from "@/text/fill";
 import { Act, Ask, Fold, Press } from "@/ui/admin/act";
 import { Head, Panel } from "@/ui/admin/bits";
 import { Go } from "@/ui/go";
-import { deleteMiss, deleteWords, saveWords } from "../../actions";
+import { addMedicalWords, deleteMiss, deleteWords, saveWords } from "../../actions";
 
 export const generateMetadata = async (): Promise<Metadata> => ({ title: adminText((await words()).lang).words.title });
 export default async function Page({ searchParams }: { searchParams: Promise<{ with?: string }> }) {
@@ -21,6 +21,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
       <div className="admin-cols">
         <div className="stack">
           <Panel id="new" title={t.add}><Ask action={saveWords} clear key={start}><div className="field"><label htmlFor="words">{t.label}</label><textarea id="words" name="words" className="textarea" rows={3} required maxLength={2000} defaultValue={start && start + comma} aria-describedby="words-hint" /><span className="hint" id="words-hint">{t.hint}</span></div><Press icon="plus">{all.save}</Press></Ask></Panel>
+          <Panel id="medical" title={t.medical}><p className="muted small">{t.medicalAbout}</p><Ask action={addMedicalWords}><Press className="btn btn-quiet" icon="plus">{t.medicalAdd}</Press></Ask></Panel>
           <Panel id="misses" title={t.misses}><p className="muted small">{t.missesAbout}</p>{misses.length === 0 ? <p className="muted small">{t.noMisses}</p> : <ul className="rows">{misses.map((m) => <li key={m.id}><div className="grow" style={{ minWidth: 0 }}><p><Name className="anywhere">{m.words}</Name></p><p className="small faint">{count(m.count, t.times)}</p></div><Go className="btn btn-sm btn-quiet" href={`/admin/words?with=${encodeURIComponent(m.words)}#new`}>{t.use}</Go><Act action={deleteMiss} hidden={{ id: m.id }} className="btn btn-sm btn-line btn-icon" icon="x" label={fill(t.dismiss, { words: m.words })} /></li>)}</ul>}</Panel>
         </div>
         <Panel id="groups" title={t.groups} beside={<span className="badge num">{groups.length}</span>}>

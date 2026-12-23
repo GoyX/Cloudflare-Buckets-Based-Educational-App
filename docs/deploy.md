@@ -9,10 +9,13 @@ repository. The first eleven are the same as in the Express app on Render: copy 
 |---|---|
 | `PRIVATE_KEY` | Signs sign-ins, push messages, two-step secrets and backups. A different value signs everybody out and stops all notifications |
 | `MONGO_URI` | The database address |
-| `BASE_URL` | `https://ohsacademy.click` |
+| `BASE_URL` | `https://ohsacademy.click` (Render has its own `onrender.com` address here; do not copy that one) |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_ENDPOINT` | The storage. `R2_ENDPOINT` may end with the bucket's name; keep it so |
 | `RESEND_API_KEY`, `MAIL_FROM` | E-mail |
 | `SUPER_ADMIN_EMAILS` | Super admins, comma separated |
+
+A changed setting reaches the running app for certain with the next release (`npx wrangler deploy`). Cloudflare also suggests copying
+the settings into `wrangler.jsonc`: never do that, the file is public. `keep_vars` makes releases leave them alone.
 
 Not needed any more: `SESSION_SECRET`, `CLEANUP_UNVERIFIED`, `TRUST_PROXY`, `PORT`, `NODE_ENV`.
 

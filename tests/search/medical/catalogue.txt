@@ -1,0 +1,259 @@
+# Medical courses in the style of the real ones: English terms, "شرح", "مختبر", part numbers, a few spelling mistakes in the titles.  = course   - chapter   key lecture   * key file
+= s1 1st Stage
+- Medical Physics
+mp1 شرح Force Medical Physics
+mp2 شرح Skeleton Physics
+mp3 شرح Pressure 1
+mp4 شرح Pressure 2
+mp5 شرح Energy, Work and Power (Part 1)
+mp6 شرح Vision Medical Physics
+mp7 شرح Light in Medicine
+mp8 شرح Ear & Hearing Medical Physics
+mp9 شرح Sound Medical Physics
+mp10 شرح Biomaterials 1
+mp11 شرح Nuclear Medical Physics 1
+mp12 كهربائية الجسم electric الفيزياء الطبيه الجزء الأول
+mp13 حالات ECG مرحلة اولى
+- Physiology
+ph1 شرح Cell Physiology 1
+ph2 شرح Cell Physiology 2
+ph3 شرح Blood Physiology 1
+ph4 شرح Blood Physiology 2
+ph5 شرح Muscle Physiology 1
+- Anatomy
+an1 شرح مقدمة التشريح 1
+an2 Upper Limb (Part 1)
+an3 Upper Limb (Part 2)
+an4 شرح Upper Limb (Forearm & Hand Bones)
+an5 شرح Upper Limb (Nerve Injuries)
+an6 شرح Lower Limb 1
+an7 شرح Lower Limb 2
+- Biology and Histology
+bh1 شرح Cell Membrane 1
+bh2 شرح Cell Organelles
+bh3 شرح DNA Replication (Medical Biology)
+bh4 شرح Covid-19 Medical Biology
+bh5 شرح Genetics 1
+bh6 شرح Epithelial Tissue 1
+bh7 شرح Connective Tissue Proper
+bh8 شرح Cartilage Histology
+bh9 شرح Bone Histology
+bh10 شرح تعديل المجهر Microscope Adjustment
+- Chemistry
+ch1 شرح Biomolecules & Water
+ch2 شرح Acid-Base Balance 1
+ch3 شرح Alcohols
+ch4 Enzymes
+ch5 شرح الكاربوهيدرات
+ch6 Amino Acids Classifications 21
+ch7 شرح مختبر Titration
+* s1f1 ملزمة التشريح
+* s1f2 Physiology Questions
+= s2 2nd Stage
+- Anatomy
+a21 The Head 1
+a22 Oral Cavity
+a23 Nasal Cavity
+a24 Orbital Cavity
+a25 The Ear
+a26 Spinal Cord 1
+a27 The Brain 1
+a28 The Brain 2
+a29 Abdominal Wall
+a210 Stomach and Small Intestine
+a211 Large Intestine
+a212 Blood Supply of GIT
+a213 Liver, Pancreas, Spleen and Kidney
+a214 Pelvis 1
+a215 The Neck 1
+- Histology
+h1 Hematopoiesis
+h2 CVS
+h3 Lymphatic System
+h4 Skin
+h5 Respiatory System
+h6 Renal System
+h7 Male Reproductive System
+h8 Female Reproductive System
+h9 Endocrine
+- Physiology
+p1 GIT 1
+p2 CVS 1
+p3 CVS 2
+p4 Respiatory 1
+p5 Endocrine 1
+p6 Renal 1
+p7 Renal 2
+p8 Acid Base Balance 1
+p9 Reflexes
+p10 Cerebral Cortex
+p11 Basal Ganglia
+p12 Cerebellum
+p13 Memory
+p14 Brain Waves
+- Practical Physiology
+pp1 شرح مختبر blood smears 21
+pp2 تطبيق ABO Blood Groups Differentiation 21
+pp3 شرح مختبر Hemoglobin 21
+pp4 شرح مختبر Bleeding & Coagulation Time 21
+pp5 فسلجة Vital Signs 21
+pp6 شرح مختبر Pulmonary Function Test 21
+pp7 Cranial Nerves Examination (Part 1) 21
+pp8 مختبر Electrocardiogram 21
+- Embryology
+e1 Gametogenesis 21
+e2 First Week 21
+e3 Fetal Membranes & Placenta 21
+e4 Cardiovascular System Development 21
+e5 Urogenital System Embryology 21
+- Chemistry
+k1 شرح Glycolysis 21
+k2 Pyruvate Oxidation & Citric Acid Cycle 21
+k3 Gluconeogenesis, Glycogenesis & Glycogenolysis 21
+k4 Fatty Acid Synthesis 21
+k5 Cholesterol Synthesis 21
+k6 Bile Salts 21
+k7 Lipid Disorders 21
+k8 شرح Nucleic Acids Metabolism الجزء الأول 21
+k9 Minerals (Part 1) 21
+k10 Vitamin D 21
+k11 شرح Vitamins A, K, E 21
+k12 Hormones (Part 1) 21
+k13 شرح Renal Function Tests 21
+k14 شرح liver function tests 21
+k15 شرح مختبر Glucose Tolerance Test 21
+k16 شرح مختبر HbA1c 21
+k17 مختبر Bilirubin 21
+k18 مختبر Serum Iron 21
+k19 شرح مختبر Uric Acid 21
+k20 شرح مختبر Potassium 21
+* s2f1 Anatomy Atlas
+* s2f2 ملخص الهرمونات
+= s3 3rd Stage
+- Pathology
+pa1 Cell Injury 1
+pa2 Homeostasis and Hemodynamics (Edema)
+pa3 Homeostasis and Hemodynamics (Hemorrhage)
+pa4 Homeostasis and Hemodynamics (Thrombosis)
+pa5 Homeostasis and Hemodynamics (Embolism)
+pa6 Homeostasis and Hemodynamics (Infarction and Shock) (Final)
+pa7 Inflammation (Part 1)
+pa8 Inflammation (Part 2)
+pa9 Hypersensitivity Reaction Types
+pa10 Autoimmune Diseases
+pa11 Healing and Repair (Part1)
+pa12 Neoplasia (Part 1)
+pa13 Neoplasia (Part 2)
+pa14 Skin Pathology (Part 1)
+pa15 CVS Pathology (Part 1)
+pa16 Genetic Disorders (Part 1)
+pa17 Respiratory Pathology (Part 1)
+- Bacteria
+b1 Microbiology (Full Introduction)
+b2 Sterilization
+b3 Normal Flora
+b4 شرح staphylococci
+b5 Microbiology (Streptococci) الجزء الأول
+b6 شرح corynebacterium diphtheria
+b7 Clostridium Perfringes and Tetani
+b8 Mycobacteria
+b9 Helicobacter Pylori
+b10 Pseudomonas Aeruginosa and Nosocomial Infections
+b11 Brucella and Vibrio
+b12 شرح Hemophilus influenzae and Bordetella pertussis
+b13 شرح salmonellae spp
+- Immunity
+i1 Cells and Organs of the Immune System
+i2 Cell Mediated and Humoral Immunity
+i3 Complement System
+i4 Cytokines
+i5 Immunoglobulins
+i6 Vaccine (Immunity)
+- Viruses
+v1 Viruses Introduction
+v2 Human Immunodeficiency Virus
+v3 Hepatitis Viruses (Part 1)
+v4 Orthomyxoviruses (Influenza)
+v5 Adeno Virus, HPV and Parvo virus
+- Practical Microbiology
+pm1 مختبر Culture Media
+pm2 مختبر Bacterial Staining
+pm3 مختبر Mycobacterium Tuberculosis
+pm4 مختبر ELISA
+- Parasites
+r1 Parasitology Introduction
+r2 E.histolytica (Part 1)
+r3 Hemoflagellates (Leishmaniasis)
+r4 Plasmodium spp الجزء الأول
+r5 Toxoplasma
+r6 Liver Flukes
+r7 Cestodes Introduction
+r8 شرح Nematodes 1
+r9 مختبر Echinococcus Granulosus and Nematodes
+r10 مختبر Giardia Lamblia
+- Pharmacology
+d1 Introduction to Pharmacology
+d2 Autonomic Pharmacology (Part 1)
+d3 Beta Blockers
+d4 Hypertension Drugs (Part 1)
+d5 Hypertension Drugs (Part 2)
+d6 Anti-Anginal Drugs
+d7 Heart Failure Drugs
+d8 Antiarrhythmic Drugs
+d9 Antihyperlipidemic Drugs
+d10 Antithrombotic Drugs
+d11 Antimicrobials (Part 1)
+d12 Antimicrobials (Part 2)
+d13 GIT (Peptic Ulcer Drugs)
+d14 Anticancer Drugs (Part 1)
+d15 شرح Respiratory Drugs 1
+d16 شرح NSAIDs
+d17 Diuretics (Part 1)
+d18 Thyroid Drugs
+d19 Diabetes Drugs
+d20 Antidepressants
+d21 Antiepileptic Drugs
+d22 Parkinsonism Drugs
+d23 General _ Local Anesthesia
+d24 Narcotic Analgesics
+d25 مختبر Routes of Administration
+d26 مختبر Medical Prescription
+- Community Medicine
+m1 Community Introduction
+m2 Sampling
+m3 Chi-Squared Test
+m4 Nutrition Community Medicine (Part 1)
+m5 Food Poisoning
+- Surgery
+s31 Surgery (Shock)
+s32 Burns (Part 1)
+s33 Wounds Management
+s34 Surgery (Hemorrhage)
+s35 Venous System Surgery
+s36 Gangrene
+s37 Ulcer
+s38 Surgical Site Infection
+s39 Skin Tumors (Part 1)
+s310 Fluids and Electrolytes Management
+s311 Suture Materials
+* s3f1 Pharmacology MCQs
+* s3f2 ملزمة الباثولوجي
+= s4 4th Stage
+- GIT Medicine
+g1 GIT Medicine 1
+g2 Esophagus and Stomach Diseases
+g3 Malabsorption 1
+g4 Small Intestinal Tumors and Ischemia
+- Gynecology and Obstetrics
+o1 Maternal Pelvis and Fetal Head
+o2 Ovulation, Fertilization and Implantation
+o3 Physiology of Labour
+o4 Physiological Changes During Pregnancy
+o5 Antenatal Care
+- Respiratory Medicine
+rm1 Respiratory Medicine 1
+rm2 COPD
+- CVS Medicine
+cm1 Heart Failure
+cm2 Peripheral Arterial Diseases Aortic Diseases and Infective Endocarditis
+cm3 Ischemic Heart Disease
