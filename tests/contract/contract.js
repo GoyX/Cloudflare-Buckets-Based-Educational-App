@@ -274,3 +274,9 @@ test("search knows only what its owner may see", { skip: !NEW }, async () => {
   assert.ok(all.some((f) => f.locked) && all.some((f) => f.published === false), "the data has such files");
   for (const text of [guest.text, fresh.text, student.text]) assert.doesNotMatch(text, /keyHex|objectKey|videoId|@example/);
 });
+
+test("today's app names a student's places in the browser the way the new app looks for them", { skip: NEW && "about today's app" }, async () => {
+  const c = await signedIn("student");
+  const { text } = await c.get(`/watch/${idOf("course-accounting")}/${idOf("lecture-accounting-0-0")}`);
+  assert.equal(/data-uk="([0-9a-f]+)"/.exec(text)?.[1], crypto.createHash("sha1").update(USERS.student.email).digest("hex").slice(0, 12)); // as in tests/e2e/student.js
+});

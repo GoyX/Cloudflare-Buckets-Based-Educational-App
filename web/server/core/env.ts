@@ -20,6 +20,7 @@ const read = () => {
     bcryptRounds: int("BCRYPT_ROUNDS", 12),
     rateLimits: text("RATE_LIMIT_ENABLED") !== "false",
     logLevel: text("LOG_LEVEL", "info"),
+    backups: text("BACKUPS_ENABLED") !== "false",
     telegramUrl: text("TELEGRAM_URL") || text("SUPPORT_TELEGRAM_URL", "https://t.me/"),
     supportNotify: list("SUPPORT_NOTIFY_EMAIL"),
     mail: { key: text("RESEND_API_KEY"), from: text("MAIL_FROM", "OHS Academy <onboarding@resend.dev>"), url: text("RESEND_BASE_URL", "https://api.resend.com") },

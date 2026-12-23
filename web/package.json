@@ -13,6 +13,7 @@
     "start": "node dist/node.mjs",
     "build:worker": "npm run assets && NEXT_TELEMETRY_DISABLED=1 opennextjs-cloudflare build",
     "deploy": "npm run build:worker && wrangler deploy",
+    "restore": "esbuild host/restore.ts --bundle --platform=node --format=esm --target=node22 --external:mongodb --outfile=dist/restore.mjs --log-level=warning && node dist/restore.mjs",
     "typecheck": "npm run assets && tsc --noEmit"
   },
   "dependencies": {

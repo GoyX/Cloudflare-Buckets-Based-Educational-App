@@ -83,4 +83,5 @@ export async function report(_: Outcome, form: FormData): Promise<Outcome> {
   const { diag, ...values } = fields;
   return tell(told, values);
 }
-export async function importProgress(entries: Record<string, { t?: number; d?: number; done?: boolean; u?: number }>) { const answer = await ask("importProgress", await context(), entries); return "value" in answer; }
+/** Answers the code whose places are now in the account, so that the browser can put them away. */
+export async function importProgress(found: Record<string, Record<string, { t?: number; d?: number; done?: boolean; u?: number }>>) { const answer = await ask("importProgress", await context(), found); return "value" in answer ? (answer.value?.key ?? null) : null; }

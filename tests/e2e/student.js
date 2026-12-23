@@ -4,6 +4,7 @@
  */
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
 const mongoose = require("mongoose");
 const { chromium } = require("playwright");
 const { startWorld } = require("../local/world.js");
@@ -167,6 +168,32 @@ test("signing out leaves nothing of the student on the device", async () => {
   assert.ok(!/تمارين|خطة الدورة|سارة/.test(left.local), left.local);
   await page.goto(`${base}/profile`);
   assert.equal(path(page), "/login");
+  await page.context().close();
+});
+
+test("places kept by the earlier app move to the account once: only one's own, never over something newer", async () => {
+  // Made exactly as in src/app.js (userKey); the contract tests compare it with what today's app really writes into its page.
+  const code = (who) => crypto.createHash("sha1").update(USERS[who].email).digest("hex").slice(0, 12);
+  const course = await db.collection("courses").findOne({ _id: idOf("course-python") });
+  const [first, second, third] = course.chapters.flatMap((ch) => ch.videos);
+  const rows = db.collection("lectureprogresses");
+  const mine = (lecture) => rows.findOne({ userId: idOf("user-student"), lectureId: lecture._id });
+  const now = Date.now();
+  await rows.updateOne({ userId: idOf("user-student"), lectureId: second._id }, { $set: { position: 10, positionAt: new Date(now) }, $setOnInsert: { courseId: course._id, duration: 600 } }, { upsert: true });
+  await rows.deleteOne({ userId: idOf("user-student"), lectureId: third._id });
+  const page = await open(null);
+  await page.goto(`${base}/login`);
+  await page.evaluate(([own, other, entries, theirs]) => { localStorage.setItem(`ohs:v1:${own}:progress`, JSON.stringify(entries)); localStorage.setItem(`ohs:v1:${other}:progress`, JSON.stringify(theirs)); },
+    [code("student"), code("finished"), { [second.videoId]: { t: 300, d: 600, done: false, u: now - 86_400_000 }, [third.videoId]: { t: 123, d: 600, done: false, u: now - 3_600_000 } }, { [first.videoId]: { t: 77, d: 600, done: false, u: now + 1000 } }]);
+  const before = await mine(first);
+  await page.fill('[name="email"]', USERS.student.email);
+  await page.fill('[name="password"]', PASSWORD);
+  await page.locator('main form button[type="submit"]').first().click();
+  await page.waitForFunction((key) => localStorage.getItem(`ohs:v1:${key}:progress`) === null, code("student"));
+  assert.equal((await mine(third)).position, 123);
+  assert.equal((await mine(second)).position, 10, "newer place kept");
+  assert.equal((await mine(first))?.position, before?.position, "the other student's place is not mine");
+  assert.notEqual(await page.evaluate((key) => localStorage.getItem(`ohs:v1:${key}:progress`), code("finished")), null, "and is still there for them");
   await page.context().close();
 });
 
