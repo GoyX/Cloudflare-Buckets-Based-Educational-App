@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<%- include("./partials/header.ejs", { pageTitle: 'إعدادات التطبيق' }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
+
+  <main id="main" class="wrap">
+    <header class="page-head">
+      <p class="small"><a href="/dashboard" class="link">لوحة التحكم</a></p>
+      <h1>إعدادات التطبيق</h1>
+    </header>
+
+    <% if (note) { %>
+      <div class="notice notice-ok" role="status" style="margin-bottom:1.25rem"><svg class="i" aria-hidden="true"><use href="#i-check-circle"/></svg><span><%= note %></span></div>
+    <% } %>
+    <% if (errors) { %>
+      <div class="notice notice-error" role="alert" style="margin-bottom:1.25rem">
+        <svg class="i" aria-hidden="true"><use href="#i-alert"/></svg>
+        <ul><% errors.forEach(function (m) { %><li><%= m %></li><% }) %></ul>
+      </div>
+    <% } %>
+
+    <form method="POST" action="/admin/settings" class="form" style="max-width:34rem">
+<input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <section class="panel stack" aria-labelledby="access-title">
+        <h2 class="panel-title" id="access-title">الحسابات والدخول</h2>
+        <label class="check"><input type="checkbox" name="signupsOpen" class="switch" <%= values.signupsOpen ? 'checked' : '' %>>السماح بإنشاء حسابات جديدة</label>
+        <label class="check"><input type="checkbox" name="oneDeviceLimit" class="switch" <%= values.oneDeviceLimit ? 'checked' : '' %>>قيد الجهاز الواحد لكل طالب</label>
+        <p class="muted small">عند إعادة تفعيل القيد تُنهى الأجهزة الإضافية مع أول تسجيل دخول جديد للطالب.</p>
+        <div class="field">
+          <label for="loginMaxFailures">عدد كلمات المرور الخاطئة قبل الإيقاف المؤقت</label>
+          <input type="number" name="loginMaxFailures" id="loginMaxFailures" class="input" required step="1"
+                 min="<%= limits.loginMaxFailures[0] %>" max="<%= limits.loginMaxFailures[1] %>" value="<%= values.loginMaxFailures %>">
+        </div>
+        <div class="field">
+          <label for="loginLockMinutes">مدة الإيقاف المؤقت بالدقائق</label>
+          <input type="number" name="loginLockMinutes" id="loginLockMinutes" class="input" required step="1"
+                 min="<%= limits.loginLockMinutes[0] %>" max="<%= limits.loginLockMinutes[1] %>" value="<%= values.loginLockMinutes %>">
+        </div>
+      </section>
+
+      <section class="panel stack" aria-labelledby="support-title">
+        <h2 class="panel-title" id="support-title">الدعم</h2>
+        <div class="field">
+          <label for="supportTelegramUrl">رابط الدعم على تيليجرام</label>
+          <input type="url" name="supportTelegramUrl" id="supportTelegramUrl" class="input" dir="ltr" required maxlength="200" value="<%= values.supportTelegramUrl %>">
+          <span class="hint">يظهر في صفحتي الدفع والدعم.</span>
+        </div>
+      </section>
+
+      <section class="panel stack" aria-labelledby="files-title">
+        <h2 class="panel-title" id="files-title">ملفات الدورات</h2>
+        <div class="field">
+          <label for="maxUploadMb">أكبر حجم للملف (ميغابايت)</label>
+          <input type="number" name="maxUploadMb" id="maxUploadMb" class="input" required step="1"
+                 min="<%= limits.maxUploadMb[0] %>" max="<%= limits.maxUploadMb[1] %>" value="<%= values.maxUploadMb %>">
+        </div>
+        <fieldset class="field" style="border:0;padding:0;margin:0;min-width:0">
+          <legend class="label" style="padding:0">الأنواع المسموح برفعها</legend>
+          <div class="cluster" style="column-gap:1.25rem">
+            <% fileTypes.forEach(function (type) { %>
+              <label class="check"><input type="checkbox" name="fileTypes" value="<%= type %>" <%= values.disabledFileTypes.includes(type) ? '' : 'checked' %>><span dir="ltr"><%= type %></span></label>
+            <% }) %>
+          </div>
+          <span class="hint">لا يؤثر هذا على الملفات المرفوعة سابقاً.</span>
+        </fieldset>
+      </section>
+
+      <button type="submit" class="btn btn-block">حفظ الإعدادات</button>
+    </form>
+  </main>
+</body>
+</html>

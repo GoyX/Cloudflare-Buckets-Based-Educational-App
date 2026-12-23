@@ -4,6 +4,7 @@ const Block = require("../models/block.js");
 const connectDB = require("./db.js");
 const User = require("../models/user.js");
 const roles = require("./roles.js");
+const settings = require("./settings.js");
 
 const QUERY_TIMEOUT_MS = 8000;
 
@@ -13,6 +14,8 @@ const requireDb = async () => {
 };
 
 const MAX_SESSIONS = 1;
+// With the limit switched off on the settings page a student keeps this many sign-ins.
+const MAX_SESSIONS_UNLIMITED = 10;
 
 // ---------------------------------------------------------------------------
 // Short-lived cache of *successful* session validations.
@@ -119,7 +122,8 @@ const createSession = async ({ userId, ip, deviceId, userAgent, exempt }) => {
     lastSeenAt: new Date(),
   };
 
-  const pushClause = exempt ? entry : { $each: [entry], $slice: -MAX_SESSIONS };
+  const keep = settings.current().oneDeviceLimit ? MAX_SESSIONS : MAX_SESSIONS_UNLIMITED;
+  const pushClause = exempt ? entry : { $each: [entry], $slice: -keep };
 
   await SessionGroup.updateOne(
     { userId },

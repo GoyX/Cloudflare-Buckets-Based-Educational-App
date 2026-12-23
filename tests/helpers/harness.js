@@ -41,6 +41,7 @@ function setup(extraEnv = {}) {
     FileDownload: new FakeModel("FileDownload"),
     SignIn: new FakeModel("SignIn"),
     AdminAction: new FakeModel("AdminAction"),
+    Settings: new FakeModel("Settings"),
   };
   const inject = (rel, exportsObj) => {
     const file = require.resolve(path.join(SRC, rel));
@@ -63,6 +64,7 @@ function setup(extraEnv = {}) {
   inject("models/fileDownload.js", models.FileDownload);
   inject("models/signIn.js", models.SignIn);
   inject("models/adminAction.js", models.AdminAction);
+  inject("models/settings.js", models.Settings);
   inject("utils/db.js", async () => ({}));
 
   const mailer = require(path.join(SRC, "utils/nodemailer.js"));

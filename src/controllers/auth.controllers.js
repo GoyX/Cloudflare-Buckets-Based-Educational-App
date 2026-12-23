@@ -11,6 +11,7 @@ const sessionManager = require("../utils/sessionManager.js");
 const analytics = require("../utils/analytics.js");
 const notifications = require("../utils/notifications.js");
 const roles = require("../utils/roles.js");
+const settings = require("../utils/settings.js");
 const { comparePassword } = require("../utils/passwords.js");
 const rateLimit = require("../utils/rateLimit.js");
 const crypto = require("crypto");
@@ -31,8 +32,7 @@ const safeEqual = (a, b) => {
 };
 
 // Generous limits: they only stop scripts, not students who mistype.
-const LOGIN_MAX_FAILS = 10; // wrong passwords per account+IP ...
-const LOGIN_WINDOW_MS = 15 * 60 * 1000; // ... per 15 minutes
+const LOGIN_WINDOW_MS = 15 * 60 * 1000; // change-password attempts are counted over this long
 const MAIL_MAX = 3; // verification / reset e-mails per target ...
 const MAIL_WINDOW_MS = 10 * 60 * 1000; // ... per 10 minutes
 const SIGNUP_MAX_PER_IP = 60; // sign-ups per IP ...
@@ -58,6 +58,7 @@ const notifyPasswordChanged = (email) =>
 const renderSignup = (res, req, overrides = {}) =>
   res.render("signup", {
     css: "signup.css",
+    closed: !settings.current().signupsOpen,
     errors: null,
     error: null,
     note: null,
@@ -118,10 +119,12 @@ const renderChange = (res, req, overrides = {}) =>
     ...overrides,
   });
 
+const SIGNUPS_CLOSED = "التسجيل مغلق حالياً";
 const signupGET = (req, res) => renderSignup(res, req);
 const loginGET = (req, res) => renderLogin(res, req);
 
 const signupPOST = async (req, res) => {
+  if (!settings.current().signupsOpen) return renderSignup(res, req, { error: SIGNUPS_CLOSED });
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
     return renderSignup(res, req, { errors: errors.array() });
@@ -334,7 +337,7 @@ const loginPOST = async (req, res) => {
     const { email, password } = req.body;
 
     const loginKey = `${rateLimit.ipOf(req)}|${rateLimit.normalizeEmail(email)}`;
-    const lockedSeconds = rateLimit.lockedFor("login-fail", loginKey, LOGIN_MAX_FAILS);
+    const lockedSeconds = rateLimit.lockedFor("login-fail", loginKey, settings.current().loginMaxFailures);
     if (lockedSeconds) {
       return renderLogin(res, req, {
         error: `محاولات دخول خاطئة كثيرة، انتظر ${rateLimit.minutesLabel(lockedSeconds)} ثم أعد المحاولة`,
@@ -348,7 +351,7 @@ const loginPOST = async (req, res) => {
       ? await comparePassword(password, user.password)
       : (await bcrypt.compare(password, await dummyHash()), false);
     if (!user || !passwordOk) {
-      rateLimit.hit(`login-fail|${loginKey}`, LOGIN_WINDOW_MS);
+      rateLimit.hit(`login-fail|${loginKey}`, settings.current().loginLockMinutes * 60 * 1000);
       logger.audit("auth.login_failed", { requestId: req.id, ip: req.ip, userRef: user ? String(user._id) : undefined, outcome: "denied" });
       return renderLogin(res, req, { error: "البريد الالكتروني أو كلمة المرور خاطئة" });
     }

@@ -51,7 +51,7 @@
           <div class="between">
             <h2 class="panel-title" id="sess-title">الجلسات النشطة</h2>
             <span class="badge <%= userM.admin || userM.sessionLimitExempt ? 'badge-ok' : '' %>">
-              <%= userM.admin ? 'مشرف، بلا قيود' : userM.sessionLimitExempt ? 'مستثنى من القيد' : 'جهاز واحد فقط' %>
+              <%= userM.admin ? 'مشرف، بلا قيود' : userM.sessionLimitExempt ? 'مستثنى من القيد' : oneDeviceLimit ? 'جهاز واحد فقط' : 'القيد متوقف للجميع' %>
             </span>
           </div>
 
