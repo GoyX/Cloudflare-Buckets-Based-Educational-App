@@ -7,12 +7,13 @@ import { fill } from "@/text/fill";
 import { Act, Ask, Press } from "@/ui/admin/act";
 import { Badge, Head, Panel } from "@/ui/admin/bits";
 import { device, when } from "@/ui/admin/when";
+import { ResetLink } from "@/ui/admin/reset-link";
 import { CopyId } from "@/ui/copy";
 import { Go } from "@/ui/go";
 import { Input } from "@/ui/form";
 import { Icon } from "@/ui/icon";
 import { Cover } from "@/ui/parts";
-import { endSession, eraseStudent, reviveStudent, setCourse, setExempt, stopStudent } from "../../../actions";
+import { endSession, eraseStudent, makeResetLink, reviveStudent, setCourse, setExempt, stopStudent, verifyStudent } from "../../../actions";
 
 type Props = { params: Promise<{ number: string }> };
 export const generateMetadata = async (): Promise<Metadata> => ({ title: adminText((await words()).lang).desk.manage });
@@ -36,6 +37,7 @@ export default async function Page({ params }: Props) {
               <div><Icon name="mail" /><span className="grow v"><bdi dir="ltr" className="anywhere">{user.email}</bdi></span></div>
             </div>
             <div className="cluster" style={{ gap: ".5rem" }}>{user.stoppedAt && <Badge kind="warn">{t.stopped}</Badge>}<Badge kind={user.verified ? "ok" : "warn"}>{user.verified ? t.verified : t.unverified}</Badge><Badge kind={user.role === "student" ? undefined : "brand"}>{all.roles[user.role]}</Badge></div>
+            {user.mayManage && !user.verified && <><p className="muted small">{t.verifyAbout}</p><Act action={verifyStudent} hidden={hidden} className="btn btn-quiet btn-sm btn-block" icon="check">{t.verify}</Act></>}
           </section>
           <Go className="btn btn-quiet btn-block" href={`/admin/analytics/users/${user.number}`}><Icon name="chart" />{t.record}</Go>
           <Panel id="sessions" title={t.sessions} beside={<Badge kind={user.role !== "student" || user.exempt ? "ok" : undefined}>{user.role !== "student" ? t.noLimit : user.exempt ? t.exempt : t.limited}</Badge>}>
@@ -48,10 +50,11 @@ export default async function Page({ params }: Props) {
               })}</ul>
             )}
           </Panel>
+          {user.mayEnd && user.verified && !user.stoppedAt && <Panel id="reset" title={t.link}><p className="muted small">{t.linkAbout}</p><ResetLink action={makeResetLink} number={hidden.number} t={t} all={all} /></Panel>}
           {user.mayEnd && (
             <Panel id="account" title={t.account}>
               {!user.stoppedAt ? <><p className="muted small">{t.stopAbout}</p><Ask action={stopStudent} hidden={hidden}>{password}<Press className="btn btn-danger btn-sm">{t.stop}</Press></Ask></> : (
-                <><Act action={reviveStudent} hidden={hidden} className="btn btn-quiet btn-sm btn-block">{t.revive}</Act><hr className="divider" /><p className="muted small">{t.eraseAbout}</p><Ask action={eraseStudent} hidden={hidden} sure={fill(t.eraseSure, { name: user.name })}>{password}<Press className="btn btn-danger btn-sm">{t.erase}</Press></Ask></>
+                <><Act action={reviveStudent} hidden={hidden} className="btn btn-quiet btn-sm btn-block">{t.revive}</Act><hr className="divider" /><p className="muted small">{t.eraseAbout}</p><Ask action={eraseStudent} hidden={hidden} sure={fill(t.eraseSure, { name: user.name })} yes={t.erase}>{password}<Press className="btn btn-danger btn-sm">{t.erase}</Press></Ask></>
               )}
             </Panel>
           )}

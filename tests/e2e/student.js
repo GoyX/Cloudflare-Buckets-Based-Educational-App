@@ -42,11 +42,14 @@ const lecture = (ci, vi) => `/watch/${idOf("course-accounting")}/${idOf(`lecture
 test("the tabs change the page without loading the app again, and back returns to the same place", async () => {
   const page = await open("student");
   await page.evaluate(() => { window.alive = true; });
-  for (const href of ["/courses", "/notifications", "/profile", "/search", "/"]) {
+  for (const href of ["/courses", "/notifications", "/profile", "/"]) {
     await tab(page, href);
     await page.waitForURL(`${base}${href}`);
     assert.equal(await page.evaluate(() => window.alive), true, href);
   }
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator(".loader").count(), 0, "the loading line goes when the page is there");
+  await page.setViewportSize({ width: 390, height: 480 }); // short, so that a few courses are already a long page
   // On a slow phone and line, where the loading outline is seen before the content.
   const slow = await page.context().newCDPSession(page);
   await slow.send("Emulation.setCPUThrottlingRate", { rate: 6 });
@@ -66,8 +69,8 @@ test("the tabs change the page without loading the app again, and back returns t
   await page.goBack();
   await page.waitForURL(`${base}/courses`);
   await atPlace("after going back");
-  await leave(page.locator('.tabbar a[href="/search"]'));
-  await page.waitForURL(`${base}/search`);
+  await leave(page.locator('.tabbar a[href="/profile"]'));
+  await page.waitForURL(`${base}/profile`);
   await tab(page, "/courses");
   await page.waitForURL(`${base}/courses`);
   await atPlace("after another tab");
@@ -131,15 +134,52 @@ test("a lost connection during playback is survived without losing the place", a
   await page.context().close();
 });
 
+test("search opens over the page, takes the keyboard, and the second tap starts again", async () => {
+  const page = await open("student");
+  await tab(page, "/courses");
+  await page.waitForURL(`${base}/courses`);
+  const field = page.locator("#find");
+  const focused = () => page.evaluate(() => document.activeElement?.id);
+  await tab(page, "/search");
+  // Within the tap itself: iPhones show the keyboard only then.
+  assert.equal(await focused(), "find");
+  assert.equal(path(page), "/courses", "the page stays where it was");
+  await page.waitForTimeout(500);
+  const [box, bar] = [await field.boundingBox(), await page.locator(".tabbar").boundingBox()];
+  assert.ok(box.y > 844 / 2 && box.y + box.height <= bar.y, "the field is at the bottom, above the bar");
+  await field.fill("محاسبة");
+  await page.locator(".finder a", { hasText: "المحاسبة" }).first().waitFor();
+  await field.evaluate((el) => el.blur());
+  await tab(page, "/search");
+  assert.deepEqual([await field.inputValue(), await focused()], ["", "find"]);
+  await page.goBack();
+  await field.waitFor({ state: "detached" });
+  assert.equal(path(page), "/courses", "back closes the search, not the page");
+  await tab(page, "/search");
+  await field.fill("محاسبة");
+  await page.locator(".finder a", { hasText: "المحاسبة" }).first().click();
+  await page.waitForURL(/\/course\//);
+  await field.waitFor({ state: "detached" });
+  await page.goto(`${base}/search?q=${encodeURIComponent("محاسبة")}`); // the old address still answers
+  await page.locator(".finder a, main a", { hasText: "المحاسبة" }).first().waitFor();
+  await page.context().close();
+});
+
+test("the next lecture is of the course one goes on with", async () => {
+  const page = await open("student");
+  const course = async (where) => /\/watch\/([0-9a-f]{24})/.exec(await page.locator(where).first().getAttribute("href"))[1];
+  assert.equal(await course('section[aria-labelledby^="next"] a[href^="/watch/"], #next a[href^="/watch/"]'), await course('main a.resume[href^="/watch/"], .resume a[href^="/watch/"]'));
+  await page.context().close();
+});
+
 test("search answers as one types, in Arabic, without a request for each letter", async () => {
   const page = await open("student");
   await tab(page, "/search");
-  await page.waitForURL(`${base}/search`);
   await page.waitForTimeout(600);
   let asked = 0;
   page.on("request", (r) => { if (/search/.test(r.url())) asked++; });
-  await page.locator("#q").pressSequentially("محاسب", { delay: 30 });
-  await page.locator("main a", { hasText: "المحاسبة" }).first().waitFor();
+  await page.locator("#find").pressSequentially("محاسب", { delay: 30 });
+  await page.locator(".finder a", { hasText: "المحاسبة" }).first().waitFor();
   assert.ok(asked <= 1, `${asked} requests`);
   await page.context().close();
 });
@@ -147,8 +187,7 @@ test("search answers as one types, in Arabic, without a request for each letter"
 test("a question whose words are in no title still finds what it means, below everything else", async () => {
   const page = await open("student");
   await tab(page, "/search");
-  const ask = async (words) => { await page.locator("#q").fill(""); await page.locator("#q").fill(words); };
-  await page.waitForURL(`${base}/search`);
+  const ask = async (words) => { await page.locator("#find").fill(""); await page.locator("#find").fill(words); };
   await ask("كود");
   for (let i = 0; i < 10 && !(await page.locator("section[aria-labelledby=close] a").count()); i++) { await page.waitForTimeout(700); if (i) await ask(i % 2 ? "كود " : "كود"); } // the titles are read in the background at the first question
   await ask("أين كود");
@@ -173,8 +212,8 @@ test("offline: a clear page instead of the browser's own, and nothing private is
 test("signing out leaves nothing of the student on the device", async () => {
   const page = await open("student");
   await tab(page, "/search");
-  await page.locator("#q").fill("محاسبة");
-  await page.locator("main a", { hasText: "المحاسبة" }).first().waitFor();
+  await page.locator("#find").fill("محاسبة");
+  await page.locator(".finder a", { hasText: "المحاسبة" }).first().waitFor();
   await tab(page, "/profile");
   await page.waitForURL(/\/profile/);
   await page.locator('form:has([name="logout"]) button').click();

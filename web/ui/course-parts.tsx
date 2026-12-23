@@ -7,11 +7,13 @@ import { Icon } from "./icon";
 import { Cover } from "./parts";
 
 export const SIZES = "(min-width: 64rem) 22rem, (min-width: 40rem) 45vw, 100vw";
-export const CourseCard = ({ card, owned, t, first }: { card: Card; owned?: boolean; t: Text; first?: boolean }) => (
-  <Go href={`/course/${card.id}`} className="plate" style={{ height: "100%", alignContent: "start" }}>
-    <Cover name={card.cover} sizes={SIZES} first={first}>{owned ? <span className="price"><Icon name="check" size="sm" /> {t.courses.owned}</span> : <span className="price">${card.price}</span>}</Cover>
+export const CourseCard = ({ card, owned, t, first }: { card: Card; owned?: boolean; t: Text; first?: boolean }) => {
+  const price = owned ? <span className="price"><Icon name="check" size="sm" /> {t.courses.owned}</span> : <span className="price">${card.price}</span>;
+  return <Go href={`/course/${card.id}`} className="plate" style={{ height: "100%", alignContent: "start" }}>
+    <Cover name={card.cover} sizes={SIZES} first={first}>{price}</Cover>
     <div className="plate-body">
       <h2 className="plate-title"><Name>{card.title}</Name></h2>
+      {card.cover === undefined && <p>{price}</p>}
       <ul className="chips">
         <li className="chip"><Icon name="users" size="sm" />{count(card.students, t.units.students)}</li>
         {card.hours > 0 && <li className="chip"><Icon name="clock" size="sm" />{count(card.hours, t.units.hours)}</li>}
@@ -19,6 +21,6 @@ export const CourseCard = ({ card, owned, t, first }: { card: Card; owned?: bool
       </ul>
       <span className="plate-go">{t.courses.view} <Icon name="arrow" flip /></span>
     </div>
-  </Go>
-);
+  </Go>;
+};
 export { clock as time } from "@/text/fill";

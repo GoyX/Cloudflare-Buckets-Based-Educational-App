@@ -7,6 +7,7 @@ import { adminText } from "@/text/admin";
 import { ask } from "../ask";
 import type { Answer } from "../core";
 import { log } from "../core/log";
+import { NEWS_FILE, newsType } from "../core/news";
 import { pushPublicKey } from "../core/push";
 import { COOKIE, WEEK } from "../core/tokens";
 import { env } from "../core/env";
@@ -23,12 +24,24 @@ export type Next = { page: { request: Record<string, string>; response: Record<s
 const COVER = /^\/uploads\/([a-f0-9]{32}(-480)?\.(webp|jpe?g|png|gif))$/i;
 const cover = async (name: string) => {
   try {
-    if (/\.webp$/.test(name)) return new Response((await openObject(`thumbs/${name}`)).body, { headers: { "content-type": "image/webp", "cache-control": "public, max-age=31536000, immutable" } });
+    if (/\.(webp|jpg)$/.test(name)) return new Response((await openObject(`thumbs/${name}`)).body, { headers: { "content-type": name.endsWith("jpg") ? "image/jpeg" : "image/webp", "cache-control": "public, max-age=31536000, immutable" } });
   } catch (error) {
     if (!(error instanceof StorageError && error.status === 404)) return empty(502, { "retry-after": "2" });
   }
   // A cover that no longer exists: the built-in one instead of a broken picture.
   return new Response(null, { status: 302, headers: { location: "/images/course-cover.svg", "cache-control": "public, max-age=300" } });
+};
+
+/** The moving picture of "What's new". Its name is random and never used twice, and there is nothing private in it. */
+const newsMedia = async (request: Request, name: string) => {
+  const range = /^bytes=\d*-\d*$/.exec(request.headers.get("range") ?? "")?.[0];
+  try {
+    const file = await openObject(`news/${name}`, { range, signal: request.signal });
+    const kept = ["content-length", "content-range", "etag"].flatMap((header) => { const value = file.headers.get(header); return value ? [[header, value] as const] : []; });
+    return new Response(file.body, { status: file.status, headers: { ...Object.fromEntries(kept), "content-type": newsType(name), "accept-ranges": "bytes", "cache-control": "public, max-age=31536000, immutable" } });
+  } catch (error) {
+    return error instanceof StorageError && error.status === 404 ? empty(404) : empty(502, { "retry-after": "2" });
+  }
 };
 
 const METRICS: Record<string, number> = { LCP: 60_000, FCP: 60_000, TTFB: 60_000, INP: 60_000, NAV: 60_000, VIDEO: 120_000, CLS: 10 };
@@ -67,8 +80,8 @@ const api: Record<string, (request: Request, ctx: Ctx) => Promise<Response>> = {
     const answer = await ask("pulse", ctx);
     if (!("value" in answer)) return failed();
     if (!answer.value) return signedOut(ctx, ctx.token ? "revoked" : "anonymous");
-    const { unread, token } = answer.value;
-    return json({ count: unread }, 200, token ? { "set-cookie": cookie(COOKIE, token, WEEK, "/", env().production) } : {});
+    const { unread, news, token } = answer.value;
+    return json({ count: unread, ...(news ? { news } : {}) }, 200, token ? { "set-cookie": cookie(COOKIE, token, WEEK, "/", env().production) } : {});
   },
   // Public by design: it only lets a browser recognise messages from this server.
   "GET /notifications/key": async () => json({ key: pushPublicKey() }),
@@ -83,6 +96,12 @@ const api: Record<string, (request: Request, ctx: Ctx) => Promise<Response>> = {
     return "value" in answer ? (answer.value === "same" ? empty(204) : json(answer.value)) : failed();
   },
   "GET /search/meaning": async (request, ctx) => { const answer = await ask("searchMeaning", ctx, (new URL(request.url).searchParams.get("q") ?? "").slice(0, 80)); return json("value" in answer ? answer.value : []); },
+  "GET /news": async (_, ctx) => {
+    const answer = await ask("news", ctx);
+    if ("refused" in answer) return signedOut(ctx, ctx.token ? "revoked" : "anonymous");
+    return "value" in answer ? (answer.value ? json(answer.value) : empty(204)) : failed();
+  },
+  "POST /news/seen": async (request, ctx) => { const answer = await ask("newsSeen", ctx, (await readJson(request, 200))?.id); return "value" in answer ? empty(answer.value ? 204 : 400) : "refused" in answer ? signedOut(ctx, ctx.token ? "revoked" : "anonymous") : failed(); },
   "POST /search/miss": async (request, ctx) => { const q = (await readJson(request, 500))?.q; if (typeof q === "string") await ask("searchMiss", ctx, q); return empty(204); },
   "POST /notifications/subscribe": async (request, ctx) => {
     const answer = await ask("subscribe", ctx, ((await readJson(request, 8000))?.subscription ?? {}) as object);
@@ -133,6 +152,7 @@ const answer = async (request: Request, path: string, ctx: Ctx): Promise<Respons
   const image = COVER.exec(path);
   if (image && read) return cover(image[1]!);
   if (path.startsWith("/uploads/")) return empty(404);
+  if (path.startsWith("/news/") && NEWS_FILE.test(path.slice(6)) && read) return newsMedia(request, path.slice(6));
   if (path.startsWith("/stream/")) return read ? stream(request, path, ctx) : empty(405);
   if (path.startsWith("/documents/")) return read ? documents(request, path, ctx) : empty(405);
   if (request.method === "POST" && (path === "/api/vitals" || path === "/csp-report")) {

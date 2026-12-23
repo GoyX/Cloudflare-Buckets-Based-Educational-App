@@ -28,7 +28,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
           {groups.length === 0 ? <p className="muted">{t.none}</p> : (
             <ul className="rows">{groups.map((g) => { const line = g.words.join(comma); return (
               <li key={g.id} style={{ flexWrap: "wrap" }}><p className="grow anywhere" dir="auto" style={{ minWidth: 0 }}>{line}</p>
-                <Act action={deleteWords} sure={t.deleteSure} hidden={{ id: g.id }} className="btn btn-sm btn-danger btn-icon" icon="trash" label={fill(t.deleteLabel, { words: line })} />
+                <Act action={deleteWords} sure={t.deleteSure} yes={adminText(lang).remove} hidden={{ id: g.id }} className="btn btn-sm btn-danger btn-icon" icon="trash" label={fill(t.deleteLabel, { words: line })} />
                 <Fold label={all.edit}><Ask action={saveWords} hidden={{ id: g.id }} key={line}><div className="field"><label htmlFor={`w${g.id}`}>{t.label}</label><textarea id={`w${g.id}`} name="words" className="textarea" rows={3} required maxLength={2000} defaultValue={line} /></div><Press className="btn btn-sm">{all.save}</Press></Ask></Fold></li>
             ); })}</ul>
           )}

@@ -1,143 +1,142 @@
 "use client";
-import { Name } from "@/ui/name";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { type Entry, type Hit, type Index, type Kind, build, find, marks } from "@/search/engine";
+/**
+ * The search, opened over whatever page one is on. The field is at the bottom, by the thumb, and gets the focus inside
+ * the tap itself: only then does a phone open its keyboard. "Back" closes it, and "back" from a result returns to it.
+ */
+import { usePathname, useRouter } from "next/navigation";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import type { Text } from "@/text";
-import { type Forms, clock, count, fill } from "@/text/fill";
-import { Go } from "./go";
-import { Icon, type IconName } from "./icon";
-import { Empty, Notice } from "./parts";
-import { RECENT, loadIndex } from "./search-index";
-import { store } from "./store";
+import { Icon } from "./icon";
 
-const ICONS: Record<Kind, IconName> = { course: "book", chapter: "list", lecture: "play-circle", file: "paperclip", place: "arrow" };
-const FILTERS = ["all", "lecture", "file", "course"] as const;
-type Filter = (typeof FILTERS)[number];
-const SHOWN = 5;
+export const FILTERS = ["all", "lecture", "file", "course"] as const;
+export type Filter = (typeof FILTERS)[number];
+const load = () => import("./finder-results");
+const Results = lazy(load);
 
-export function Finder({ t, signedIn, start, retry, browse }: { t: Text["search"]; signedIn: boolean; start: string; retry: string; browse: string; lectures: Forms }) {
-  const [question, setQuestion] = useState(start);
+type Stage = "shut" | "open" | "leaving";
+let stage: Stage = "shut";
+const listeners = new Set<() => void>();
+const set = (next: Stage) => { stage = next; for (const listener of listeners) listener(); };
+const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
+let open: (words?: string) => void = () => {};
+const flagged = () => !!(history.state as { ohsSearch?: boolean } | null)?.ohsSearch;
+const unflag = () => { if (flagged()) history.replaceState({ ...history.state, ohsSearch: undefined }, "", location.href); };
+export const finder = {
+  /** Fetches the results part ahead, when a finger or pointer comes near. */
+  near: () => void load(),
+  open: (words?: string) => open(words),
+  shut: () => { if (flagged()) history.back(); else set(stage === "open" ? "leaving" : stage); },
+  /** Going somewhere else by a tab: "back" then leads to the page, not to the search. */
+  leave: unflag,
+};
+export const useFinder = () => useSyncExternalStore(subscribe, () => stage === "open", () => false);
+
+export function Finder({ t, signedIn, words }: { t: Text["search"]; signedIn: boolean; words: { retry: string; browse: string } }) {
+  const now = useSyncExternalStore(subscribe, () => stage, () => "shut" as const);
+  const path = usePathname();
+  const router = useRouter();
+  const [question, setQuestion] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
-  const [index, setIndex] = useState<Index | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [recent, setRecent] = useState<string[]>([]);
-  const [open, setOpen] = useState<Partial<Record<Kind, boolean>>>({});
   const field = useRef<HTMLInputElement>(null);
-  const places = useMemo<Entry[]>(() => {
-    const list: [keyof typeof t.places, string][] = signedIn ? [["mine", "/profile"], ["courses", "/courses"], ["notifications", "/notifications"], ["settings", "/profile?tab=settings"], ["password", "/change-password"], ["support", "/support"]] : [["courses", "/courses"], ["login", "/login"], ["signup", "/signup"], ["support", "/support"]];
-    return list.map(([key, href]) => ({ kind: "place", key, title: t.places[key], where: "", href, owned: false }));
-  }, [t, signedIn]);
+  const box = useRef<HTMLDivElement>(null);
+  const before = useRef<Element | null>(null);
+  const page = path === "/search"; // opened by its address
 
-  const load = useMemo(() => () => { setFailed(false); loadIndex((data) => setIndex(build(data, places))).catch(() => setFailed(true)); }, [places]);
-  useEffect(() => {
-    load();
-    setRecent(store.get<string[]>(RECENT) ?? []);
-    // With a keyboard at hand the field is ready at once. On a phone the recent searches and places stay visible until the field is tapped.
-    if (matchMedia("(hover: hover) and (pointer: fine)").matches) field.current?.focus();
-  }, [load]);
+  const show = useCallback((start?: string) => {
+    if (stage === "open" && start === undefined) { setQuestion(""); setFilter("all"); }
+    else {
+      before.current = document.activeElement;
+      // Drawn before this tap ends, so that the field is there to be focused.
+      flushSync(() => { set("open"); setFilter("all"); setQuestion(start ?? ""); });
+      if (location.pathname !== "/search" && !flagged()) history.pushState({ ...history.state, ohsSearch: true }, "", location.href);
+    }
+    field.current?.focus({ preventScroll: true });
+  }, []);
+  useEffect(() => { open = show; return () => { open = () => {}; }; }, [show]);
 
-  const words = question.trim();
-  const { hits, instead } = useMemo(() => (index && words ? find(index, words) : { hits: [] as Hit[], instead: undefined }), [index, words]);
-  // Nothing here fits the words well: ask the server what is close in meaning. Its answers come below and move nothing.
-  const [close, setClose] = useState<{ words: string; keys: string[] }>({ words: "", keys: [] });
-  const unsure = !!index?.meaning && words.length > 2 && !(hits.length > 2 && hits.some((h) => h.score >= 50));
   useEffect(() => {
-    if (!unsure) return;
-    const stop = new AbortController();
-    const timer = setTimeout(() => fetch(`/search/meaning?q=${encodeURIComponent(words)}`, { signal: stop.signal }).then((r) => (r.ok ? r.json() : [])).then((keys: string[]) => setClose({ words, keys })).catch(() => {}), 450);
-    return () => { clearTimeout(timer); stop.abort(); };
-  }, [unsure, words]);
-  const alsoClose = useMemo(() => {
-    if (!index || !unsure || close.words !== words) return [];
-    const have = new Set(hits.map((h) => h.key));
-    return close.keys.filter((key) => !have.has(key)).flatMap((key) => index.rows.find((r) => r.entry.key === key)?.entry ?? []).filter((e) => filter === "all" || e.kind === filter || (filter === "course" && e.kind === "chapter")).slice(0, SHOWN);
-  }, [index, unsure, close, words, hits, filter]);
-  const visible = filter === "all" ? hits : hits.filter((h) => h.kind === filter || (filter === "course" && h.kind === "chapter"));
-  // Groups follow their best result, so the likeliest thing is at the top whatever it is.
-  const groups = [...Map.groupBy(visible, (h) => h.kind)];
+    unflag(); // after a reload the search is shut
+    const moved = (e: PopStateEvent) => { if ((e.state as { ohsSearch?: boolean } | null)?.ohsSearch) set("open"); else if (stage === "open") set("leaving"); };
+    addEventListener("popstate", moved);
+    return () => removeEventListener("popstate", moved);
+  }, []);
+  useEffect(() => { if (stage === "open" && location.pathname !== "/search" && !flagged()) set("leaving"); }, [path]);
+  useEffect(() => {
+    if (now === "leaving") {
+      if (before.current?.isConnected && document.activeElement && box.current?.contains(document.activeElement)) (before.current as HTMLElement).focus({ preventScroll: true });
+      const timer = setTimeout(() => { if (stage === "leaving") set("shut"); }, 240);
+      return () => clearTimeout(timer);
+    }
+    if (now !== "open") return;
+    // Everything but the search and the tabs rests meanwhile.
+    const rest = [...document.body.children].filter((el) => !el.matches(".finder, .tabbar, dialog, script, [inert]"));
+    for (const el of rest) el.setAttribute("inert", "");
+    // The part of the screen that the keyboard leaves free. Safari does not shrink the page for it, so it is measured.
+    const view = window.visualViewport;
+    const full = innerHeight;
+    const fit = () => {
+      const { style, dataset } = box.current!;
+      if (!view || view.scale > 1.05) return;
+      style.setProperty("--free", `${view.height}px`);
+      style.setProperty("--above", `${view.offsetTop}px`);
+      if (Math.max(full, innerHeight) - view.height > 140) dataset.keys = ""; else delete dataset.keys;
+    };
+    fit();
+    view?.addEventListener("resize", fit);
+    view?.addEventListener("scroll", fit);
+    return () => { for (const el of rest) el.removeAttribute("inert"); view?.removeEventListener("resize", fit); view?.removeEventListener("scroll", fit); };
+  }, [now]);
 
-  // The address keeps the question: "back" from a result returns to it.
+  // On its own address the question is kept there, so that it can be shared and come back to.
+  const text = question.trim();
   useEffect(() => {
-    const timer = setTimeout(() => history.replaceState(history.state, "", words ? `/search?q=${encodeURIComponent(words)}` : "/search"), 300);
+    if (!page || now !== "open") return;
+    const timer = setTimeout(() => history.replaceState(history.state, "", text ? `/search?q=${encodeURIComponent(text)}` : "/search"), 300);
     return () => clearTimeout(timer);
-  }, [words]);
-  // Asked, waited, nothing found: that is worth knowing, without knowing who.
-  const none = !!index && words.length > 2 && hits.length === 0;
-  useEffect(() => {
-    if (!none) return;
-    const timer = setTimeout(() => navigator.sendBeacon?.("/search/miss", JSON.stringify({ q: words })), 2500);
-    return () => clearTimeout(timer);
-  }, [none, words]);
+  }, [page, now, text]);
 
-  const remember = () => { if (!words) return; const next = [words, ...recent.filter((r) => r !== words)].slice(0, 8); store.set(RECENT, next); setRecent(next); };
-  const move = (e: React.KeyboardEvent) => {
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Escape") return;
-    if (e.key === "Escape") { if (e.target === field.current) setQuestion(""); else field.current?.focus(); return; }
-    const all = [...e.currentTarget.querySelectorAll<HTMLAnchorElement>("a.row-link")];
+  if (now === "shut") return null;
+  const shut = () => { if (page) { set("leaving"); router.push("/"); } else finder.shut(); };
+  const links = () => [...box.current!.querySelectorAll<HTMLAnchorElement>("a.row-link")];
+  const press = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape") { e.preventDefault(); if (question) { setQuestion(""); field.current?.focus(); } else shut(); return; }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    if ((e.target as Element).matches('[type="radio"]')) return;
+    const all = links();
     const at = all.indexOf(document.activeElement as HTMLAnchorElement) + (e.key === "ArrowDown" ? 1 : -1);
     e.preventDefault();
     if (at < 0) field.current?.focus(); else all[Math.min(at, all.length - 1)]?.focus();
   };
-  const line = (h: Entry & { related?: string }, marked?: string) => (
-    <li key={h.kind + h.key}>
-      <Go className="row-link" href={h.href} play={h.kind === "lecture" && h.owned} onClick={remember}>
-        <Icon name={h.kind === "lecture" && !h.owned ? "lock" : ICONS[h.kind]} flip={h.kind === "place"} />
-        <span className="grow"><strong><Name>{marked ? marks(h.title, marked).map((m, i) => (m.hit ? <mark key={i}>{m.text}</mark> : m.text)) : h.title}</Name></strong>{h.where && <span className="small muted" style={{ display: "block" }}><Name>{h.where}</Name></span>}{h.related && <span className="small faint" style={{ display: "block" }}>{fill(t.related, { word: h.related })}</span>}</span>
-        {h.locked && <span className="badge"><Icon name="lock" size="sm" />{t.locked}</span>}
-        {!!h.seconds && <span className="num small faint">{clock(h.seconds)}</span>}
-      </Go>
-    </li>
-  );
+  const send = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (matchMedia("(hover: hover) and (pointer: fine)").matches) { if (text) links()[0]?.click(); } else field.current?.blur(); // the keyboard goes, the results stay
+  };
   return (
-    <main id="main" className="wrap-narrow finder" onKeyDown={move}>
-      <h1 className="sr-only">{t.title}</h1>
-      <div className="finder-bar">
-        <form role="search" className="search" action="/search" onSubmit={(e) => { e.preventDefault(); remember(); field.current?.blur(); }}>
-          <label htmlFor="q" className="sr-only">{t.label}</label>
-          <Icon name="search" />
-          <input ref={field} id="q" name="q" type="search" enterKeyHint="search" className="input" placeholder={t.placeholder} autoComplete="off" autoCorrect="off" spellCheck={false} maxLength={80} value={question} onChange={(e) => setQuestion(e.target.value)} dir="auto" />
-        </form>
-        {words && (
-          <fieldset className="seg"><legend className="sr-only">{t.filters}</legend>{FILTERS.map((f) => <label key={f}><input type="radio" name="kind" checked={filter === f} onChange={() => setFilter(f)} />{f === "all" ? t.all : t.kinds[f]}</label>)}</fieldset>
-        )}
+    <div ref={box} className="finder" role="dialog" aria-labelledby="finder-title" data-leaving={now === "leaving" || undefined} onKeyDown={press} onClick={(e) => { if (e.target === e.currentTarget) return shut(); const link = (e.target as Element).closest("a"); if (link && !page && !e.metaKey && !e.ctrlKey && link.pathname === location.pathname) set("leaving"); }}>
+      <div className="finder-in">
+        <div className="finder-body">
+          <h2 id="finder-title" className="finder-title">{t.title}</h2>
+          <Suspense fallback={null}><Results t={t} signedIn={signedIn} question={question} filter={filter} ask={(q) => { setQuestion(q); field.current?.focus(); }} {...words} /></Suspense>
+        </div>
+        <div className="finder-bar">
+          {text && <fieldset className="seg"><legend className="sr-only">{t.filters}</legend>{FILTERS.map((f) => <label key={f}><input type="radio" name="kind" checked={filter === f} onChange={() => setFilter(f)} />{f === "all" ? t.all : t.kinds[f]}</label>)}</fieldset>}
+          <form role="search" className="finder-form" action="/search" onSubmit={send}>
+            <div className="search">
+              <label htmlFor="find" className="sr-only">{t.label}</label>
+              <Icon name="search" />
+              <input ref={field} id="find" name="q" type="search" enterKeyHint="search" className="input" placeholder={t.placeholder} autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} maxLength={80} value={question} onChange={(e) => setQuestion(e.target.value)} dir="auto" />
+              {question && <button type="button" className="finder-clear" aria-label={t.clear} onClick={() => { setQuestion(""); field.current?.focus(); }}><Icon name="x" size="sm" /></button>}
+            </div>
+            <button type="button" className="finder-x" aria-label={t.close} onClick={shut}><Icon name="chevron-down" /></button>
+          </form>
+        </div>
       </div>
-      <p className="sr-only" role="status">{words && index ? (visible.length ? count(visible.length, t.found) : fill(t.noneTitle, { words })) : ""}</p>
-      {failed && <Notice kind="error"><span>{t.failed} <button type="button" className="link" onClick={load}>{retry}</button></span></Notice>}
-      {!words ? (
-        <>
-          {recent.length > 0 && (
-            <section className="finder-group" aria-labelledby="recent">
-              <div className="between"><h2 id="recent" className="section-title">{t.recent}</h2><button type="button" className="link small" onClick={() => { store.set(RECENT, null); setRecent([]); }}>{t.clearRecent}</button></div>
-              <ul className="list-rows">{recent.map((r) => <li key={r}><a className="row-link" href={`/search?q=${encodeURIComponent(r)}`} onClick={(e) => { e.preventDefault(); setQuestion(r); }}><Icon name="clock" /><span className="grow"><Name>{r}</Name></span></a></li>)}</ul>
-            </section>
-          )}
-          <section className="finder-group" aria-labelledby="go"><h2 id="go" className="section-title">{t.go}</h2><ul className="list-rows">{places.map((p) => <li key={p.key}><Go className="row-link" href={p.href}><span className="grow">{p.title}</span><Icon name="arrow" flip /></Go></li>)}</ul></section>
-        </>
-      ) : !index ? (failed ? null : <p className="muted" role="status">{t.preparing}</p>) : visible.length === 0 ? alsoClose.length === 0 && (
-        <Empty icon="search" title={fill(t.noneTitle, { words })} body={t.noneBody}><Go className="btn btn-quiet" href="/courses">{browse}</Go></Empty>
-      ) : (
-        <>
-          {instead && <p className="muted small">{fill(t.instead, { words: instead })}</p>}
-          {groups.map(([kind, list]) => {
-            const all = open[kind] || filter !== "all" || list.length <= SHOWN + 1;
-            return (
-              <section className="finder-group" key={kind} aria-labelledby={`g-${kind}`}>
-                <h2 id={`g-${kind}`}>{t.kinds[kind]}</h2>
-                <ul className="list-rows">
-                  {(all ? list.slice(0, 100) : list.slice(0, SHOWN)).map((h) => line(h, instead ?? words))}
-                </ul>
-                {!all && <button type="button" className="btn btn-quiet btn-sm" style={{ justifySelf: "start" }} onClick={() => setOpen({ ...open, [kind]: true })}>{t.more} ({list.length - SHOWN})</button>}
-              </section>
-            );
-          })}
-        </>
-      )}
-      {alsoClose.length > 0 && (
-        <section className="finder-group" aria-labelledby="close">
-          {visible.length === 0 && <p className="muted">{fill(t.noneTitle, { words })}</p>}
-          <h2 id="close">{t.closeTitle}</h2><ul className="list-rows">{alsoClose.map((e) => line(e))}</ul>
-        </section>
-      )}
-    </main>
+    </div>
   );
+}
+/** The page /search, for its own address, the app's shortcut and shared links: it only opens the search. */
+export function OpenFinder({ words, label }: { words: string; label: string }) {
+  useEffect(() => { finder.open(words); }, [words]);
+  return <button type="button" className="btn btn-quiet" onClick={() => finder.open()}><Icon name="search" />{label}</button>;
 }

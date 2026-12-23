@@ -24,6 +24,10 @@ const read = () => {
     telegramUrl: text("TELEGRAM_URL") || text("SUPPORT_TELEGRAM_URL", "https://t.me/"),
     supportNotify: list("SUPPORT_NOTIFY_EMAIL"),
     mail: { key: text("RESEND_API_KEY"), from: text("MAIL_FROM", "OHS Academy <onboarding@resend.dev>"), url: text("RESEND_BASE_URL", "https://api.resend.com") },
+    /** A Gmail account that sends instead of Resend, with an "app password". Google refuses mail from domains it does not trust yet. */
+    gmail: { user: text("GMAIL_USER"), password: text("GMAIL_APP_PASSWORD").replace(/\s/g, ""), host: text("GMAIL_HOST", "smtp.gmail.com"), port: int("GMAIL_PORT", 465) },
+    /** Cloudflare Turnstile: keeps programs from signing up with strangers' addresses. Off without its two keys. */
+    turnstile: { siteKey: text("TURNSTILE_SITE_KEY"), secret: text("TURNSTILE_SECRET"), url: text("TURNSTILE_URL", "https://challenges.cloudflare.com/turnstile/v0/siteverify") },
     // The endpoint may end with the bucket's name. Stored files depend on it: do not "tidy" it.
     r2: { endpoint: endpoint.replace(/\/+$/, ""), bucket, documentsBucket: text("R2_DOCUMENTS_BUCKET", bucket), keyId: text("R2_ACCESS_KEY_ID"), secret: text("R2_SECRET_ACCESS_KEY"), publicUrl: text("R2_PUBLIC_BASE_URL").replace(/\/+$/, "") },
     documents: {

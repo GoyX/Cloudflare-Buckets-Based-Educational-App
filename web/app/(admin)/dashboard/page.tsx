@@ -33,7 +33,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
           <Tile href="/admin/courses" icon="list" label={d.courses} />
           <Tile href="/admin/words" icon="search" label={d.words} />
           <Tile href="/admin/two-step" icon="key" label={d.twoStep} />
-          {desk.superAdmin && <><Tile href="/admin/admins" icon="users" label={d.team} /><Tile href="/admin/settings" icon="sliders" label={d.settings} /><Tile href="/admin/security" icon="shield" label={d.security} /><Tile href="/admin/diagnostics" icon="globe" label={d.health} /></>}
+          {desk.superAdmin && <><Tile href="/admin/admins" icon="users" label={d.team} /><Tile href="/admin/news" icon="send" label={d.news} /><Tile href="/admin/settings" icon="sliders" label={d.settings} /><Tile href="/admin/security" icon="shield" label={d.security} /><Tile href="/admin/diagnostics" icon="globe" label={d.health} /></>}
         </nav>
         <div className="admin-cols">
           <Panel id="find" title={d.find}>

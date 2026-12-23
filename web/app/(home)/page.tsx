@@ -1,7 +1,8 @@
 import { Name } from "@/ui/name";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { get, words } from "@/server/page";
+import { words } from "@/server/page";
+import { load } from "./load";
 import { fill } from "@/text/fill";
 import { CourseCard, time } from "@/ui/course-parts";
 import { Go } from "@/ui/go";
@@ -15,7 +16,7 @@ const Section = ({ id, title, more, children }: { id: string; title: string; mor
   <section aria-labelledby={id}><div className="between"><h2 className="section-title" id={id}>{title}</h2>{more}</div>{children}</section>
 );
 export default async function Page() {
-  const [home, { t }] = await Promise.all([get("home"), words()]);
+  const [home, { t }] = await Promise.all([load(), words()]);
   const h = t.home;
   const { status, cards } = home;
   const announcement = status && (
@@ -43,7 +44,6 @@ export default async function Page() {
 
   const { me, mine, fresh, files, waiting } = home;
   const now = mine.find((x) => x.next);
-  const others = mine.filter((x) => x !== now && x.next && x.started);
   const progress = (x: (typeof mine)[number]) => fill(h.done, { done: x.done, total: x.total });
   return (
     <>
@@ -65,13 +65,13 @@ export default async function Page() {
             </Go>
           </section>
         )}
+        {now?.then && (
+          <Section id="next" title={h.next}>
+            <ul className="list-rows"><li><Go className="row-link" href={`/watch/${now.id}/${now.then.id}`} play><Icon name="play-circle" /><span className="grow"><strong><Name>{now.then.title}</Name></strong><span className="small muted"><Name>{now.title}</Name></span></span>{now.then.seconds > 0 && <span className="num small faint">{time(now.then.seconds)}</span>}</Go></li></ul>
+          </Section>
+        )}
         {me.admin && (
           <ul className="list-rows"><li><Go className="row-link" href="/dashboard"><Icon name="grid" /><span className="grow"><strong>{h.dashboard}</strong><span className="small muted">{h.dashboardBody}</span></span><Icon name="arrow" flip /></Go></li></ul>
-        )}
-        {others.length > 0 && (
-          <Section id="next" title={h.next}>
-            <ul className="list-rows">{others.slice(0, 3).map((x) => <li key={x.id}><Go className="row-link" href={`/watch/${x.id}/${x.next!.id}`}><Icon name="play-circle" /><span className="grow"><strong><Name>{x.next!.title}</Name></strong><span className="small muted"><Name>{x.title}</Name></span></span>{x.next!.seconds > 0 && <span className="num small faint">{time(x.next!.seconds)}</span>}</Go></li>)}</ul>
-          </Section>
         )}
         {mine.length > 0 && (
           <Section id="mine" title={h.mine} more={mine.length > 4 ? <Go className="link small" href="/profile">{h.all}</Go> : undefined}>

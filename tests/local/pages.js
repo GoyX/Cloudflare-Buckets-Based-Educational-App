@@ -54,6 +54,12 @@ const added = [
   ["admin-payments", "admin", "/admin/payments"],
   ["admin-words", "admin", "/admin/words"],
   ["admin-two-step", "admin", "/admin/two-step"],
+  ["super-news", "super", "/admin/news"],
+  // Windows and lists, which are there only once they are opened.
+  ["student-search-sheet", "student", "/courses", async (page) => { await page.waitForLoadState("networkidle"); await page.locator('a[data-stays]:visible').first().click(); await page.fill("#find", "محاسبة"); await page.locator(".finder a").first().waitFor(); }],
+  ["admin-actions", "admin", `/manage/${accounting}`, async (page) => { await page.waitForLoadState("networkidle"); await page.locator("#content .menu-button").first().click(); await page.locator(".menu:popover-open").waitFor(); }],
+  ["admin-question", "admin", `/manage/${accounting}`, async (page) => { await page.waitForLoadState("networkidle"); await page.locator("#content .lecture-row .menu-button").first().click(); await page.locator(".menu:popover-open .is-danger").click(); await page.locator(".window-ask[open]").waitFor(); }],
+  ["super-news-window", "super", "/admin/news", async (page) => { await page.waitForLoadState("networkidle"); await page.fill("#titleAr", "تحديث"); await page.fill("#bodyAr", "أضفنا:\n- بحث أسرع"); await page.locator("main form button[type=button].btn-quiet").last().click(); await page.locator(".window-news[open]").waitFor(); }],
   ["super-health", "super", "/admin/diagnostics"],
   ["student-search", "student", "/search?q=المحاسبة"],
 ];

@@ -113,16 +113,21 @@ test("on the course page: chapter, lecture, titles, details; a double click adds
   await page.locator("#content .lecture-row", { hasText: "أول محاضرة" }).waitFor();
   assert.equal((await course()).lecturesNumber, 1);
 
-  await page.locator("#content .lecture-row .fold > summary").click();
-  await page.locator("#content .lecture-row .fold input[name=title]").fill("محاضرة باسم آخر");
-  await page.locator("#content .lecture-row .fold button[type=submit]").click();
+  const inMenu = async (words) => { await page.locator("#content .lecture-row .menu-button").first().click(); await page.locator(".menu:popover-open .menu-item", { hasText: words }).click(); };
+  await inMenu("تغيير");
+  await page.locator(".window[open] input[name=title]").fill("محاضرة باسم آخر");
+  await page.locator(".window[open] button[type=submit]").click();
   await page.locator("#content .lecture-row", { hasText: "محاضرة باسم آخر" }).waitFor();
   await page.locator("#details summary").click();
   await page.fill("#coursePrice", "25");
   await page.locator("#details button[type=submit]").click();
   await page.locator(".page-head .price", { hasText: "25" }).waitFor();
-  page.once("dialog", (dialog) => dialog.accept());
-  await page.locator("#content .lecture-row > .act button").click();
+  await inMenu("حذف");
+  await page.locator(".window-ask button[value='']").click(); // "cancel" keeps it
+  await page.waitForTimeout(400);
+  assert.equal((await course()).lecturesNumber, 1);
+  await inMenu("حذف");
+  await page.locator(".window-ask button[value=yes]").click();
   await page.locator("#content .lecture-row").waitFor({ state: "detached" });
   assert.equal((await course()).lecturesNumber, 0);
   await page.context().close();
@@ -154,15 +159,17 @@ test("files: a ZIP is unpacked, a disguised file is refused with a reason, and u
   await at(page, "/admin/courses");
   assert.ok(await eventually(() => db.collection("coursedocuments").findOne({ originalName: "أثناء التنقل.pdf", status: "ready" })));
 
-  // Rename, lock and order from the row's own buttons.
+  // Rename, lock and order from the list behind the row's three dots.
   await page.goto(`${base}/manage/${idOf("course-anatomy")}`);
   const row = place.locator(".doc-admin", { hasText: "الأول" });
-  await row.locator('[id$="-edit"]').click();
+  await row.locator('[id$="-menu"]').click();
+  await page.locator('.menu:popover-open [id$="-edit"]').click();
   await row.locator("input[name=title]").fill("الدرس الأول");
   await row.locator("form button[type=submit]").click();
   const renamed = place.locator(".doc-admin", { hasText: "الدرس الأول" });
   await renamed.waitFor();
-  await renamed.locator('[id$="-lock"]').click();
+  await renamed.locator('[id$="-menu"]').click();
+  await page.locator('.menu:popover-open [id$="-lock"]').click();
   await renamed.locator(".badge").waitFor();
   assert.equal((await db.collection("coursedocuments").findOne({ title: "الدرس الأول" })).locked, true);
   await page.context().close();
@@ -203,8 +210,76 @@ test("words an admin joins together are found by a student's search", async () =
   assert.ok(kept > 200 && kept === different && (await groups()) === kept, `${kept} groups, ${different} different`);
   const guest = await open();
   await guest.goto(`${base}/search?q=bookkeeping`);
-  await guest.locator('main a[href*="/course/"]', { hasText: "المحاسبة" }).first().waitFor();
+  await guest.locator('.finder a[href*="/course/"], main a[href*="/course/"]', { hasText: "المحاسبة" }).first().waitFor();
   await guest.context().close();
+  await page.context().close();
+});
+
+test("a cover is put on a course once a super admin allows covers", async () => {
+  const page = await open("super");
+  await at(page, "/");
+  await page.goto(`${base}/manage/${idOf("course-empty")}`);
+  assert.equal(await page.locator("#cover").count(), 0);
+  await page.goto(`${base}/admin/settings`);
+  await page.locator("label:has([name=coversOn])").click();
+  await page.locator("form:has([name=coversOn]) button[type=submit]").click();
+  await page.locator(".toast").waitFor();
+  await page.goto(`${base}/manage/${idOf("course-empty")}`, { waitUntil: "networkidle" });
+  await page.setInputFiles("#cover input[type=file]", path.join(__dirname, "../../web/public/icons/512.png"));
+  await page.locator("#cover .btn-danger").waitFor();
+  const { thumbnail } = await db.collection("courses").findOne({ _id: idOf("course-empty") });
+  assert.match(thumbnail, /^[0-9a-f]{32}\.(webp|jpg)$/);
+  for (const name of [thumbnail, thumbnail.replace(".", "-480.")]) assert.ok(world.s3.objects.has(`files/thumbs/${name}`), name);
+  await page.locator("#cover img").evaluate((img) => img.decode());
+  await page.locator("#cover .btn-danger").click();
+  await page.locator(".window-ask button[value=yes]").click();
+  await page.locator("#cover .btn-danger").waitFor({ state: "detached" });
+  await page.context().close();
+});
+
+test("the window about what is new: published with a picture, shown once, and closed for good in either way", async () => {
+  const page = await open("super");
+  await at(page, "/");
+  await page.goto(`${base}/admin/news`, { waitUntil: "networkidle" });
+  const publish = async (title) => {
+    await page.fill("#titleAr", title);
+    await page.fill("#bodyAr", "أضفنا:\n- بحث أسرع\n- نوافذ أوضح");
+    await page.locator('main form button[type="submit"]').click();
+    await page.locator(".window-ask button[value=yes]").click();
+    return eventually(() => db.collection("settings").findOne({ key: "news", titleAr: title, on: true }));
+  };
+  await page.setInputFiles("main input[type=file]", path.join(__dirname, "../../web/public/icons/512.png"));
+  await page.locator("main .news-film").waitFor();
+  const kept = await publish("تحديث الشتاء");
+  assert.ok(kept && world.s3.objects.has(`files/news/${kept.media.name}`));
+  for (const [who, close] of [["student", (p) => p.locator(".news-x").click()], ["finished", (p) => p.keyboard.press("Escape")]]) {
+    const reader = await open(who);
+    const shown = reader.locator(".window-news[open]", { hasText: "تحديث الشتاء" });
+    await shown.waitFor({ timeout: 25_000 });
+    assert.equal(await shown.locator("li").count(), 2);
+    await close(reader);
+    await shown.waitFor({ state: "hidden" });
+    assert.ok(await eventually(() => db.collection("users").findOne({ _id: idOf(`user-${who}`), newsSeen: kept.id })), who);
+    await reader.reload({ waitUntil: "networkidle" });
+    await reader.waitForTimeout(1200);
+    assert.equal(await reader.locator(".window-news[open]").count(), 0, who);
+    await reader.context().close();
+  }
+  await db.collection("settings").updateOne({ key: "news" }, { $set: { on: false } });
+  await page.context().close();
+});
+
+test("the dashboard is one step away: under the profile tab for admins, and only for them", async () => {
+  const page = await open("admin");
+  await at(page, "/");
+  await page.hover('.topnav a[href="/profile"]');
+  await page.locator('.nav-list a[href="/dashboard"]').click();
+  await at(page, "/dashboard");
+  const student = await open("student");
+  await at(student, "/");
+  await student.hover('.topnav a[href="/profile"]');
+  assert.equal(await student.locator('.nav-list, a[href="/dashboard"]').count(), 0);
+  await student.context().close();
   await page.context().close();
 });
 

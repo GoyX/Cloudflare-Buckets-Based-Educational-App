@@ -4,11 +4,15 @@ on:
   pull_request:
 permissions:
   contents: read
+# A newer push makes the run of the older one pointless.
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   web:
     name: ${{ matrix.app == 'next' && 'On Node' || 'On Cloudflare Workers' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix: { app: [next, worker] }
@@ -20,10 +24,29 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: "**/package-lock.json" }
-      - name: MongoDB and ffmpeg
+      # Kept between runs: a slow download server once took 16 minutes and ate the time of the tests.
+      - name: MongoDB, the test lecture and the browser from earlier runs
+        id: kept
+        uses: actions/cache@v4
+        with:
+          path: |
+            .mongo
+            /tmp/ohs-local
+            ~/.cache/ms-playwright
+          key: tests-${{ runner.os }}-${{ hashFiles('scripts/lib/encodeOne.js', 'tests/local/world.js', 'package-lock.json', '.github/workflows/web.yml') }}
+      - name: MongoDB
+        if: steps.kept.outputs.cache-hit != 'true'
+        timeout-minutes: 5
+        run: mkdir -p .mongo && curl -fsSL --retry 4 --retry-all-errors --connect-timeout 15 --max-time 120 -o mongo.tgz https://fastdl.mongodb.org/linux/mongodb-linux-x86_64-ubuntu2404-8.0.4.tgz && tar xzf mongo.tgz -C .mongo --strip-components=1 && rm mongo.tgz
+      - name: ffmpeg, which makes the test lecture
+        if: steps.kept.outputs.cache-hit != 'true'
+        timeout-minutes: 12
         run: |
-          mkdir .mongo && curl -fsSL https://fastdl.mongodb.org/linux/mongodb-linux-x86_64-ubuntu2404-8.0.4.tgz | tar xz -C .mongo --strip-components=1
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          for try in 1 2 3; do
+            timeout 200 sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o DPkg::Lock::Timeout=60 update -qq &&
+              timeout 200 sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 install -y -qq --no-install-recommends ffmpeg && break
+          done
+          ffmpeg -version | head -1
       - run: npm ci
       - run: npm ci --prefix web
       - run: npm run typecheck --prefix web
@@ -40,8 +63,11 @@ jobs:
         run: npm run test:contract -- ${{ matrix.app }}
       - name: Search quality and speed
         run: npm run test:search
+      # The machine already has the system libraries Chromium needs; what was kept is not downloaded again.
+      - name: Chromium
+        timeout-minutes: 5
+        run: npx playwright install chromium || npx playwright install chromium
       - name: Browser
         run: |
-          npx playwright install --with-deps chromium
           npm run test:e2e
           npm run test:access

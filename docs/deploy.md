@@ -19,6 +19,10 @@ the settings into `wrangler.jsonc`: never do that, the file is public. `keep_var
 
 Not needed any more: `SESSION_SECRET`, `CLEANUP_UNVERIFIED`, `TRUST_PROXY`, `PORT`, `NODE_ENV`.
 
+`TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET` (Cloudflare → Turnstile) keep programs from signing up. Without both the check is off.
+`GMAIL_USER` and `GMAIL_APP_PASSWORD` (a Google account with two-step sign-in, then "App passwords") send all e-mail through that account;
+if it fails or its limit of about 500 a day is reached, Resend sends instead.
+
 Optional: `TELEGRAM_URL`, `SUPPORT_NOTIFY_EMAIL`, `R2_DOCUMENTS_BUCKET`, `R2_PUBLIC_BASE_URL`, `VAPID_*`, `BACKUPS_ENABLED=false`, `LOG_LEVEL`,
 `SW_PUSH_ONLY=1` (switches the offline page and preloading off in every browser; notifications go on),
 `PAGES_IN=worker` (paid plan with many visitors), `CORE_NAME` (see "Pages are slow" in `runbooks.md`).

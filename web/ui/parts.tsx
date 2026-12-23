@@ -7,14 +7,15 @@ import { CoverImage } from "./cover-image";
 import { Icon, type IconName } from "./icon";
 import { DownloadLink } from "./download-link";
 
-/** The stored name is `<32 letters>.webp`; a small one next to it saves most of the bytes on phones. */
-export const Cover = ({ name, sizes, first, children }: { name: string | null; sizes?: string; first?: boolean; children?: ReactNode }) => {
-  const good = name && /^[a-f0-9]{32}\.webp$/.test(name);
+/** The stored name is `<32 letters>.webp` (or .jpg); a small one next to it saves most of the bytes on phones. */
+export const Cover = ({ name, sizes, first, children }: { name?: string | null; sizes?: string; first?: boolean; children?: ReactNode }) => {
+  if (name === undefined) return null; // covers are turned off
+  const good = name && /^[a-f0-9]{32}\.(webp|jpg)$/.test(name);
   const src = good ? `/uploads/${name}` : name && /^[a-f0-9]{32}\.(jpe?g|png|gif)$/i.test(name) ? `/uploads/${name}` : "/images/course-cover.svg";
   return (
     <div className="cover">
       <Icon name="book" className="cover-ph" />
-      <CoverImage src={src} srcSet={good && sizes ? `/uploads/${name.replace(".webp", "-480.webp")} 480w, /uploads/${name} 1280w` : undefined} sizes={sizes} first={first} />
+      <CoverImage src={src} srcSet={good && sizes ? `/uploads/${name.replace(".", "-480.")} 480w, /uploads/${name} 1280w` : undefined} sizes={sizes} first={first} />
       {children}
     </div>
   );
@@ -69,19 +70,19 @@ export const State = ({ icon, error, title, body, children }: { icon: IconName; 
 );
 const Bone = ({ w = "100%", h = "1rem", r }: { w?: string; h?: string; r?: boolean }) => <span className="bone" style={{ width: w, height: h, borderRadius: r ? "var(--r-md)" : undefined }} />;
 /** The shape of a page that is on its way. */
-export const Bones = ({ kind, label }: { kind: "grid" | "list" | "course" | "watch" | "home"; label: string }) => (
-  <main id="main" className={kind === "list" ? "wrap-narrow bones" : "wrap bones"} aria-busy="true">
+export const Bones = ({ kind, label, covers }: { kind: "grid" | "list" | "course" | "form" | "home"; label: string; covers: boolean }) => (
+  <main id="main" className={kind === "list" || kind === "form" ? "wrap-narrow bones" : "wrap bones"} aria-busy="true">
     <span className="sr-only" role="status">{label}</span>
     {kind === "course" ? (
-      <div className="detail" aria-hidden="true"><div className="detail-head"><div className="cover bone" style={{ borderRadius: "var(--r-lg)" }} /><Bone h="2rem" w="70%" /><Bone w="50%" /></div><div className="buy panel"><Bone h="2.75rem" r /></div><div className="detail-body"><Bone h="6rem" r /></div></div>
-    ) : kind === "watch" ? (
-      <div className="stack" style={{ gap: "1rem" }} aria-hidden="true"><div className="player bone" /><Bone h="1.75rem" w="60%" /><Bone w="35%" /></div>
+      <div className="detail" aria-hidden="true"><div className="detail-head">{covers && <div className="cover bone" style={{ borderRadius: "var(--r-lg)" }} />}<Bone h="2rem" w="70%" /><Bone w="50%" /></div><div className="buy panel"><Bone h="2.75rem" r /></div><div className="detail-body"><Bone h="6rem" r /></div></div>
+    ) : kind === "form" ? (
+      <div className="stack" aria-hidden="true"><div className="page-head"><Bone h="2.125rem" w="9rem" /></div><div className="panel stack"><Bone h="1.25rem" w="45%" /><Bone w="80%" /><Bone h="2.75rem" r /><Bone h="2.75rem" r /></div></div>
     ) : (
       <div className="stack" aria-hidden="true">
         <div className="page-head"><Bone h="2.125rem" w="9rem" /></div>
         {kind === "home" && <div className="resume resume-big"><Bone w="3.5rem" h="3.5rem" /><span className="grow stack" style={{ gap: ".5rem" }}><Bone w="40%" /><Bone h="1.25rem" w="75%" /></span></div>}
         <div className={kind === "list" ? "stack" : "grid"}>
-          {[1, 2, 3].map((i) => (kind === "list" ? <div className="mine" key={i}><Bone w="5.25rem" h="4rem" r /><span className="grow stack" style={{ gap: ".5rem" }}><Bone w="70%" /><Bone w="40%" /></span></div> : <div className="plate" key={i}><div className="cover bone" /><div className="plate-body"><Bone h="1.5rem" w="80%" /><Bone w="60%" /></div></div>))}
+          {[1, 2, 3].map((i) => (kind === "list" ? <div className="mine" key={i}>{covers && <Bone w="5.25rem" h="4rem" r />}<span className="grow stack" style={{ gap: ".5rem" }}><Bone w="70%" /><Bone w="40%" /></span></div> : <div className="plate" key={i}>{covers && <div className="cover bone" />}<div className="plate-body"><Bone h="1.5rem" w="80%" /><Bone w="60%" /></div></div>))}
         </div>
       </div>
     )}

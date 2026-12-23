@@ -38,7 +38,7 @@ export async function login(_: Outcome, form: FormData): Promise<Outcome> {
 }
 export async function signup(_: Outcome, form: FormData): Promise<Outcome> {
   const fields = pick(form, "userName", "email", "password");
-  const answer = await ask("signup", await context(), fields);
+  const answer = await ask("signup", await context(), { ...fields, human: field(form, "human", 2100) });
   return tell("value" in answer ? answer.value : { problem: "unavailable" }, { userName: fields.userName, email: fields.email });
 }
 export async function verifyAgain(_: Outcome, form: FormData): Promise<Outcome> {
@@ -47,7 +47,7 @@ export async function verifyAgain(_: Outcome, form: FormData): Promise<Outcome> 
 }
 export async function forgot(_: Outcome, form: FormData): Promise<Outcome> {
   const fields = pick(form, "email");
-  const answer = await ask("forgot", await context(), fields);
+  const answer = await ask("forgot", await context(), { ...fields, human: field(form, "human", 2100) });
   return tell("value" in answer ? answer.value : { problem: "unavailable" }, fields);
 }
 export async function resetPassword(_: Outcome, form: FormData): Promise<Outcome> {

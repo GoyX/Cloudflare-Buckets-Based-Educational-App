@@ -6,6 +6,7 @@ import { ar } from "@/text/ar-states";
 import { en } from "@/text/en-states";
 import { Icon, type IconName } from "./icon";
 import { Notice } from "./parts";
+import { working } from "./working";
 
 /** What an action answers: sentences ready to read, and the values to keep in the form. */
 export interface Outcome { errors?: string[]; note?: string; values?: Record<string, string>; step?: string }
@@ -20,7 +21,7 @@ export const notSent = (error: unknown): Outcome => { unstable_rethrow(error); r
  * form is posted the ordinary way. `before` may stop it, `after` hears the answer even if the form is gone by then,
  * and with `quiet` it is the one to show good news.
  */
-export const useAsk = (action: Action, { before, after, quiet }: { quiet?: boolean; before?: (form: HTMLFormElement) => boolean | void; after?: (answer: Outcome, form: HTMLFormElement) => void } = {}) => {
+export const useAsk = (action: Action, { before, after, quiet }: { quiet?: boolean; before?: () => boolean | void | Promise<boolean>; after?: (answer: Outcome, form: HTMLFormElement) => void } = {}) => {
   const [first, run] = useActionState(action, {});
   const [later, setLater] = useState<Outcome>();
   const [round, setRound] = useState(0);
@@ -29,13 +30,15 @@ export const useAsk = (action: Action, { before, after, quiet }: { quiet?: boole
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
-    if (pending || before?.(form) === false) return;
-    const data = new FormData(form, (event.nativeEvent as SubmitEvent).submitter);
-    start(async () => {
-      const answer = await action(outcome, data).catch((error: unknown) => ({ ...outcome, note: undefined, ...notSent(error) }));
+    if (pending) return;
+    const { submitter } = event.nativeEvent as SubmitEvent;
+    const go = () => { const data = new FormData(form, submitter); start(async () => {
+      const answer = await working.during(action(outcome, data)).catch((error: unknown) => ({ ...outcome, note: undefined, ...notSent(error) }));
       after?.(answer, form);
       start(() => { setLater(quiet ? { ...answer, note: undefined } : answer); if (answer.note) setRound((n) => n + 1); });
-    });
+    }); };
+    const may = before?.() ?? true;
+    if (may === true) go(); else if (may) void may.then((yes) => { if (yes) go(); });
   };
   return { outcome, round, form: { action: run, onSubmit }, pending };
 };
@@ -87,8 +90,7 @@ export function Fields({ action, fields, hidden, button, words, between, after, 
         <form {...form} className="form" key={`${outcome.step ?? "first"}${round}`}>
           {Object.entries({ ...hidden, ...(step ? { step: outcome.step!, ...values } : {}) }).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
           {(step?.fields ?? fields).map((field) => <Input key={field.name} field={field} value={values[field.name]} words={words} />)}
-          {!step && between}
-          <Sending on={pending}><Send>{step?.button ?? button}</Send></Sending>
+          <Sending on={pending}>{!step && between}<Send>{step?.button ?? button}</Send></Sending>
         </form>
       )}
       {outcome.note && !outcome.step && after}
