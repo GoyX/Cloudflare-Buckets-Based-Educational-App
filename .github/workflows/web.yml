@@ -29,6 +29,12 @@ jobs:
       - run: npm run typecheck --prefix web
       - name: Dependencies have no known serious holes
         run: npm audit --omit=dev --audit-level=high --prefix web
+      - name: List of all parts (SBOM)
+        if: matrix.app == 'next'
+        run: npm sbom --omit=dev --sbom-format cyclonedx --prefix web > sbom.json
+      - uses: actions/upload-artifact@v4
+        if: matrix.app == 'next'
+        with: { name: sbom, path: sbom.json }
       - run: npm run ${{ matrix.app == 'next' && 'build' || 'build:worker' }} --prefix web
       - name: Contract, both kinds of host
         run: npm run test:contract -- ${{ matrix.app }}

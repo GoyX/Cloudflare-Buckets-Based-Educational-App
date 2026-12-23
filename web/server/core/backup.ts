@@ -4,7 +4,7 @@
  * `npm run restore` (host/restore.ts) puts a copy back into an empty database; docs/runbooks.md says how.
  *
  * backups/<date>/<n>  gzip + AES-256-GCM of BSON documents { c: collection, d: one stored document, byte for byte }
- * backups/<date>/done written last: { parts, counts }. A copy without it is unfinished and is not used.
+ * backups/<date>/done written last: { parts, counts, indexes }. A copy without it is unfinished and is not used.
  */
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
@@ -32,12 +32,14 @@ export const unseal = (sealed: Buffer, name: string) => {
   return gunzipSync(Buffer.concat([decipher.update(sealed.subarray(12, -16)), decipher.final()]));
 };
 
-export interface Finished { parts: number; counts: Record<string, number> }
+/** `indexes` as the database describes them: they also hold rules, such as one account per e-mail address. */
+export interface Finished { parts: number; counts: Record<string, number>; indexes: Record<string, { key: Record<string, 1>; name: string }[]> }
 export const backup = async (now = new Date()) => {
   if (!env().documents.private) throw new Error("the bucket is public: no backup is written to it");
   const base = `backups/${now.toISOString().slice(0, 16).replace(":", "-")}`;
   const database = await db();
-  const counts: Record<string, number> = {};
+  const counts: Finished["counts"] = {};
+  const indexes: Finished["indexes"] = {};
   let waiting: Uint8Array[] = [];
   let size = 0;
   let parts = 0;
@@ -51,6 +53,7 @@ export const backup = async (now = new Date()) => {
   for (const { name } of await database.listCollections({ type: "collection" }, { nameOnly: true }).toArray()) {
     if (name.startsWith("system.") || SKIP.has(name)) continue;
     counts[name] = 0;
+    indexes[name] = (await database.collection(name).indexes()).filter((index) => index.name !== "_id_") as never;
     for await (const row of database.collection(name).find({}, { raw: true, batchSize: 500 })) {
       const line = BSON.serialize({ c: name, d: new BSON.Binary(row as unknown as Uint8Array) });
       waiting.push(line);
@@ -60,7 +63,7 @@ export const backup = async (now = new Date()) => {
     }
   }
   await flush();
-  await send("PUT", `${base}/done`, { bucket: bucket(), body: JSON.stringify({ parts, counts } satisfies Finished), headers: { "content-type": "application/json" } });
+  await send("PUT", `${base}/done`, { bucket: bucket(), body: JSON.stringify({ parts, counts, indexes } satisfies Finished), headers: { "content-type": "application/json" } });
   log.info("backup.done", { parts, documents: Object.values(counts).reduce((a, b) => a + b, 0) });
 
   const oldest = now.getTime() - KEEP_DAYS * 86_400_000;

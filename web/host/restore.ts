@@ -16,7 +16,7 @@ const main = async () => {
   if (!which) return console.log(all.length ? all.join("\n") : "There are no copies yet.");
   const base = which === "latest" ? all.at(-1) : all.find((name) => name.includes(which));
   if (!base) throw new Error("no such copy; run without arguments to list them");
-  const { parts, counts } = await finished(base);
+  const { parts, counts, indexes } = await finished(base);
   const target = write === "--write" ? await new MongoClient(process.env.RESTORE_TO ?? "").connect() : null;
   try {
     const database = target?.db();
@@ -33,6 +33,7 @@ const main = async () => {
       seen[row.collection]!++;
     }
     await flush();
+    if (database) for (const [name, all] of Object.entries(indexes)) if (all.length) await database.collection(name).createIndexes(all);
     const wrong = Object.keys(counts).filter((name) => counts[name] !== seen[name]);
     if (wrong.length) throw new Error(`incomplete: ${wrong.join(", ")}`);
     console.log(`${base}: ${Object.values(seen).reduce((a, b) => a + b, 0)} documents in ${Object.keys(seen).length} collections ${database ? "restored" : "checked, nothing written"}`);

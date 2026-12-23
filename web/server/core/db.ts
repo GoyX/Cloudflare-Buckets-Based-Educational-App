@@ -1,4 +1,4 @@
-import { type Collection, type Db, type Document, MongoClient, ObjectId } from "mongodb";
+import { type Collection, type Db, type Document, MongoClient, ObjectId, type IndexDescription } from "mongodb";
 import { env } from "./env";
 import { log } from "./log";
 
@@ -57,19 +57,40 @@ export const isId = (value: unknown): value is string => typeof value === "strin
 export const oid = (value: string) => new ObjectId(value);
 export const same = (a: unknown, b: unknown) => String(a) === String(b);
 
-/** Only what today's app does not have. Its own indexes already exist, and nothing here changes or removes one. */
-const ensureIndexes = async (database: Db) => {
-  try {
-    await Promise.all([
-      database.collection("ratelimits").createIndex({ until: 1 }, { expireAfterSeconds: 0 }),
-      database.collection("paymentrequests").createIndexes([{ key: { status: 1, at: 1 } }, { key: { userId: 1, courseId: 1 }, unique: true }]),
-      database.collection("lectureprogresses").createIndex({ userId: 1, lastAt: -1 }),
-      database.collection("searchmisses").createIndex({ lastAt: 1 }, { expireAfterSeconds: 90 * 86_400 }),
-    ]);
-  } catch (err) {
-    log.warn("db.indexes_failed", { err });
-  }
+/**
+ * Exactly the indexes the Express app makes (src/models), then the new ones. One that exists already is left alone; nothing
+ * is changed or removed. The unique ones are rules the code relies on, such as one account per address.
+ */
+const DAY = 86_400;
+const INDEXES: Record<string, IndexDescription[]> = {
+  users: [{ key: { email: 1 }, unique: true }, { key: { userId: 1 }, unique: true, sparse: true }],
+  courses: [{ key: { "chapters.videos.videoId": 1 } }],
+  sessiongroups: [{ key: { userId: 1 }, unique: true }, { key: { "sessions.sessionId": 1 } }],
+  signins: [{ key: { userId: 1, at: -1 } }, { key: { at: 1 }, expireAfterSeconds: 180 * DAY }],
+  otps: [{ key: { createdAt: 1 }, expireAfterSeconds: 600 }, { key: { otpUser: 1 } }],
+  blocks: [{ key: { type: 1, value: 1 }, unique: true }],
+  settings: [{ key: { key: 1 }, unique: true }],
+  appstatuses: [{ key: { key: 1 }, unique: true }],
+  adminactions: [{ key: { at: -1 } }],
+  supporttickets: [{ key: { status: 1, createdAt: -1 } }],
+  activitydays: [{ key: { day: 1, userId: 1, courseId: 1 }, unique: true }, { key: { courseId: 1, day: 1 } }, { key: { userId: 1, day: -1 } }, { key: { at: 1 }, expireAfterSeconds: 400 * DAY }],
+  lectureprogresses: [{ key: { userId: 1, lectureId: 1 }, unique: true }, { key: { courseId: 1, lectureId: 1 } }, { key: { userId: 1, lastAt: -1 } }],
+  coursedocuments: [
+    { key: { courseId: 1, status: 1, sortOrder: 1 } }, { key: { status: 1, updatedAt: 1 } }, { key: { objectKey: 1 } },
+    { key: { courseId: 1, announce: 1 }, partialFilterExpression: { announce: { $exists: true } } },
+    { key: { videoId: 1, slot: 1 }, unique: true, partialFilterExpression: { slot: { $exists: true } } },
+  ],
+  filedownloads: [{ key: { userId: 1, documentId: 1 }, unique: true }, { key: { courseId: 1 } }],
+  notifications: [
+    { key: { userId: 1, at: -1 } }, { key: { userId: 1, unread: 1 } }, { key: { courseId: 1 } }, { key: { expiresAt: 1 }, expireAfterSeconds: 0 },
+    { key: { userId: 1, groupKey: 1 }, unique: true, partialFilterExpression: { unread: true } },
+  ],
+  pushsubscriptions: [{ key: { endpoint: 1 }, unique: true }, { key: { userId: 1 } }, { key: { sessionId: 1 } }],
+  ratelimits: [{ key: { until: 1 }, expireAfterSeconds: 0 }],
+  paymentrequests: [{ key: { status: 1, at: 1 } }, { key: { userId: 1, courseId: 1 }, unique: true }],
+  searchmisses: [{ key: { lastAt: 1 }, expireAfterSeconds: 90 * DAY }],
 };
+const ensureIndexes = (database: Db) => Promise.all(Object.entries(INDEXES).map(([name, all]) => database.collection(name).createIndexes(all).catch((err) => log.warn("db.indexes_failed", { collection: name, err }))));
 /** A unique index refused a second copy: somebody else was a moment faster. */
 export const isDuplicate = (error: unknown) => (error as { code?: number })?.code === 11000;
 /** Two requests can create the same line at once; the second one then updates it. */
