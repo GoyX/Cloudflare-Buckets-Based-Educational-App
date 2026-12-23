@@ -260,6 +260,13 @@ test("a seventh download at the same time has to wait; one that ends makes room"
   }
 });
 
+test("a finished download frees its place: many small files one after the other", { skip: !NEW }, async () => {
+  const c = await signedIn("student");
+  const got = {};
+  for (let i = 0; i < 40; i++) { const { status } = await c.get(require("./addresses.js")["file: open"]); got[status] = (got[status] ?? 0) + 1; }
+  assert.deepEqual(got, { 200: 40 });
+});
+
 test("search knows only what its owner may see", { skip: !NEW }, async () => {
   const index = async (c) => { const { text } = await c.get("/search/index"); return { text, ...JSON.parse(text) }; };
   const all = await db.collection("coursedocuments").find().toArray();
