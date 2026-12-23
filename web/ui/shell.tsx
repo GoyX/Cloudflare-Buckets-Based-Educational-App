@@ -91,9 +91,9 @@ export function Shell({ signedIn, t }: { signedIn: boolean; t: Text["shell"] }) 
       </header>
       <nav className="tabbar" aria-label={t.bottomNav}>
         {tabs.map((x) => (
-          <Go key={x.key} className="tab" href={x.href} aria-current={x.on ? "page" : undefined} aria-label={x.key === "notices" ? noticesLabel : undefined} onClick={(e) => leave(e, x)}>
+          <Go key={x.key} className="tab" href={x.href} aria-current={x.on ? "page" : undefined} onClick={(e) => leave(e, x)}>
             <span className="tab-icon"><Icon name={x.icon} flip={x.icon === "login"} fill={x.on} />{x.key === "notices" && unread > 0 && <span className="bell-badge num" aria-hidden="true">{badge}</span>}</span>
-            <span>{x.label}</span>
+            <span>{x.label}{x.key === "notices" && unread > 0 && <span className="sr-only">{noticesLabel.slice(t.notifications.length)}</span>}</span>
           </Go>
         ))}
       </nav>

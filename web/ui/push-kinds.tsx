@@ -11,7 +11,7 @@ export function PushKinds({ t, quiet, action }: { t: Text["push"]; quiet: { off:
   return (
     <form {...form} className="panel form" key={JSON.stringify(quiet)}>
       <fieldset style={{ border: 0, margin: 0, padding: 0 }}><legend className="panel-title">{t.whatTitle}</legend>{KINDS.map((k) => <label className="check" key={k}><input type="checkbox" className="switch" name="on" value={k} defaultChecked={!quiet.off.includes(k)} />{t.kinds[k]}</label>)}</fieldset>
-      <div><h3 className="label">{t.quiet}</h3><p className="hint">{t.quietHint}</p></div>
+      <div><h2 className="label">{t.quiet}</h2><p className="hint">{t.quietHint}</p></div>
       <div className="cluster" style={{ flexWrap: "nowrap" }}><Hour name="from" label={t.quietFrom} value={quiet.from} /><Hour name="to" label={t.quietTo} value={quiet.to} /></div>
       <Told outcome={outcome} />
       <Sending on={pending}><Send className="btn btn-sm btn-quiet">{t.save}</Send></Sending>

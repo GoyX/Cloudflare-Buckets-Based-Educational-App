@@ -60,6 +60,25 @@ a, button, summary, label { touch-action: manipulation; }
 @keyframes bones-in { from { opacity: 0; } }
 @keyframes bones { to { opacity: 0.55; } }
 
+/* ---------- larger for a finger than it looks ---------- */
+:is(.brand, summary:is(.small, .faint, .small > *), .check, .seg-small label), :not(p, li, dd, td, span) > .link, li > .link.grow { position: relative; }
+:is(.brand, summary:is(.small, .faint, .small > *), .check, .seg-small label)::after, :not(p, li, dd, td, span) > .link::after, li > .link.grow::after { content: ""; position: absolute; inset-inline: 0; inset-block: min(0px, (100% - 2.75rem) / 2); }
+.tip-close { flex: none; }
+
+/* ---------- very large text on a small screen: things stand below each other instead of sticking out ---------- */
+main { container-type: inline-size; }
+main > *, .stack > *, .panel > * { min-width: 0; }
+@container (max-width: 16rem) {
+  :is(.between, .page-head, .joined, .tile, .doc, .row-link, .mine, .resume, .cluster, .idrow, .buy-price, .subhead) { flex-wrap: wrap !important; }
+  :is(.panel, .stack, .form, .desk, .field, .grow, .input, .select, .textarea, fieldset, section, ul, ol, dl, li) { min-width: 0; }
+  :is(.btn, .badge, .chip, .truncate) { white-space: normal; height: auto; }
+  .anywhere, bdi { overflow-wrap: anywhere; }
+  .kv, .bars > li { grid-template-columns: minmax(0, 1fr); }
+}
+.tab { min-width: 0; }
+.tab-icon { max-width: 19vw; }
+.tab > span:last-child { font-size: min(1em, 3.75vw); }
+
 /* ---------- search ---------- */
 .finder { display: grid; gap: 1.25rem; }
 .finder-bar { position: sticky; top: calc(var(--topbar-h) + env(safe-area-inset-top, 0px)); z-index: 40; display: grid; gap: 0.75rem; margin-inline: -1rem; padding: 0.75rem 1rem; background: var(--bg); }
@@ -77,7 +96,7 @@ a, button, summary, label { touch-action: manipulation; }
 .anywhere { overflow-wrap: anywhere; }
 .plain { min-width: 0; margin: 0; padding: 0; border: 0; }
 .plain > legend { margin-bottom: 0.375rem; padding: 0; }
-.thirds { grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); }
+.thirds { grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); }
 .joined { flex-wrap: nowrap; align-items: stretch; }
 .joined > .input { min-width: 0; }
 .joined > .btn { flex: none; }
