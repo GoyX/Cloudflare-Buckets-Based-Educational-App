@@ -1,7 +1,7 @@
 import { Name } from "@/ui/name";
-import type { Card, LectureItem } from "@/server/core/courses";
+import type { Card } from "@/server/core/courses";
 import type { Text } from "@/text";
-import { clock, count } from "@/text/fill";
+import { count } from "@/text/fill";
 import { Go } from "./go";
 import { Icon } from "./icon";
 import { Cover } from "./parts";
@@ -22,13 +22,3 @@ export const CourseCard = ({ card, owned, t, first }: { card: Card; owned?: bool
   </Go>
 );
 export { clock as time } from "@/text/fill";
-export const Lecture = ({ item, number, href, locked }: { item: LectureItem; number: number; href?: string; locked: string }) => {
-  const inside = (
-    <>
-      <span className="lesson-num">{number}</span>
-      <span><Name>{item.title}</Name></span>
-      <span className="lesson-end">{item.seconds > 0 && <span className="num">{clock(item.seconds)}</span>}<Icon name={href ? "play-circle" : "lock"} size="sm" />{!href && <span className="sr-only">{locked}</span>}</span>
-    </>
-  );
-  return <li className="lesson">{href ? <Go href={href}>{inside}</Go> : <div>{inside}</div>}</li>;
-};

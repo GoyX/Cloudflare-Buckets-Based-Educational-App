@@ -4,9 +4,9 @@ import { env } from "@/server/core/env";
 import { words } from "@/server/page";
 import { count } from "@/text/fill";
 import { load } from "./load";
-import { Lecture } from "@/ui/course-parts";
 import { Go } from "@/ui/go";
 import { Icon } from "@/ui/icon";
+import { Lessons } from "@/ui/lessons";
 import { Cover, FileList } from "@/ui/parts";
 
 type Props = { params: Promise<{ courseId: string }> };
@@ -56,9 +56,9 @@ export default async function Page({ params }: Props) {
               <div className="between"><h2 className="section-title" id="outline-title">{t.course.outline}</h2><span className="small faint">{count(course.chapters.length, t.units.chapters)}، {count(course.lectures, t.units.lectures)}</span></div>
               <div className="chapters">
                 {course.chapters.map((chapter, i) => (
-                  <details className="chapter" key={chapter.id} open={i === 0}>
+                  <details className="chapter" key={i} open={i === 0}>
                     <summary><span><Name>{chapter.title}</Name><span className="chapter-sub">{count(chapter.lectures.length, t.units.lectures)}</span></span><Icon name="chevron-down" /></summary>
-                    <ul className="lessons-list">{chapter.lectures.map((item, n) => <Lecture key={item.id} item={item} number={n + 1} href={course.owned ? `${watch}/${item.id}` : undefined} locked={t.course.locked} />)}</ul>
+                    <Lessons rows={chapter.lectures.map((x) => (course.owned ? [x.title, x.seconds, x.id] : [x.title, x.seconds]))} to={watch} locked={t.course.locked} />
                     {chapter.files.length > 0 && <div className="chapter-files"><p className="label">{t.course.chapterFiles}</p><FileList files={chapter.files} t={t.files} /></div>}
                   </details>
                 ))}

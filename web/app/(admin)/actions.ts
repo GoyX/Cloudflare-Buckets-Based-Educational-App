@@ -44,6 +44,7 @@ export async function twoStepOff(_: Outcome, form: FormData) { return tell(await
 export async function setTicket(_: Outcome, form: FormData) { return tell(await get("setTicket", field(form, "id", 40), field(form, "action", 10) === "resolve")); }
 export async function deleteTicket(_: Outcome, form: FormData) { return tell(await get("deleteTicket", field(form, "id", 40))); }
 export async function saveWords(_: Outcome, form: FormData) { return tell(await get("saveWords", field(form, "id", 40), field(form, "words", 2500))); }
+export async function addMedicalWords(_: Outcome) { return tell(await get("addMedicalWords")); }
 export async function deleteWords(_: Outcome, form: FormData) { return tell(await get("deleteWords", field(form, "id", 40))); }
 export async function deleteMiss(_: Outcome, form: FormData) { return tell(await get("deleteMiss", field(form, "id", 40))); }
 

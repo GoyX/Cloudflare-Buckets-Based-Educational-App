@@ -14,11 +14,16 @@ export const split = (text: string) => { const plain = normalise(text); return p
 const ARABIC = /^[\u0600-\u06ff]+$/;
 const FRONT = ["وال", "بال", "كال", "فال", "ولل", "ال", "لل"];
 const BACK = ["يات", "ات", "ون", "ين", "ان", "يه", "ها", "ه", "ي"];
-/** The word without its article and common endings, never shorter than three letters: "والقلب" and "قلبي" both give "قلب". */
+/**
+ * The word without its article and common endings, never shorter than three letters: "والقلب" and "قلبي" both give "قلب".
+ * A single "و", "ب", "ل" or "ف" stays: far more words begin with one ("بكتيريا", "فيتامين", "وراثة") than are written after one.
+ */
 export const stem = (word: string) => {
   if (!ARABIC.test(word)) return word.length > 4 ? word.replace(/(ies|es|s)$/, (end) => (end === "ies" ? "y" : "")) : word;
-  const front = FRONT.find((p) => word.startsWith(p) && word.length - p.length >= 3) ?? (word.length >= 5 && /^[وبلف]/.test(word) ? word[0]! : "");
-  const rest = word.slice(front.length);
+  const front = FRONT.find((p) => word.startsWith(p) && word.length - p.length >= 3) ?? "";
+  let rest = word.slice(front.length);
+  // "التهاب" begins with the same letters as the article: with one or two of them, both give the same.
+  if (front.endsWith("ال") && rest.startsWith("ال") && rest.length >= 5) rest = rest.slice(2);
   const back = BACK.find((s) => rest.endsWith(s) && rest.length - s.length >= 3) ?? "";
   return rest.slice(0, rest.length - back.length);
 };
@@ -53,9 +58,19 @@ export const near = (a: string, b: string, max: number) => {
 };
 
 /** Words a question may contain without being about them: "ما هو", "شلون", "شرح", "how to". They only count when a title has them. */
-const FILLERS = new Set(split("ما ماذا هو هي هل كيف كيفية شلون شنو شنهو ازاي ايه ايش وش وين فين اين لماذا ليش ليه عن في من على الى مع او اريد ابي ابغى عايز عاوز بدي اتعلم تعلم يعني معنى اشرح اشرحلي شرح درس محاضرة دورة كورس فيديو موضوع the a an of to in on for about how what is are do i learn course lesson lecture video"));
+const FILLERS = new Set(split("ما ماذا هو هي هل كيف كيفية شلون شنو شنهو ازاي ايه ايش وش وين فين اين لماذا ليش ليه عن في من على الى مع او اريد ابي ابغى عايز عاوز بدي اتعلم تعلم يعني معنى اشرح اشرحلي احفظ ادرس افهم اراجع شرح درس محاضرة محاضرات دورة كورس فيديو موضوع the a an of to in on for about how what is are do i learn course lesson lecture video"));
 export const isFiller = (word: string) => FILLERS.has(word) || (word.startsWith("ال") && FILLERS.has(word.slice(2)));
 
 /** Letters that sound alike and are often written for each other: "العضام" for "العظام". */
 const SOUNDS: Record<string, string> = { ظ: "ض", ص: "س", ث: "س", ط: "ت", ذ: "ز", غ: "ق" };
 export const sound = (word: string) => word.replace(/[ظصثطذغ]/g, (ch) => SOUNDS[ch]!);
+
+/**
+ * A foreign word by its consonants, the same from either alphabet: "سالمونيلا" and "salmonella" both give "slmnl",
+ * "بايثون" and "python" both "btn". Arabic writes the vowels of such words in many ways, or not at all.
+ */
+const HEARD: Record<string, string> = { ب: "b", ت: "t", ط: "t", ث: "t", ج: "k", ق: "k", ك: "k", غ: "k", خ: "k", د: "d", ض: "d", ذ: "d", ر: "r", ز: "s", ظ: "s", س: "s", ص: "s", ش: "s", ف: "f", ل: "l", م: "m", ن: "n", b: "b", p: "b", t: "t", c: "k", k: "k", q: "k", g: "k", j: "k", d: "d", r: "r", s: "s", z: "s", f: "f", v: "f", l: "l", m: "m", n: "n" };
+export const consonants = (word: string) =>
+  (ARABIC.test(word) ? word : word.replace(/ph/g, "f").replace(/sh/g, "s").replace(/ch/g, "k").replace(/c(?=[eiy])/g, "s").replace(/x/g, "ks"))
+    .replace(/./gu, (ch) => HEARD[ch] ?? "").replace(/(.)\1+/g, "$1");
+export const isArabic = (word: string) => ARABIC.test(word);

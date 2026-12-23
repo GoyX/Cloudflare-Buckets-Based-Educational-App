@@ -195,6 +195,12 @@ test("words an admin joins together are found by a student's search", async () =
   await page.fill("#words", "محاسبة، دفاتر الحسابات، bookkeeping");
   await page.locator("#new button[type=submit]").click();
   await page.locator("#groups li", { hasText: "bookkeeping" }).waitFor();
+  // The ready medical list: added with one press, and only once.
+  const groups = async () => Number(await page.locator("#groups .badge").innerText());
+  for (let press = 0; press < 2; press++) { await page.locator("#medical button[type=submit]").click(); await page.locator('[role=status]', { hasText: /./ }).first().waitFor(); await page.waitForTimeout(800); }
+  const kept = await db.collection("searchideas").countDocuments();
+  const different = new Set((await db.collection("searchideas").find().toArray()).map((g) => g.words[0])).size;
+  assert.ok(kept > 200 && kept === different && (await groups()) === kept, `${kept} groups, ${different} different`);
   const guest = await open();
   await guest.goto(`${base}/search?q=bookkeeping`);
   await guest.locator('main a[href*="/course/"]', { hasText: "المحاسبة" }).first().waitFor();

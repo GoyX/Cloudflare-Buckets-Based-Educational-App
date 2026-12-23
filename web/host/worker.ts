@@ -97,7 +97,9 @@ export default {
       if ("response" in outcome) return outcome.response;
       if (env.PAGES_IN === "worker") return await draw(new Request(request, { headers }), outcome.page, settings, ctx);
       headers.set("x-ohs-page", JSON.stringify(outcome.page));
-      return await core().fetch(new Request(request, { headers }));
+      const drawn = await core().fetch(new Request(request, { headers }));
+      // In one piece: a page is ready within milliseconds, but on the way from the object to a far visitor every further piece costs a round trip.
+      return new Response(drawn.body && await drawn.arrayBuffer(), drawn);
     } catch (err) {
       log.error("http.crashed", { err });
       return new Response(null, { status: 500 });

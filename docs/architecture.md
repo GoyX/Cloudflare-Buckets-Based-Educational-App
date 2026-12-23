@@ -23,6 +23,7 @@ browser ─► host/worker.ts or host/node.ts ─► server/http/front.ts ─►
 | Pages drawn inside Core | in the Worker | The free plan allows a Worker 10 ms of computing; an object 30 s | `PAGES_IN=worker` |
 | Native MongoDB driver | Mongoose | Smaller, runs on Workers, version 7.10 closes two known holes | – |
 | A new nonce for each page | hashes, or `'unsafe-inline'` | Keeps scripts strictly limited. Cost: pages are not made in advance, so the page shell and small answers do that job | – |
+| Medical words for the search are a list an admin adds on "Search words" (`web/search/medical.ts`) | words built into the search | The titles are English, students also type Arabic. The search itself knows no subject; every group can be changed | Delete the groups on that page |
 | Search on the device, helped by meaning | a search server | Works at once and on a bad line; nothing to pay for | Remove the `ai` binding: search by words stays |
 | Nightly copy to R2 | – | The free database plan keeps no backups | `BACKUPS_ENABLED=false` |
 | One switch of the domain | moving page by page | The owner allows 30 minutes; two apps behind one address is the riskier way | `docs/deploy.md`, Going back |
