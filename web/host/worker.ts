@@ -4,7 +4,15 @@
  * A Worker lives for one request, so it cannot keep a database connection. One Durable Object ("Core") holds the
  * connection and does everything that needs the database; the Worker asks it by a direct call. Passwords are hashed
  * in objects of their own, because hashing is slow on purpose and would hold everybody else up.
+ *
+ * Pages are drawn in Core as well: on the free plan a Worker may compute for 10 ms per request and an object for 30
+ * seconds, and there the database is one step away. With PAGES_IN=worker (paid plan, many visitors at once) the
+ * Workers draw them side by side instead.
+ *
+ * An object stays where it was first made. Its distance to the database is in the log line "db.connected"; above
+ * 10 ms, set CORE_NAME to another word and a new one is made. Nothing is kept in it, so nothing is lost.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import { DurableObject, env as bindings, waitUntil } from "cloudflare:workers";
 import bcrypt from "bcryptjs";
 // @ts-ignore: made by the build
@@ -18,10 +26,23 @@ import { onSoon } from "../server/core/notify";
 import { useHasher } from "../server/core/passwords";
 import { front } from "../server/http/front";
 
-interface Bindings { AI?: { run(model: string, input: { text: string[] }): Promise<{ data: number[][] }> }; CORE: Room<Core>; PASSWORDS: Room<Passwords>; ASSETS: { fetch(request: Request): Promise<Response> } }
+interface Bindings { LOCAL_TEST?: string; CORE_NAME?: string; PAGES_IN?: string; AI?: { run(model: string, input: { text: string[] }): Promise<{ data: number[][] }> }; CORE: Room<Core>; PASSWORDS: Room<Passwords>; ASSETS: { fetch(request: Request): Promise<Response> } }
 interface Room<T> { getByName(name: string): T }
+interface Page { request: Record<string, string>; response: Record<string, string> }
 const env = bindings as unknown as Bindings;
 const HOUR = 3_600_000;
+/** Set while a page is drawn inside Core, where the core is called directly. */
+const inside = new AsyncLocalStorage<true>();
+const core = () => env.CORE.getByName(env.CORE_NAME || "core");
+
+const draw = async (request: Request, page: Page, settings: unknown, ctx: unknown): Promise<Response> => {
+  const headers = new Headers(request.headers);
+  for (const [name, value] of Object.entries(page.request)) headers.set(name, value);
+  const drawn: Response = await pages.fetch(new Request(request, { headers }), settings, ctx);
+  const answer = new Response(drawn.body, drawn);
+  for (const [name, value] of Object.entries(page.response)) if (!answer.headers.has(name)) answer.headers.set(name, value);
+  return answer;
+};
 
 export class Core extends DurableObject {
   constructor(ctx: never, settings: never) {
@@ -30,7 +51,7 @@ export class Core extends DurableObject {
     // Several, so that people who sign in at the same moment do not wait for each other.
     const one = () => env.PASSWORDS.getByName(String(Math.floor(Math.random() * 8)));
     useHasher({ hash: (password, rounds) => one().hash(password, rounds), compare: (password, hash) => one().compare(password, hash) });
-    const ai = env.AI;
+    const ai = env.LOCAL_TEST ? undefined : env.AI; // the tests bring their own
     if (ai) useEmbedder(async (text) => (await ai.run("@cf/baai/bge-m3", { text })).data);
     onSoon((ms) => { void this.wake(ms); });
     void this.wake(HOUR);
@@ -41,6 +62,13 @@ export class Core extends DurableObject {
     if (at === null || at > Date.now() + ms) await this.ctx.storage.setAlarm(Date.now() + ms);
   }
   run(name: string, args: unknown[]): Promise<Answer<unknown>> { return run(name, args); }
+  /** Draws a page. Only the Worker below can reach this. */
+  fetch(request: Request): Promise<Response> {
+    const headers = new Headers(request.headers);
+    const page = JSON.parse(headers.get("x-ohs-page")!) as Page;
+    headers.delete("x-ohs-page");
+    return inside.run(true, () => draw(new Request(request, { headers }), page, env, this.ctx));
+  }
   async alarm() {
     const again = await housekeeping().catch((err) => { log.warn("housekeeping.failed", { err }); return false; });
     await this.wake(again ? 20_000 : HOUR);
@@ -52,7 +80,7 @@ export class Passwords extends DurableObject {
 }
 
 onBackgroundWork((work) => waitUntil(work));
-globalThis.__ohsRun = (name, args) => env.CORE.getByName("core").run(name, args);
+globalThis.__ohsRun = (name, args) => (inside.getStore() ? run(name, args) : core().run(name, args));
 
 export default {
   async fetch(request: Request, settings: unknown, ctx: unknown): Promise<Response> {
@@ -63,11 +91,9 @@ export default {
       for (const name of [...headers.keys()]) if (name.startsWith("x-ohs-")) headers.delete(name);
       const outcome = await front(request, request.headers.get("cf-connecting-ip") ?? "");
       if ("response" in outcome) return outcome.response;
-      for (const [name, value] of Object.entries(outcome.page.request)) headers.set(name, value);
-      const page: Response = await pages.fetch(new Request(request, { headers }), settings, ctx);
-      const answer = new Response(page.body, page);
-      for (const [name, value] of Object.entries(outcome.page.response)) if (!answer.headers.has(name)) answer.headers.set(name, value);
-      return answer;
+      if (env.PAGES_IN === "worker") return await draw(new Request(request, { headers }), outcome.page, settings, ctx);
+      headers.set("x-ohs-page", JSON.stringify(outcome.page));
+      return await core().fetch(new Request(request, { headers }));
     } catch (err) {
       log.error("http.crashed", { err });
       return new Response(null, { status: 500 });

@@ -15,6 +15,7 @@ export const db = (): Promise<Db> =>
       await client.connect();
       const database = client.db();
       void ensureIndexes(database);
+      void distance(database);
       return database;
     } catch (error) {
       opening = null;
@@ -22,6 +23,14 @@ export const db = (): Promise<Db> =>
       throw error;
     }
   })());
+/** How far the database is, once per connection: on Workers the object may have been placed far from it (see host/worker.ts). */
+const distance = async (database: Db) => {
+  try {
+    const all: number[] = [];
+    for (let i = 0; i < 5; i++) { const from = Date.now(); await database.command({ ping: 1 }); all.push(Date.now() - from); }
+    log.info("db.connected", { nearestMs: Math.min(...all) });
+  } catch { /* the next real question reports what is wrong */ }
+};
 /** On Workers an object can start again beside what its predecessor left in memory. That connection is dead and may not be touched. */
 export const forgetDb = () => { client = null; opening = null; };
 export const closeDb = async () => { await client?.close(); opening = null; };

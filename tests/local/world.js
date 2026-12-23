@@ -133,7 +133,7 @@ const startWorld = async ({ withVideo = true } = {}) => {
     const state = fs.mkdtempSync(path.join(os.tmpdir(), "ohs-worker-"));
     const settings = path.join(state, "vars.env");
     fs.writeFileSync(settings, Object.entries(vars).map(([name, value]) => `${name}=${JSON.stringify(value)}`).join("\n"));
-    const child = spawn(path.join(ROOT, "web/node_modules/.bin/wrangler"), ["dev", "--ip", "127.0.0.1", "--port", String(port), "--inspector-port", String(inspector), "--persist-to", state, "--env-file", settings, "--show-interactive-dev-session=false", "--log-level", process.env.SHOW_LOGS ? "log" : "error"], { cwd: path.join(ROOT, "web"), env: { PATH, HOME, WRANGLER_SEND_METRICS: "false" }, stdio: ["ignore", process.env.SHOW_LOGS ? "inherit" : "ignore", "inherit"], detached: true });
+    const child = spawn(path.join(ROOT, "web/node_modules/.bin/wrangler"), ["dev", "--local", "--ip", "127.0.0.1", "--port", String(port), "--inspector-port", String(inspector), "--persist-to", state, "--env-file", settings, "--show-interactive-dev-session=false", "--log-level", process.env.SHOW_LOGS ? "log" : "error"], { cwd: path.join(ROOT, "web"), env: { PATH, HOME, WRANGLER_SEND_METRICS: "false" }, stdio: ["ignore", process.env.SHOW_LOGS ? "inherit" : "ignore", "inherit"], detached: true });
     apps.push({ kill: () => { try { process.kill(-child.pid, "SIGKILL"); } catch { /* already gone */ } fs.rmSync(state, { recursive: true, force: true, maxRetries: 5 }); } });
     await until(async () => (await fetch(`http://127.0.0.1:${port}/healthz`).catch(() => null))?.ok, "the worker", 60_000);
     return `http://127.0.0.1:${port}`;
