@@ -1,4 +1,4 @@
-/** R2 through its S3 interface: one way for both hosts. Nothing here ever lists, moves or renames a stored file. */
+/** R2 through its S3 interface: one way for both hosts. Nothing here ever moves or renames a stored file. */
 import { AwsClient } from "aws4fetch";
 import { env } from "../core/env";
 
@@ -56,4 +56,32 @@ export const uploadUrl = async (key: string, { bucket, seconds, headers }: { buc
   const url = new URL(objectUrl(key, bucket));
   url.searchParams.set("X-Amz-Expires", String(seconds));
   return (await signer().sign(url.toString(), { method: "PUT", headers, aws: { signQuery: true, allHeaders: true } })).url;
+};
+/** How many bytes an object has, or null when it is not there. */
+export const sizeOf = async (key: string, bucket?: string) => {
+  try { return Number((await send("HEAD", key, { bucket })).get("content-length")); } catch (error) { if (error instanceof StorageError && error.status === 404) return null; throw error; }
+};
+/** One piece of an object, whole, in memory. */
+export const bytesOf = async (key: string, bucket: string, at: number, length: number) => Buffer.from(await (await openObject(key, { bucket, range: `bytes=${at}-${at + length - 1}` })).arrayBuffer());
+
+// Requests put `<bucket>/<key>` after the endpoint's own path (see objectUrl). A copy's source and a listing
+// are addressed to a real bucket instead, so for these two the path has to be taken apart.
+const inside = () => new URL(env().r2.endpoint).pathname.split("/").filter(Boolean);
+/** Copies inside one bucket, done by the storage itself. Keys are our own and safe in an address. */
+export const copyObject = async (from: string, to: string, bucket: string) => { await send("PUT", to, { bucket, headers: { "x-amz-copy-source": `/${[...inside(), bucket, from].join("/")}` } }); };
+export const listObjects = async (prefix: string, bucket: string, after?: string) => {
+  const [real = "", ...above] = [...inside(), bucket];
+  const base = above.map((part) => `${part}/`).join("");
+  const url = new URL(`${new URL(env().r2.endpoint).origin}/${real}`);
+  url.searchParams.set("list-type", "2");
+  url.searchParams.set("prefix", base + prefix);
+  if (after) url.searchParams.set("continuation-token", after);
+  const response = await fetch(await signer().sign(url.toString()), { signal: AbortSignal.timeout(30_000) });
+  const xml = await response.text();
+  if (!response.ok) throw new StorageError(502);
+  const one = (from: string, tag: string) => new RegExp(`<${tag}>([^<]*)</${tag}>`).exec(from)?.[1];
+  return {
+    objects: [...xml.matchAll(/<Contents>[\s\S]*?<\/Contents>/g)].map(([row]) => ({ key: (one(row, "Key") ?? "").slice(base.length), at: Date.parse(one(row, "LastModified") ?? "") })),
+    next: one(xml, "IsTruncated") === "true" ? one(xml, "NextContinuationToken") : undefined,
+  };
 };

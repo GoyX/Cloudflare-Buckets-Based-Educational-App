@@ -1,0 +1,118 @@
+/** For super admins: who the admins are, who is kept out, and how the app behaves. Plus the second sign-in step, for every admin. */
+import { adminText } from "@/text/admin";
+import { adminDid } from "../activity";
+import { c, isDuplicate, isId, oid } from "../db";
+import { FILE_TYPES } from "../file-types";
+import { throttle } from "../limits";
+import { background, log } from "../log";
+import { mfaBegin, mfaFinish, mfaOff, mfaState } from "../mfa";
+import { type Ctx, forgetAllSessions, isSuper, mustAdmin, mustSuper, revokeAll } from "../session";
+import { env } from "../env";
+import { type Settings, saveSettings, settings } from "../site";
+import { type Did, type Said, again, byNumber, no } from "./common";
+
+export const team = async (ctx: Ctx) => {
+  await mustSuper(ctx);
+  const rows = await (await c("users")).find({ $or: [{ admin: true }, { email: { $in: env().superAdmins } }] }, { projection: { password: 0, "mfa.secret": 0, "mfa.codes": 0 } }).sort({ userName: 1 }).limit(200).toArray();
+  const all = rows.map((u) => ({ name: u.userName, email: u.email, number: u.userId ?? 0, twoStep: !!u.mfa?.on, superAdmin: isSuper(u) }));
+  return { supers: all.filter((a) => a.superAdmin), admins: all.filter((a) => !a.superAdmin) };
+};
+export const addAdmin = async (ctx: Ctx, number: string): Promise<Did> => {
+  const me = await mustSuper(ctx);
+  const user = await byNumber(number.trim());
+  if (!user) return no("studentMissing");
+  if (user.deactivatedAt) return no("adminStopped");
+  if (!user.verified) return no("adminUnverified");
+  if (user.admin || isSuper(user)) return no("adminAlready");
+  await (await c("users")).updateOne({ _id: user._id }, { $set: { admin: true, updatedAt: new Date() } });
+  // They sign in again, as an admin.
+  await revokeAll(user._id);
+  await (await c("pushsubscriptions")).deleteMany({ userId: user._id });
+  background("adminDid", () => adminDid(me, "admin_added", { target: user.userName, targetId: user._id }));
+  log.info("admin.admin_added", { user: String(user._id), admin: me.id });
+  return { note: "adminAdded" };
+};
+export const removeAdmin = async (ctx: Ctx, number: string, password: string): Promise<Did> => {
+  const me = await mustSuper(ctx);
+  const user = await byNumber(number);
+  if (!user) return no("studentMissing");
+  if (isSuper(user)) return no("superFixed");
+  if (!user.admin) return no("notAnAdmin");
+  const wrong = await again(ctx, me, password);
+  if (wrong) return wrong;
+  await (await c("users")).updateOne({ _id: user._id }, { $set: { admin: false, sessionLimitExempt: false, updatedAt: new Date() }, $unset: { mfa: 1 } });
+  await revokeAll(user._id);
+  await (await c("pushsubscriptions")).deleteMany({ userId: user._id });
+  background("adminDid", () => adminDid(me, "admin_removed", { target: user.userName, targetId: user._id }));
+  log.info("admin.admin_removed", { user: String(user._id), admin: me.id });
+  return { note: "adminRemoved" };
+};
+
+export const blocks = async (ctx: Ctx) => {
+  await mustSuper(ctx);
+  const rows = await (await c("blocks")).find({}).sort({ createdAt: -1 }).limit(500).toArray();
+  return rows.map((b) => ({ id: String(b._id), type: b.type as "ip" | "device", value: b.value as string, reason: (b.reason ?? "") as string, at: (b.createdAt?.toISOString() ?? null) as string | null }));
+};
+export const block = async (ctx: Ctx, type: string, typed: string, reason: string): Promise<Did> => {
+  const me = await mustSuper(ctx);
+  const value = typed.trim();
+  if (type !== "ip" && type !== "device") return no("blockType");
+  if (!value || value.length > 100) return no("blockValue");
+  const now = new Date();
+  try {
+    await (await c("blocks")).updateOne({ type, value }, { $setOnInsert: { type, value, reason: reason.trim().slice(0, 300), blockedBy: me._id, createdAt: now, updatedAt: now, __v: 0 } }, { upsert: true });
+  } catch (error) {
+    if (!isDuplicate(error)) throw error;
+  }
+  forgetAllSessions(); // it works from the next request on
+  background("adminDid", () => adminDid(me, "blocked", { target: `${type}: ${value}` }));
+  return { note: "blocked" };
+};
+export const unblock = async (ctx: Ctx, id: string): Promise<Did> => {
+  const me = await mustSuper(ctx);
+  const gone = isId(id) ? await (await c("blocks")).findOneAndDelete({ _id: oid(id) }) : null;
+  if (gone) background("adminDid", () => adminDid(me, "unblocked", { target: `${gone.type}: ${gone.value}` }));
+  return { note: "unblocked" };
+};
+
+export const RANGES = { maxUploadMb: [1, 500], loginMaxFailures: [3, 50], loginLockMinutes: [1, 1440] } as const;
+const isTelegram = (value: string) => { if (value.length > 200 || !URL.canParse(value)) return false; const url = new URL(value); return url.protocol === "https:" && ["t.me", "telegram.me"].includes(url.hostname) && !url.username && !url.password; };
+export const settingsPage = async (ctx: Ctx) => { await mustSuper(ctx); return { values: await settings(), fileTypes: FILE_TYPES }; };
+export const changeSettings = async (ctx: Ctx, wanted: { signupsOpen: boolean; oneDeviceLimit: boolean; supportTelegramUrl: string; fileTypes: string[] } & Record<keyof typeof RANGES, string>): Promise<Did> => {
+  const me = await mustSuper(ctx);
+  const values: Settings = {
+    signupsOpen: wanted.signupsOpen === true, oneDeviceLimit: wanted.oneDeviceLimit === true, supportTelegramUrl: wanted.supportTelegramUrl.trim(), disabledFileTypes: FILE_TYPES.filter((type) => !wanted.fileTypes.includes(type)),
+    maxUploadMb: Number(wanted.maxUploadMb), loginMaxFailures: Number(wanted.loginMaxFailures), loginLockMinutes: Number(wanted.loginLockMinutes),
+  };
+  const problems: Said[] = isTelegram(values.supportTelegramUrl) ? [] : [["telegramLink"]];
+  for (const [key, [min, max]] of Object.entries(RANGES) as [keyof typeof RANGES, readonly [number, number]][]) if (!Number.isInteger(values[key]) || values[key] < min || values[key] > max) problems.push([key, { min, max }]);
+  if (problems.length) return { problems };
+  const before = await settings();
+  const changed = (Object.keys(values) as (keyof Settings)[]).filter((key) => String(values[key]) !== String(before[key]));
+  await saveSettings(values);
+  if (changed.length) background("adminDid", () => adminDid(me, "settings_changed", { target: changed.map((key) => adminText("ar").settings.names[key]).join("، ") }));
+  return { note: "saved" };
+};
+
+export const twoStep = async (ctx: Ctx) => {
+  const me = await mustAdmin(ctx);
+  const now = await mfaState(me);
+  return { ...now, setup: now.on ? null : mfaBegin(me) };
+};
+export const twoStepOn = async (ctx: Ctx, setup: string, code: string): Promise<Did & { codes?: string[] }> => {
+  const me = await mustAdmin(ctx);
+  if (await throttle("mfa-setup", me.id, 10, 15 * 60_000)) return no("triesMany", { minutes: 15 });
+  if ((await mfaState(me)).on) return no("twoStepAlready");
+  const codes = await mfaFinish(me, setup, code);
+  if (!codes) return no("codeWrong");
+  background("adminDid", () => adminDid(me, "two_step_on"));
+  return { codes };
+};
+export const twoStepOff = async (ctx: Ctx, password: string): Promise<Did> => {
+  const me = await mustAdmin(ctx);
+  const wrong = await again(ctx, me, password);
+  if (wrong) return wrong;
+  await mfaOff(me);
+  background("adminDid", () => adminDid(me, "two_step_off"));
+  return { note: "twoStepOff" };
+};

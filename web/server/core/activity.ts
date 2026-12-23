@@ -3,7 +3,7 @@ import { type FileRecord, type ObjectId, type Progress, c, upserting } from "./d
 import type { Ctx, Me } from "./session";
 
 export const PARTS = 50; // a lecture is measured in fiftieths
-const SEEN = 0.5; // a part counts once half of it was played
+export const SEEN = 0.5; // a part counts once half of it was played
 export const COMPLETE = 0.9; // and a lecture once nine tenths of its parts were
 export const DONE_AT = 0.92; // the lecture list has always ticked a lecture from here on
 const MAX_REPORT_SECONDS = 150;
