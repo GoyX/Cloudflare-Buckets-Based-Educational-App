@@ -1,4 +1,5 @@
 "use client";
+import { Name } from "@/ui/name";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Text } from "@/text";
@@ -49,7 +50,8 @@ export function Player({ lecture: given, t, children }: { lecture: Lecture; t: W
     const opened = performance.now();
     const wanted = playWanted.now || place.current.wasPlaying;
     playWanted.now = false;
-    const length = () => (Number.isFinite(video.duration) ? video.duration : 0);
+    let known = 0; // when the page is left, the video is gone before the last report is written
+    const length = () => (known = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : known);
     const loading = import(/* webpackIgnore: true */ /* turbopackIgnore: true */ PLAYER_JS).catch((e: Error) => { diary.note("error", `player did not load: ${e.message}`); if (!off.signal.aborted) setTrouble("failed"); });
 
     /* ---------- shape and place ---------- */
@@ -76,7 +78,7 @@ export function Player({ lecture: given, t, children }: { lecture: Lecture; t: W
     const tell = (ended = false) => {
       const at = Date.now();
       if (!length() || (!ranges.length && !ended)) return;
-      const position = ended ? 0 : video.currentTime;
+      const position = ended ? 0 : place.current.t;
       store.set(PLACES, Object.fromEntries([...Object.entries(store.get<Places>(PLACES) ?? {}).filter(([id]) => id !== lecture.id).slice(-50), [lecture.id, { t: position, at }]]));
       const body = JSON.stringify({ courseId: lecture.courseId, lectureId: lecture.id, ranges, duration: length(), start: first, position, at, ended });
       first = false; ranges = []; heard = 0; toldAt = at;
@@ -150,7 +152,7 @@ export function Player({ lecture: given, t, children }: { lecture: Lecture; t: W
         {resumedAt !== null && !trouble && <div className="resume-toast" role="status"><span>{fill(t.resumed, { time: clock(resumedAt) })}</span><button type="button" onClick={() => { media.current!.currentTime = 0; setResumedAt(null); }}>{t.restart}</button></div>}
         {left !== null && next && !trouble && (
           <div className="player-overlay" role="alert">
-            <p className="small">{t.nextLecture}</p><strong><bdi>{lecture.next!.title}</bdi></strong><p className="small">{fill(t.startsIn, { n: Math.max(left, 0) })}</p>
+            <p className="small">{t.nextLecture}</p><strong><Name>{lecture.next!.title}</Name></strong><p className="small">{fill(t.startsIn, { n: Math.max(left, 0) })}</p>
             <div className="cluster" style={{ justifyContent: "center", marginTop: ".5rem" }}><Go href={next} play now className="btn btn-sm">{t.playNow}</Go><button type="button" className="btn btn-sm btn-line" onClick={() => setLeft(null)}>{t.cancel}</button></div>
           </div>
         )}

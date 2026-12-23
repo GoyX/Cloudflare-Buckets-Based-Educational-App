@@ -1,4 +1,5 @@
 "use client";
+import { Name } from "@/ui/name";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Text } from "@/text";
 import { bytes, fill } from "@/text/fill";
@@ -41,7 +42,7 @@ function Row({ x, t }: { x: d.Download; t: Text["downloads"] }) {
   return (
     <li className="dl" data-state={x.state}>
       <div className="dl-top">
-        <p className="dl-name" title={x.name}><bdi>{x.name}</bdi></p>
+        <p className="dl-name" title={x.name}><Name>{x.name}</Name></p>
         <div className="dl-actions">
           {(x.state === "connecting" || x.state === "downloading") && <Act label={t.pause} icon="pause" run={() => d.pause(x.id)} />}
           {x.state === "paused" && <Act label={t.resume} icon="play" run={() => d.retry(x.id)} />}

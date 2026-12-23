@@ -1,3 +1,4 @@
+import { Name } from "@/ui/name";
 import type { ReactNode } from "react";
 import type { AdminText } from "@/text/admin";
 import { fill } from "@/text/fill";
@@ -6,7 +7,7 @@ import { Icon, type IconName } from "../icon";
 
 export const Head = ({ title, up, children, beside }: { title: ReactNode; up?: { href: string; label: string }[]; children?: ReactNode; beside?: ReactNode }) => (
   <header className="page-head">
-    {!!up?.length && <p className="small">{up.map((x, i) => <span key={x.href}>{i > 0 && " · "}<Go href={x.href} className="link"><bdi>{x.label}</bdi></Go></span>)}</p>}
+    {!!up?.length && <p className="small">{up.map((x, i) => <span key={x.href}>{i > 0 && " · "}<Go href={x.href} className="link"><Name>{x.label}</Name></Go></span>)}</p>}
     {beside ? <div className="between"><h1>{title}</h1>{beside}</div> : <h1>{title}</h1>}
     {children}
   </header>
@@ -37,7 +38,7 @@ export const Find = ({ action, value, label, t, hint, id = "q" }: { action: stri
   <form action={action} className="form" role="search">
     <div className="field">
       <label htmlFor={id}>{label}</label>
-      <div className="cluster joined"><input id={id} name="q" type="search" className="input grow" defaultValue={value} maxLength={80} autoComplete="off" dir="auto" aria-describedby={hint ? `${id}-hint` : undefined} /><button type="submit" className="btn"><Icon name="search" />{t.search}</button></div>
+      <div className="cluster joined"><input id={id} name="q" type="search" className="input grow" defaultValue={value} maxLength={80} autoComplete="off" aria-describedby={hint ? `${id}-hint` : undefined} /><button type="submit" className="btn"><Icon name="search" />{t.search}</button></div>
       {hint && <span className="hint" id={`${id}-hint`}>{hint}</span>}
     </div>
   </form>

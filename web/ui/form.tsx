@@ -1,6 +1,9 @@
 "use client";
-import { type ReactNode, useActionState, useEffect, useRef, useState } from "react";
+import { unstable_rethrow } from "next/navigation";
+import { type FormEvent, type ReactNode, createContext, useActionState, useContext, useEffect, useRef, useState, useTransition } from "react";
 import { useFormStatus } from "react-dom";
+import { ar } from "@/text/ar-states";
+import { en } from "@/text/en-states";
 import { Icon, type IconName } from "./icon";
 import { Notice } from "./parts";
 
@@ -9,8 +12,38 @@ export interface Outcome { errors?: string[]; note?: string; values?: Record<str
 export type Action = (before: Outcome, form: FormData) => Promise<Outcome>;
 export interface Field { name: string; label: string; type?: "email" | "password" | "text"; hint?: string; auto?: string; min?: number; max?: number; ltr?: boolean; placeholder?: string; numeric?: boolean; optional?: boolean }
 
+const Busy = createContext(false);
+/** What a failed sending says. "Go to that page" also arrives as an error, and is passed on. */
+export const notSent = (error: unknown): Outcome => { unstable_rethrow(error); return { errors: [(document.documentElement.lang === "en" ? en : ar).notSent] }; };
+/**
+ * Sends a form. With the script, what was typed stays when something is wrong or the connection fails; without it, the
+ * form is posted the ordinary way. `before` may stop it, `after` hears the answer even if the form is gone by then,
+ * and with `quiet` it is the one to show good news.
+ */
+export const useAsk = (action: Action, { before, after, quiet }: { quiet?: boolean; before?: (form: HTMLFormElement) => boolean | void; after?: (answer: Outcome, form: HTMLFormElement) => void } = {}) => {
+  const [first, run] = useActionState(action, {});
+  const [later, setLater] = useState<Outcome>();
+  const [round, setRound] = useState(0);
+  const [pending, start] = useTransition();
+  const outcome = later ?? first;
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (pending || before?.(form) === false) return;
+    const data = new FormData(form, (event.nativeEvent as SubmitEvent).submitter);
+    start(async () => {
+      const answer = await action(outcome, data).catch((error: unknown) => ({ ...outcome, note: undefined, ...notSent(error) }));
+      after?.(answer, form);
+      start(() => { setLater(quiet ? { ...answer, note: undefined } : answer); if (answer.note) setRound((n) => n + 1); });
+    });
+  };
+  return { outcome, round, form: { action: run, onSubmit }, pending };
+};
+export const Sending = ({ on, children }: { on: boolean; children: ReactNode }) => <Busy value={on}>{children}</Busy>;
+export const useBusy = () => { const { pending } = useFormStatus(); return useContext(Busy) || pending; };
+
 export const Send = ({ children, className = "btn btn-block", icon, name, disabled }: { children: ReactNode; className?: string; icon?: IconName; name?: string; disabled?: boolean }) => {
-  const { pending } = useFormStatus();
+  const pending = useBusy();
   return <button type="submit" className={className} name={name} value={name ? "1" : undefined} aria-busy={pending || undefined} disabled={disabled}>{icon && <Icon name={icon} />}{children}</button>;
 };
 export function Told({ outcome }: { outcome: Outcome }) {
@@ -43,7 +76,7 @@ export function Input({ field, value, words }: { field: Field; value?: string; w
 }
 /** A form that also works before (or without) its script. */
 export function Fields({ action, fields, hidden, button, words, between, after, steps }: { action: Action; fields: Field[]; hidden?: Record<string, string>; button: string; words: { show: string; hide: string }; between?: ReactNode; after?: ReactNode; steps?: Record<string, { fields: Field[]; button: string; lede: string }> }) {
-  const [outcome, run] = useActionState(action, {});
+  const { outcome, round, form, pending } = useAsk(action);
   const step = outcome.step ? steps?.[outcome.step] : undefined;
   const values = outcome.values ?? {};
   return (
@@ -51,11 +84,11 @@ export function Fields({ action, fields, hidden, button, words, between, after, 
       <Told outcome={outcome} />
       {step && <p className="muted small">{step.lede}</p>}
       {!(outcome.note && !outcome.step && after) && (
-        <form action={run} className="form" key={outcome.step ?? "first"}>
+        <form {...form} className="form" key={`${outcome.step ?? "first"}${round}`}>
           {Object.entries({ ...hidden, ...(step ? { step: outcome.step!, ...values } : {}) }).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
           {(step?.fields ?? fields).map((field) => <Input key={field.name} field={field} value={values[field.name]} words={words} />)}
           {!step && between}
-          <Send>{step?.button ?? button}</Send>
+          <Sending on={pending}><Send>{step?.button ?? button}</Send></Sending>
         </form>
       )}
       {outcome.note && !outcome.step && after}

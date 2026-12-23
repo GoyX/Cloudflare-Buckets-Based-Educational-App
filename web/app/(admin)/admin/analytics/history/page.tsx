@@ -1,3 +1,4 @@
+import { Name } from "@/ui/name";
 import type { Metadata } from "next";
 import { get, words } from "@/server/page";
 import { adminText } from "@/text/admin";
@@ -19,7 +20,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
       <ReportHead on="history" t={all} />
       <Panel id="history" title={t.who}>
         <Find action="/admin/analytics/history" value={q} label={t.findHistory} t={all} />
-        <ul className="rows">{data.items.map((a) => <li key={a.id}><div className="grow" style={{ minWidth: 0 }}><p><b><bdi>{a.admin}</bdi></b> {all.actions[a.action] ?? a.action}{a.target && <>: <bdi className="metric-name">{a.target}</bdi></>}</p><p className="small faint">{when(a.at, lang)}{a.course && a.course !== a.target && <> · <bdi>{a.course}</bdi></>}</p></div></li>)}</ul>
+        <ul className="rows">{data.items.map((a) => <li key={a.id}><div className="grow" style={{ minWidth: 0 }}><p><b><Name>{a.admin}</Name></b> {all.actions[a.action] ?? a.action}{a.target && <>: <Name className="metric-name">{a.target}</Name></>}</p><p className="small faint">{when(a.at, lang)}{a.course && a.course !== a.target && <> · <Name>{a.course}</Name></>}</p></div></li>)}</ul>
         {data.items.length === 0 && <p className="muted small">{t.noHistory}</p>}
         <Pager page={data.page} more={data.more} t={all} href={(n) => `/admin/analytics/history?${q ? `q=${encodeURIComponent(q)}&` : ""}page=${n}`} />
         <p className="small faint">{t.historyAbout}</p>

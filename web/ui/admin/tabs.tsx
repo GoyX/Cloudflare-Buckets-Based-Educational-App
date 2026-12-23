@@ -7,9 +7,9 @@ export const ReportHead = ({ on, t }: { on: "overview" | "people" | "history"; t
   <>
     <Head title={t.reports.title} up={[{ href: "/dashboard", label: t.back }]} />
     <nav className="seg profile-tabs" aria-label={t.reports.sections}>
-      <Go href="/admin/analytics" aria-current={on === "overview" ? "page" : undefined}><Icon name="chart" />{t.reports.overview}</Go>
-      <Go href="/admin/analytics/users" aria-current={on === "people" ? "page" : undefined}><Icon name="users" />{t.reports.people}</Go>
-      <Go href="/admin/analytics/history" aria-current={on === "history" ? "page" : undefined}><Icon name="clock" />{t.reports.history}</Go>
+      <Go href="/admin/analytics" aria-current={on === "overview" ? "page" : undefined}><Icon name="chart" size="sm" />{t.reports.overview}</Go>
+      <Go href="/admin/analytics/users" aria-current={on === "people" ? "page" : undefined}><Icon name="users" size="sm" />{t.reports.people}</Go>
+      <Go href="/admin/analytics/history" aria-current={on === "history" ? "page" : undefined}><Icon name="clock" size="sm" />{t.reports.history}</Go>
     </nav>
   </>
 );

@@ -1,3 +1,4 @@
+import { Name } from "@/ui/name";
 import type { Metadata } from "next";
 import { get, words } from "@/server/page";
 import { adminText } from "@/text/admin";
@@ -24,10 +25,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
         <ul className="stack" style={{ gap: ".75rem" }}>
           {data.items.map((r) => (
             <li className="panel stack" key={r.id} style={{ gap: ".75rem" }}>
-              <div className="between"><div style={{ minWidth: 0 }}><p style={{ fontWeight: 600 }}><Go className="link" href={`/admin/manage/${r.student.number}`}><bdi>{r.student.name}</bdi></Go> <span className="faint num small">#{r.student.number}</span></p><Mail>{r.student.email}</Mail></div>
+              <div className="between"><div style={{ minWidth: 0 }}><p style={{ fontWeight: 600 }}><Go className="link" href={`/admin/manage/${r.student.number}`}><Name>{r.student.name}</Name></Go> <span className="faint num small">#{r.student.number}</span></p><Mail>{r.student.email}</Mail></div>
                 {r.status !== "waiting" && <Badge kind={r.status === "active" ? "ok" : "warn"}>{r.status === "active" ? t.active : t.declined}</Badge>}</div>
-              <div className="between"><p><bdi>{r.course.title}</bdi></p><span className="price num">{fill(all.currency, { n: r.course.price })}</span></div>
-              <p className="small faint">{fill(t.asked, { at: when(r.at, lang) })}{r.answeredAt && <> · <bdi>{fill(t.by, { who: r.answeredBy, at: when(r.answeredAt, lang) })}</bdi></>}</p>
+              <div className="between"><p><Name>{r.course.title}</Name></p><span className="price num">{fill(all.currency, { n: r.course.price })}</span></div>
+              <p className="small faint">{fill(t.asked, { at: when(r.at, lang) })}{r.answeredAt && <> · <Name>{fill(t.by, { who: r.answeredBy, at: when(r.answeredAt, lang) })}</Name></>}</p>
               {r.status === "waiting" && <div className="cluster"><Act action={answerPayment} hidden={{ id: r.id, answer: "yes" }} className="btn btn-sm" icon="check">{t.activate}</Act><Act action={answerPayment} hidden={{ id: r.id, answer: "no" }} className="btn btn-sm btn-line">{t.decline}</Act></div>}
             </li>
           ))}

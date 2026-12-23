@@ -1,3 +1,4 @@
+import { Name } from "@/ui/name";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
@@ -24,7 +25,7 @@ export default async function Page({ params }: Props) {
     <main id="main" className="wrap-narrow">
       <header className="page-head"><h1>{p.title}</h1></header>
       <div className="stack">
-        <section className="mine" aria-label={p.course}><Cover name={course.cover} sizes="84px" /><div className="grow"><h2 style={{ fontSize: "1.0625rem", lineHeight: 1.5 }}><bdi>{course.title}</bdi></h2><span className="price" style={{ marginTop: ".25rem" }}>${course.price}</span></div></section>
+        <section className="mine" aria-label={p.course}><Cover name={course.cover} sizes="84px" /><div className="grow"><h2 style={{ fontSize: "1.0625rem", lineHeight: 1.5 }}><Name>{course.title}</Name></h2><span className="price" style={{ marginTop: ".25rem" }}>${course.price}</span></div></section>
         {status === "waiting" && <Notice kind="ok">{p.waiting}</Notice>}
         {status === "declined" && <Notice kind="error" role="status">{p.declined}</Notice>}
         <section className="panel stack" aria-labelledby="how-title">

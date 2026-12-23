@@ -1,3 +1,4 @@
+import { Name } from "@/ui/name";
 import type { Metadata } from "next";
 import { env } from "@/server/core/env";
 import { words } from "@/server/page";
@@ -24,7 +25,7 @@ export default async function Page({ params }: Props) {
       <div className="detail">
         <header className="detail-head">
           <Cover name={course.cover} sizes="(min-width: 64rem) 44rem, 100vw" first />
-          <h1><bdi>{course.title}</bdi></h1>
+          <h1><Name>{course.title}</Name></h1>
           <ul className="chips">
             <li className="chip"><Icon name="users" size="sm" />{count(course.students, t.units.students)}</li>
             {course.language && <li className="chip"><Icon name="globe" size="sm" />{course.language}</li>}
@@ -56,7 +57,7 @@ export default async function Page({ params }: Props) {
               <div className="chapters">
                 {course.chapters.map((chapter, i) => (
                   <details className="chapter" key={chapter.id} open={i === 0}>
-                    <summary><span><bdi>{chapter.title}</bdi><span className="chapter-sub">{count(chapter.lectures.length, t.units.lectures)}</span></span><Icon name="chevron-down" /></summary>
+                    <summary><span><Name>{chapter.title}</Name><span className="chapter-sub">{count(chapter.lectures.length, t.units.lectures)}</span></span><Icon name="chevron-down" /></summary>
                     <ul className="lessons-list">{chapter.lectures.map((item, n) => <Lecture key={item.id} item={item} number={n + 1} href={course.owned ? `${watch}/${item.id}` : undefined} locked={t.course.locked} />)}</ul>
                     {chapter.files.length > 0 && <div className="chapter-files"><p className="label">{t.course.chapterFiles}</p><FileList files={chapter.files} t={t.files} /></div>}
                   </details>

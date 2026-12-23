@@ -23,8 +23,8 @@ export default async function Page() {
       {head}
       <div className="stack">
         <Notice kind={worst === "broken" ? "error" : worst === "allGood" ? "ok" : undefined}>{t[worst]}</Notice>
-        {parts.map((p) => <Panel key={p.id} id={p.id} title={p.title} beside={<Badge kind={p.state === "good" ? "ok" : "warn"}>{t[p.state]}</Badge>}><dl className="kv kv-tight"><dt>{t.typical}</dt><dd className="num">{fill(t.ms, { n: p.typical })}</dd><dt>{t.worst}</dt><dd className="num">{fill(t.ms, { n: p.worst })}</dd></dl></Panel>)}
-        <Panel id="direct" title={t.direct}>{!data.direct ? <p className="muted small">{t.noDirect}</p> : !data.direct.allowed ? <Notice kind="error">{t.cors}</Notice> : <p className="num">{fill(t.ms, { n: data.direct.ms })}</p>}</Panel>
+        {parts.map((p) => <Panel key={p.id} id={p.id} title={p.title} beside={<Badge kind={p.state === "good" ? "ok" : "warn"}>{t[p.state]}</Badge>}><dl className="kv kv-tight"><dt>{t.typical}</dt><dd>{fill(t.ms, { n: p.typical })}</dd><dt>{t.worst}</dt><dd>{fill(t.ms, { n: p.worst })}</dd></dl></Panel>)}
+        <Panel id="direct" title={t.direct}>{!data.direct ? <p className="muted small">{t.noDirect}</p> : !data.direct.allowed ? <Notice kind="error">{t.cors}</Notice> : <p>{fill(t.ms, { n: data.direct.ms })}</p>}</Panel>
         <div className="between"><p className="small faint">{when(data.at, lang)}</p><a className="btn btn-sm btn-quiet" href="/admin/diagnostics"><Icon name="refresh" />{t.again}</a></div>
       </div>
     </main>

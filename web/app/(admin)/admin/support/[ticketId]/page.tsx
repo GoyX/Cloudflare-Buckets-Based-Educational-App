@@ -1,3 +1,4 @@
+import { Name } from "@/ui/name";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { get, words } from "@/server/page";
@@ -32,7 +33,7 @@ export default async function Page({ params }: { params: Promise<{ ticketId: str
     <main id="main" className="wrap-narrow">
       <Head title={<>{t.message} <span className="num">#{x.ref}</span></>} up={[{ href: "/admin/support", label: t.title }]} beside={<Badge kind={x.open ? "warn" : "ok"}>{x.open ? t.open : t.resolved}</Badge>}><p className="small faint">{when(x.at, lang)}</p></Head>
       <div className="stack">
-        <Panel id="who" title={t.sender}><dl className="kv"><dt>{t.name}</dt><dd><bdi>{x.name || t.visitor}</bdi></dd>{x.number ? <><dt>{all.number}</dt><dd><Go className="link num" href={`/admin/manage/${x.number}`}>{x.number}</Go></dd><dt>{t.email}</dt><dd className="mono">{x.email}</dd></> : <><dt>{t.contact}</dt><dd className="mono">{x.contact}</dd><dt>{t.account}</dt><dd>{t.noAccount}</dd></>}</dl></Panel>
+        <Panel id="who" title={t.sender}><dl className="kv"><dt>{t.name}</dt><dd><Name>{x.name || t.visitor}</Name></dd>{x.number ? <><dt>{all.number}</dt><dd><Go className="link num" href={`/admin/manage/${x.number}`}>{x.number}</Go></dd><dt>{t.email}</dt><dd className="mono">{x.email}</dd></> : <><dt>{t.contact}</dt><dd className="mono">{x.contact}</dd><dt>{t.account}</dt><dd>{t.noAccount}</dd></>}</dl></Panel>
         <Panel id="issue" title={t.issue}><dl className="kv"><dt>{t.page}</dt><dd>{x.page}</dd><dt>{t.kind}</dt><dd>{x.issue}</dd>{x.from && <><dt>{t.from}</dt><dd className="mono">{x.from}</dd></>}</dl><hr className="divider" /><p style={{ whiteSpace: "pre-line" }} dir="auto" className="anywhere">{x.message}</p></Panel>
         <Panel id="device" title={t.device}><dl className="kv"><dt>IP</dt><dd className="mono">{x.ip || "-"}</dd><dt>{t.browser}</dt><dd className="mono">{x.userAgent || "-"}</dd>{x.context.map(([key, v]) => [<dt key={key}>{t.context[key] ?? key}</dt>, <dd key={`${key}-v`} className={typeof v === "string" ? "mono" : undefined}>{v === true ? t.yes : v === false ? t.no : v}</dd>])}</dl></Panel>
         <Log id="browser" title={t.browserLog} about={t.browserLogAbout} lines={x.browser} />

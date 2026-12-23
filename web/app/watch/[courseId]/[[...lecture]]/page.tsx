@@ -1,3 +1,4 @@
+import { Name } from "@/ui/name";
 import type { Metadata } from "next";
 import { words } from "@/server/page";
 import { fill } from "@/text/fill";
@@ -17,7 +18,7 @@ export default async function Page({ params }: Props) {
     <section aria-label={w.player} className="stack" style={{ gap: "1rem", minWidth: 0 }}>
       {now.empty ? <Empty icon="video" title={w.emptyTitle} body={w.emptyBody} /> : (
           <Player key={now.id} lecture={{ id: now.id, courseId: now.courseId, videoId: now.videoId, title: now.title, course: now.course, position: now.position, positionAt: now.positionAt, previous: now.previous, next: now.next }} t={{ resumed: w.resumed, restart: w.restart, nextLecture: w.nextLecture, startsIn: w.startsIn, playNow: w.playNow, cancel: w.cancel, autoNext: w.autoNext, signedOutTitle: w.signedOutTitle, signedOutBody: w.signedOutBody, failedTitle: w.failedTitle, failedBody: w.failedBody, retry: w.retry, login: t.auth.login }}>
-            <div className="now-playing"><h1><bdi>{now.title}</bdi></h1><p className="muted small"><bdi>{now.chapter}</bdi> · {fill(w.number, { n: now.number, total: now.total })}</p></div>
+            <div className="now-playing"><h1><Name>{now.title}</Name></h1><p className="muted small"><Name>{now.chapter}</Name> · {fill(w.number, { n: now.number, total: now.total })}</p></div>
             <div className="watch-controls">
               <div className="cluster">
                 {now.previous && <Go play href={`/watch/${now.courseId}/${now.previous.id}`} className="btn btn-sm btn-line"><Icon name="arrow" className="i-back" />{w.previous}</Go>}

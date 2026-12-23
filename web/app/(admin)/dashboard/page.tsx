@@ -1,3 +1,4 @@
+import { Name } from "@/ui/name";
 import type { Metadata } from "next";
 import { get, words } from "@/server/page";
 import { adminText } from "@/text/admin";
@@ -40,7 +41,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
             {found?.length === 0 && <Notice>{d.findNone}</Notice>}
             {!!found?.length && (
               <ul className="rows">{found.map((u) => (
-                <li key={u.email}><div className="grow" style={{ minWidth: 0 }}><p style={{ fontWeight: 600 }}><bdi>{u.name}</bdi>{u.admin && <> <Badge kind="brand">{t.roles.admin}</Badge></>}{u.stopped && <> <Badge kind="warn">{t.student.stopped}</Badge></>}</p><Mail>{u.email}</Mail><p className="small faint">{t.number} <span className="num">{u.number}</span></p></div>
+                <li key={u.email}><div className="grow" style={{ minWidth: 0 }}><p style={{ fontWeight: 600 }}><Name>{u.name}</Name>{u.admin && <> <Badge kind="brand">{t.roles.admin}</Badge></>}{u.stopped && <> <Badge kind="warn">{t.student.stopped}</Badge></>}</p><Mail>{u.email}</Mail><p className="small faint">{t.number} <span className="num">{u.number}</span></p></div>
                   {u.number !== null && <Go href={`/admin/manage/${u.number}`} className="btn btn-quiet btn-sm">{d.manage}<Icon name="arrow" flip /></Go>}</li>
               ))}</ul>
             )}

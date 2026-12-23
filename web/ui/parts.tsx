@@ -1,3 +1,4 @@
+import { Name } from "@/ui/name";
 import type { ReactNode } from "react";
 import type { FileItem } from "@/server/core/courses";
 import type { Text } from "@/text";
@@ -42,9 +43,9 @@ export const FileList = ({ files, t }: { files: FileItem[]; t: Text["files"] }) 
       <li className="doc" key={file.id ?? i} data-locked={file.locked ? "" : undefined}>
         <span className="doc-icon" data-kind={file.kind}><Icon name={file.kind === "file" ? "file" : (`file-${file.kind}` as IconName)} size="lg" /></span>
         <div className="doc-text">
-          <p className="doc-title"><bdi>{file.title}</bdi></p>
+          <p className="doc-title"><Name>{file.title}</Name></p>
           <p className="doc-meta"><span className="num">{file.ext.toUpperCase()}</span><span aria-hidden="true">·</span><span className="num">{bytes(file.size)}</span></p>
-          {file.description && <p className="doc-desc"><bdi>{file.description}</bdi></p>}
+          {file.description && <p className="doc-desc"><Name>{file.description}</Name></p>}
           {file.locked && <p className="doc-why">{t.reasons[file.locked as keyof typeof t.reasons]}</p>}
         </div>
         {file.id ? (

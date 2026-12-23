@@ -1,3 +1,4 @@
+import { Name } from "@/ui/name";
 import type { Metadata } from "next";
 import { get, words } from "@/server/page";
 import { adminText } from "@/text/admin";
@@ -20,7 +21,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
       {data.items.length === 0 ? <Empty icon="check-circle" title={data.filter === "open" ? t.noneOpen : t.none} /> : (
         <ul className="stack" style={{ gap: ".75rem" }}>{data.items.map((x) => (
           <li key={x.id}><Go className="ticket" href={`/admin/support/${x.id}`}>
-            <div className="between"><strong className="truncate"><bdi>{x.name || t.visitor}</bdi>{x.number && <> <span className="faint num" style={{ fontWeight: 400 }}>#{x.number}</span></>}</strong><Badge kind={x.open ? "warn" : "ok"}>{x.open ? t.open : t.resolved}</Badge></div>
+            <div className="between"><strong className="truncate"><Name>{x.name || t.visitor}</Name>{x.number && <> <span className="faint num" style={{ fontWeight: 400 }}>#{x.number}</span></>}</strong><Badge kind={x.open ? "warn" : "ok"}>{x.open ? t.open : t.resolved}</Badge></div>
             <p className="small">{x.page}: <span className="muted">{x.issue}</span></p><p className="small muted clamp-2" dir="auto">{x.message}</p><p className="small faint">{when(x.at, lang)}</p>
           </Go></li>
         ))}</ul>
