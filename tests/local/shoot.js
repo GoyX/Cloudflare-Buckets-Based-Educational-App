@@ -1,6 +1,6 @@
 /**
  * Photographs every screen and weighs what each one downloads.
- *   node tests/local/shoot.js <folder> [address]     (without an address, today's Express app is started)
+ *   node tests/local/shoot.js <folder> [address]     (without an address, today's Express app is started; "next" starts the new one)
  * The pictures are the visual reference for the migration. They are not committed: this command remakes
  * them from any version of the app.
  */
@@ -8,7 +8,7 @@ const fs = require("fs");
 const path = require("path");
 const { chromium } = require("playwright");
 const { startWorld } = require("./world.js");
-const { pages } = require("./pages.js");
+const screens = require("./pages.js");
 const { USERS, PASSWORD } = require("./seed.js");
 
 const SIZES = { phone: { width: 390, height: 844 }, tablet: { width: 820, height: 1180 }, desktop: { width: 1440, height: 900 } };
@@ -34,8 +34,12 @@ const weigh = async (context, address) => {
   const total = { html: 0, all: 0, requests: 0 };
   const kinds = new Map();
   cdp.on("Network.responseReceived", (e) => kinds.set(e.requestId, e));
+  // A page sent in pieces reports 0 at the end, so the pieces are added up as well.
+  const pieces = new Map();
+  cdp.on("Network.dataReceived", (e) => pieces.set(e.requestId, (pieces.get(e.requestId) ?? 0) + e.encodedDataLength));
   cdp.on("Network.loadingFinished", (e) => {
     const r = kinds.get(e.requestId);
+    e.encodedDataLength = Math.max(e.encodedDataLength, pieces.get(e.requestId) ?? 0);
     if (!r || /\/stream\//.test(r.response.url)) return;
     total.all += e.encodedDataLength;
     if (e.encodedDataLength) total.requests += 1;
@@ -56,8 +60,11 @@ const weigh = async (context, address) => {
 const main = async () => {
   const [folder, address] = process.argv.slice(2);
   fs.mkdirSync(folder, { recursive: true });
-  const world = address ? null : await startWorld();
-  const base = address || (await world.startExpress({ RATE_LIMIT_ENABLED: "false" }));
+  const next = address === "next";
+  const only = new RegExp(process.env.ONLY || "."); // ONLY=watch: just those screens
+  const pages = [...screens.pages, ...(next ? screens.added : [])].filter(([name]) => only.test(name));
+  const world = address && !next ? null : await startWorld();
+  const base = world ? await (next ? world.startNext({ RATE_LIMIT_ENABLED: "false" }) : world.startExpress({ RATE_LIMIT_ENABLED: "false" })) : address;
   const browser = await chromium.launch();
   const problems = [];
   const sizes = {};

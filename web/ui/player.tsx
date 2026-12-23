@@ -1,0 +1,168 @@
+"use client";
+import { useRouter } from "next/navigation";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import type { Text } from "@/text";
+import { clock, fill } from "@/text/fill";
+import { diary } from "./diary";
+import { busy } from "./downloads";
+import { PLAYER_CSS, PLAYER_JS } from "./generated";
+import { Go, playWanted } from "./go";
+import { Icon } from "./icon";
+import { store } from "./store";
+import { measure } from "./vitals";
+import { watching } from "./watching";
+
+declare module "react" { namespace JSX { interface IntrinsicElements { "video-player": React.HTMLAttributes<HTMLElement> & React.Attributes; "video-skin": React.HTMLAttributes<HTMLElement>; "hlsjs-video": React.HTMLAttributes<HTMLElement> & { src: string; playsInline?: boolean; ref?: React.Ref<HTMLVideoElement> } } } }
+type Neighbour = { id: string; title: string } | null;
+interface Lecture { id: string; courseId: string; videoId: string; title: string; course: string; position: number; positionAt: number; previous: Neighbour; next: Neighbour }
+export type Words = Pick<Text["watch"], "resumed" | "restart" | "nextLecture" | "startsIn" | "playNow" | "cancel" | "autoNext" | "signedOutTitle" | "signedOutBody" | "failedTitle" | "failedBody" | "retry"> & { login: string };
+
+const AUTO = "ohs:v1:autonext";
+/** The place on this device, for when the connection was gone while watching. The account's copy wins unless this one is newer. */
+export const PLACES = "ohs:v2:places";
+type Places = Record<string, { t: number; at: number }>;
+const DONE_AT = 0.92;
+const RETRIES = [1000, 3000, 8000];
+
+export function Player({ lecture: given, t, children }: { lecture: Lecture; t: Words; children: ReactNode }) {
+  const [lecture] = useState(given); // the page may be drawn again around it; that must never touch a running video
+  const router = useRouter();
+  const box = useRef<HTMLDivElement>(null);
+  const media = useRef<HTMLVideoElement>(null);
+  const place = useRef({ t: 0, wasPlaying: false, resumed: false });
+  const [attempt, setAttempt] = useState(0); // a new number builds the player anew, at the same place
+  const tries = useRef(0);
+  const [resumedAt, setResumedAt] = useState<number | null>(null);
+  const [left, setLeft] = useState<number | null>(null);
+  const [trouble, setTrouble] = useState<"signedOut" | "failed" | null>(null);
+  const [auto, setAuto] = useState(true);
+  useEffect(() => setAuto(store.get<boolean>(AUTO) ?? true), []);
+  const autoNow = useRef(auto);
+  useEffect(() => { autoNow.current = auto; }, [auto]);
+  useEffect(() => { watching.open(lecture.id); return () => watching.open(null); }, [lecture.id]);
+
+  useEffect(() => {
+    const video = media.current;
+    if (!video) return;
+    const off = new AbortController();
+    const on = (names: string, fn: (e: Event) => void, target: EventTarget = video) => { for (const name of names.split(" ")) target.addEventListener(name, fn, { signal: off.signal }); };
+    const opened = performance.now();
+    const wanted = playWanted.now || place.current.wasPlaying;
+    playWanted.now = false;
+    const length = () => (Number.isFinite(video.duration) ? video.duration : 0);
+    const loading = import(/* webpackIgnore: true */ /* turbopackIgnore: true */ PLAYER_JS).catch((e: Error) => { diary.note("error", `player did not load: ${e.message}`); if (!off.signal.aborted) setTrouble("failed"); });
+
+    /* ---------- shape and place ---------- */
+    const fit = () => { const inner = video.videoWidth ? video : ((video as Element).querySelector?.("video") ?? video.shadowRoot?.querySelector("video")); if (inner?.videoWidth && inner.videoHeight) box.current?.style.setProperty("--ar", String(Math.round((inner.videoWidth / inner.videoHeight) * 1000) / 1000)); };
+    on("loadedmetadata loadeddata resize canplay", fit);
+    const resume = () => {
+      if (place.current.resumed || !length()) return;
+      place.current.resumed = true;
+      const here = store.get<Places>(PLACES)?.[lecture.id];
+      const from = place.current.t || (here && here.at > lecture.positionAt ? here.t : lecture.position);
+      if (from > 5 && from < length() - 10) { video.currentTime = from; if (!place.current.t) { setResumedAt(from); setTimeout(() => setResumedAt(null), 8000); } }
+      if (wanted) void video.play()?.catch(() => {}); // a browser may still want a tap: then the play button waits
+    };
+    on("loadedmetadata durationchange canplay", resume);
+    void loading.then(() => customElements.whenDefined("hlsjs-video")).then(() => { if (!off.signal.aborted) { fit(); resume(); } });
+    on("playing", () => { measure.VIDEO ??= performance.now() - opened; tries.current = 0; setTrouble(null); });
+
+    /* ---------- what was watched: told every half minute, at a pause, at the end and when leaving ---------- */
+    let ranges: [number, number][] = [];
+    let before: number | null = null;
+    let heard = 0;
+    let toldAt = Date.now();
+    let first = attempt === 0;
+    const tell = (ended = false) => {
+      const at = Date.now();
+      if (!length() || (!ranges.length && !ended)) return;
+      const position = ended ? 0 : video.currentTime;
+      store.set(PLACES, Object.fromEntries([...Object.entries(store.get<Places>(PLACES) ?? {}).filter(([id]) => id !== lecture.id).slice(-50), [lecture.id, { t: position, at }]]));
+      const body = JSON.stringify({ courseId: lecture.courseId, lectureId: lecture.id, ranges, duration: length(), start: first, position, at, ended });
+      first = false; ranges = []; heard = 0; toldAt = at;
+      fetch("/analytics/watch", { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true }).then((r) => { if (r.status === 401) setTrouble("signedOut"); }, () => {});
+    };
+    on("timeupdate", () => {
+      const now = video.currentTime;
+      const from = before;
+      before = now;
+      place.current.t = now;
+      if (length()) watching.share(lecture.id, now / length() >= DONE_AT ? 100 : Math.min(99, Math.round((now / length()) * 100)));
+      if (video.paused || video.seeking || from === null || now <= from || now - from > 5) return;
+      const last = ranges.at(-1);
+      if (last && Math.abs(last[1] - from) < 0.5) last[1] = now; else ranges.push([from, now]);
+      heard += now - from;
+      if (heard >= 30 || Date.now() - toldAt >= 30_000 || ranges.length >= 20) tell();
+    });
+    on("seeking", () => { before = null; setLeft(null); });
+    on("play", () => { place.current.wasPlaying = true; setLeft(null); });
+    on("playing", () => { before = video.currentTime; });
+    on("pause", () => { place.current.wasPlaying = false; if (heard >= 5) tell(); });
+    on("ended", () => { watching.share(lecture.id, 100); tell(true); if (lecture.next && autoNow.current && !busy()) setLeft(5); });
+    on("visibilitychange", () => { if (document.visibilityState === "hidden") tell(); }, document);
+    on("pagehide", () => tell(), window);
+
+    /* ---------- trouble: find out what it is, try again from the same place ---------- */
+    let waitedAt = 0;
+    on("waiting stalled", (e) => { if (Date.now() - waitedAt > 10_000) { waitedAt = Date.now(); diary.note("warn", `player ${e.type} at ${Math.round(video.currentTime)}s`); } });
+    on("loadedmetadata", () => diary.note("info", `video ready ${video.videoWidth}x${video.videoHeight}, ${Math.round(length())}s`));
+    on("error", async () => {
+      diary.note("error", `player error code=${video.error?.code ?? "?"} ${video.error?.message ?? ""}`);
+      const session = await fetch("/notifications/unread-count").catch(() => null);
+      if (off.signal.aborted) return;
+      if (session?.status === 401) return setTrouble("signedOut");
+      const again = () => { if (off.signal.aborted) return; place.current.resumed = false; setAttempt((n) => n + 1); };
+      if (!navigator.onLine) { setTrouble("failed"); return on("online", again, window); }
+      const wait = RETRIES[tries.current++];
+      if (wait === undefined) setTrouble("failed"); else setTimeout(again, wait);
+    });
+
+    /* ---------- lock screen and headset buttons ---------- */
+    const session = navigator.mediaSession;
+    if (session) {
+      session.metadata = new MediaMetadata({ title: lecture.title, artist: lecture.course, album: "OHS Academy", artwork: [{ src: "/icons/512.png", sizes: "512x512", type: "image/png" }] });
+      const go = (to: Neighbour) => (to ? () => { playWanted.now = true; router.push(`/watch/${lecture.courseId}/${to.id}`); } : null);
+      const jump = (by: number) => () => { video.currentTime = Math.max(0, Math.min(length(), video.currentTime + by)); };
+      for (const [name, act] of [["previoustrack", go(lecture.previous)], ["nexttrack", go(lecture.next)], ["seekbackward", jump(-10)], ["seekforward", jump(10)]] as const) { try { session.setActionHandler(name, act); } catch { /* not every browser has every button */ } }
+    }
+    return () => {
+      tell();
+      off.abort();
+      video.pause?.(); // nothing goes on playing behind another page
+      if (session) session.metadata = null;
+    };
+  }, [attempt, lecture, router]);
+
+  useEffect(() => {
+    if (left === null) return;
+    if (left <= 0) { playWanted.now = true; router.push(`/watch/${lecture.courseId}/${lecture.next!.id}`); return; }
+    const timer = setTimeout(() => setLeft(left - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [left, lecture, router]);
+
+  const again = () => { tries.current = 0; setTrouble(null); place.current.resumed = false; place.current.wasPlaying = true; setAttempt((n) => n + 1); };
+  const next = lecture.next && `/watch/${lecture.courseId}/${lecture.next.id}`;
+  return (
+    <>
+      <link rel="stylesheet" href={PLAYER_CSS} precedence="default" />
+      <div className="player" ref={box}>
+        <video-player key={attempt} suppressHydrationWarning><video-skin suppressHydrationWarning><hlsjs-video ref={media} src={`/stream/${lecture.videoId}/master.m3u8`} playsInline suppressHydrationWarning /></video-skin></video-player>
+        {resumedAt !== null && !trouble && <div className="resume-toast" role="status"><span>{fill(t.resumed, { time: clock(resumedAt) })}</span><button type="button" onClick={() => { media.current!.currentTime = 0; setResumedAt(null); }}>{t.restart}</button></div>}
+        {left !== null && next && !trouble && (
+          <div className="player-overlay" role="alert">
+            <p className="small">{t.nextLecture}</p><strong><bdi>{lecture.next!.title}</bdi></strong><p className="small">{fill(t.startsIn, { n: Math.max(left, 0) })}</p>
+            <div className="cluster" style={{ justifyContent: "center", marginTop: ".5rem" }}><Go href={next} play now className="btn btn-sm">{t.playNow}</Go><button type="button" className="btn btn-sm btn-line" onClick={() => setLeft(null)}>{t.cancel}</button></div>
+          </div>
+        )}
+        {trouble && (
+          <div className="player-overlay" role="alert">
+            <strong>{trouble === "signedOut" ? t.signedOutTitle : t.failedTitle}</strong><p className="small">{trouble === "signedOut" ? t.signedOutBody : t.failedBody}</p>
+            {trouble === "signedOut" ? <a className="btn btn-sm" href={`/login?next=/watch/${lecture.courseId}/${lecture.id}`}>{t.login}</a> : <button type="button" className="btn btn-sm" onClick={again}><Icon name="refresh" />{t.retry}</button>}
+          </div>
+        )}
+      </div>
+      {children}
+      {next && <label className="check"><input type="checkbox" className="switch" checked={auto} onChange={(e) => { setAuto(e.target.checked); store.set(AUTO, e.target.checked); }} />{t.autoNext}</label>}
+    </>
+  );
+}

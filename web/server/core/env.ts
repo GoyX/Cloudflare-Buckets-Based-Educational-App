@@ -1,0 +1,36 @@
+/** Settings from the server's environment, read once. Names are the same as in today's app, so the values can be copied over unchanged. */
+const text = (name: string, fallback = "") => (process.env[name] ?? "").trim() || fallback;
+const int = (name: string, fallback: number) => {
+  const value = Number.parseInt(text(name), 10);
+  return Number.isFinite(value) ? value : fallback;
+};
+const list = (name: string) => text(name).toLowerCase().split(",").map((v) => v.trim()).filter(Boolean);
+
+const read = () => {
+  const production = process.env.NODE_ENV === "production" && !text("LOCAL_TEST");
+  const endpoint = text("R2_ENDPOINT") || `https://${text("R2_ACCOUNT_ID")}.r2.cloudflarestorage.com`;
+  const bucket = text("R2_BUCKET");
+  const env = {
+    production,
+    baseUrl: text("BASE_URL", "http://localhost:3000").replace(/\/+$/, ""),
+    mongoUri: text("MONGO_URI"),
+    privateKey: process.env.PRIVATE_KEY ?? "",
+    superAdmins: list("SUPER_ADMIN_EMAILS"),
+    bcryptRounds: int("BCRYPT_ROUNDS", 12),
+    rateLimits: text("RATE_LIMIT_ENABLED") !== "false",
+    logLevel: text("LOG_LEVEL", "info"),
+    telegramUrl: text("TELEGRAM_URL") || text("SUPPORT_TELEGRAM_URL", "https://t.me/"),
+    supportNotify: list("SUPPORT_NOTIFY_EMAIL"),
+    mail: { key: text("RESEND_API_KEY"), from: text("MAIL_FROM", "OHS Academy <onboarding@resend.dev>"), url: text("RESEND_BASE_URL", "https://api.resend.com") },
+    // The endpoint may end with the bucket's name. Stored files depend on it: do not "tidy" it.
+    r2: { endpoint: endpoint.replace(/\/+$/, ""), bucket, documentsBucket: text("R2_DOCUMENTS_BUCKET", bucket), keyId: text("R2_ACCESS_KEY_ID"), secret: text("R2_SECRET_ACCESS_KEY"), publicUrl: text("R2_PUBLIC_BASE_URL").replace(/\/+$/, "") },
+    documents: { maxMb: Math.max(1, int("DOCUMENT_MAX_MB", 100)), disabledTypes: list("DOCUMENT_DISABLED_TYPES") },
+    vapid: { publicKey: text("VAPID_PUBLIC_KEY"), privateKey: text("VAPID_PRIVATE_KEY"), subject: text("VAPID_SUBJECT") },
+  };
+  if (env.privateKey.length < 32) throw new Error("PRIVATE_KEY must be the app's secret (at least 32 characters)");
+  if (!env.mongoUri) throw new Error("MONGO_URI is required");
+  if (production && !env.baseUrl.startsWith("https://")) throw new Error("BASE_URL must be an https:// address in production");
+  return env;
+};
+let cached: ReturnType<typeof read> | null = null;
+export const env = () => (cached ??= read());

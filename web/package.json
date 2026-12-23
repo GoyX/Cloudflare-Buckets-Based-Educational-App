@@ -1,0 +1,38 @@
+{
+  "name": "ohs-academy-web",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "assets": "node scripts/assets.mjs",
+    "dev": "npm run assets && npm run build:host && node dist/node.mjs --dev",
+    "build:host": "esbuild host/node.ts --bundle --platform=node --format=esm --target=node22 --external:next --external:mongodb --outfile=dist/node.mjs --log-level=warning",
+    "build": "npm run assets && NEXT_TELEMETRY_DISABLED=1 next build && npm run build:host",
+    "start": "node dist/node.mjs",
+    "build:worker": "npm run assets && opennextjs-cloudflare build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "aws4fetch": "1.0.20",
+    "bcryptjs": "3.0.3",
+    "mongodb": "7.10.1",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "server-only": "0.0.1",
+    "validator": "13.15.35"
+  },
+  "devDependencies": {
+    "@opennextjs/cloudflare": "1.21.2",
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@types/validator": "^13",
+    "@videojs/cdn": "10.7.0",
+    "esbuild": "0.28.2",
+    "typescript": "^5.9",
+    "wrangler": "4.177.0"
+  }
+}

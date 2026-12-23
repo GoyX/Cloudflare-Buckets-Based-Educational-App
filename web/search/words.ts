@@ -1,0 +1,53 @@
+/**
+ * How written words are made comparable. The index and the question go through exactly this, or they would not
+ * meet. The original text is always kept next to it for showing and for exact matches.
+ */
+const LETTERS: Record<string, string> = { أ: "ا", إ: "ا", آ: "ا", ٱ: "ا", ى: "ي", ئ: "ي", ی: "ي", ؤ: "و", ة: "ه", ک: "ك", گ: "ك", ڤ: "ف", پ: "ب", چ: "ج", ء: "" };
+export const normalise = (text: string) =>
+  text.normalize("NFKC").toLowerCase()
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
+    .replace(/[أإآٱىئیؤةکگڤپچء]/g, (ch) => LETTERS[ch]!)
+    .normalize("NFD").replace(/[\u0300-\u036f\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640\u200b-\u200f]/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+export const split = (text: string) => { const plain = normalise(text); return plain ? plain.split(" ") : []; };
+
+const ARABIC = /^[\u0600-\u06ff]+$/;
+const FRONT = ["وال", "بال", "كال", "فال", "ولل", "ال", "لل"];
+const BACK = ["يات", "ات", "ون", "ين", "ان", "يه", "ها", "ه", "ي"];
+/** The word without its article and common endings, never shorter than three letters: "والقلب" and "قلبي" both give "قلب". */
+export const stem = (word: string) => {
+  if (!ARABIC.test(word)) return word.length > 4 ? word.replace(/(ies|es|s)$/, (end) => (end === "ies" ? "y" : "")) : word;
+  const front = FRONT.find((p) => word.startsWith(p) && word.length - p.length >= 3) ?? (word.length >= 5 && /^[وبلف]/.test(word) ? word[0]! : "");
+  const rest = word.slice(front.length);
+  const back = BACK.find((s) => rest.endsWith(s) && rest.length - s.length >= 3) ?? "";
+  return rest.slice(0, rest.length - back.length);
+};
+
+/** What the same keys write in the other keyboard layout: "rgf" is "قلب" typed with English switched on. */
+const EN = "`qwertyuiop[]asdfghjkl;'zxcvbnm,./";
+const AR = ["ذ", "ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج", "د", "ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط", "ئ", "ء", "ؤ", "ر", "لا", "ى", "ة", "و", "ز", "ظ"];
+export const otherLayout = (text: string) => {
+  if (/[\u0600-\u06ff]/.test(text)) return text.replace(/لا|./g, (ch) => { const i = AR.indexOf(ch); return i < 0 ? ch : EN[i]!; });
+  return text.toLowerCase().replace(/./g, (ch) => { const i = EN.indexOf(ch); return i < 0 ? ch : AR[i]!; });
+};
+
+/** Is `b` at most `max` slips (missing, extra, wrong or swapped letters) away from `a`? */
+export const near = (a: string, b: string, max: number) => {
+  if (Math.abs(a.length - b.length) > max) return false;
+  let before: number[] = [];
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    let least = i;
+    for (let j = 1; j <= b.length; j++) {
+      let cost = Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) cost = Math.min(cost, before[j - 2]! + 1);
+      next.push(cost);
+      least = Math.min(least, cost);
+    }
+    if (least > max) return false;
+    before = row;
+    row = next;
+  }
+  return row[b.length]! <= max;
+};

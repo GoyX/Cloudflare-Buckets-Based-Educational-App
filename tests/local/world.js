@@ -101,6 +101,14 @@ const startWorld = async ({ withVideo = true } = {}) => {
     await until(async () => (await fetch(`http://127.0.0.1:${port}/healthz`).catch(() => null))?.ok, "the app");
     return `http://127.0.0.1:${port}`;
   };
+  /** Runs the new app (web/) as it runs on a Node server. Build it first: npm --prefix web run build. */
+  world.startNext = async (extra) => {
+    const port = await freePort();
+    const child = spawn(process.execPath, ["dist/node.mjs"], { cwd: path.join(ROOT, "web"), env: envFor(world, port, { LOCAL_TEST: "1", ...extra }), stdio: ["ignore", process.env.SHOW_LOGS ? "inherit" : "ignore", "inherit"] });
+    apps.push(child);
+    await until(async () => (await fetch(`http://127.0.0.1:${port}/healthz`).catch(() => null))?.ok, "the new app");
+    return `http://127.0.0.1:${port}`;
+  };
   world.stop = () => { for (const app of apps) app.kill("SIGKILL"); for (const { server } of [s3, mail]) { server.closeAllConnections(); server.close(); } mongo.stop(); };
   return world;
 };
@@ -110,7 +118,7 @@ module.exports = { startWorld, envFor, freePort, until };
 if (require.main === module) {
   startWorld().then(async (world) => {
     const { USERS, PASSWORD } = require("./seed.js");
-    console.log(`App:      ${await world.startExpress()}\nDatabase: ${world.mongoUri}\nPassword: ${PASSWORD}\nAccounts: ${Object.values(USERS).map((u) => u.email).join(", ")}`);
+    console.log(`App:      ${await (process.argv.includes("--next") ? world.startNext() : world.startExpress())}\nDatabase: ${world.mongoUri}\nPassword: ${PASSWORD}\nAccounts: ${Object.values(USERS).map((u) => u.email).join(", ")}`);
     process.on("SIGINT", () => { world.stop(); process.exit(0); });
   });
 }

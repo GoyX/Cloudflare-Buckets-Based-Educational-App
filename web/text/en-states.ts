@@ -1,0 +1,2 @@
+/** Apart from the rest, because the error page must work when nothing else could be loaded. */
+export const en = { errorTitle: "The request could not be completed", errorBody: "Something went wrong, or the service is briefly unavailable. None of your progress was lost.", retry: "Try again", home: "Home page", missingTitle: "Page not found", missingBody: "The address may have changed, or the content was removed.", offlineTitle: "No internet connection", offlineBody: "Check your network and try again. Your progress is saved.", back: "Back" };
