@@ -1,3 +1,4 @@
+import { Name } from "@/ui/name";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { get, words } from "@/server/page";
@@ -57,8 +58,8 @@ export default async function Page() {
               <Ring share={now.next.share} />
               <span className="grow">
                 <span className="small faint" style={{ display: "block" }}>{now.started ? h.continue : h.start}</span>
-                <strong style={{ display: "block" }}><bdi>{now.next.title}</bdi></strong>
-                <span className="small muted" style={{ display: "block" }}><bdi>{now.title}</bdi>{now.next.position > 0 && now.next.seconds > now.next.position && <> · {fill(h.left, { time: time(now.next.seconds - now.next.position) })}</>}</span>
+                <strong style={{ display: "block" }}><Name>{now.next.title}</Name></strong>
+                <span className="small muted" style={{ display: "block" }}><Name>{now.title}</Name>{now.next.position > 0 && now.next.seconds > now.next.position && <> · {fill(h.left, { time: time(now.next.seconds - now.next.position) })}</>}</span>
               </span>
               <Icon name="arrow" flip style={{ color: "var(--ink-3)" }} />
             </Go>
@@ -69,7 +70,7 @@ export default async function Page() {
         )}
         {others.length > 0 && (
           <Section id="next" title={h.next}>
-            <ul className="list-rows">{others.slice(0, 3).map((x) => <li key={x.id}><Go className="row-link" href={`/watch/${x.id}/${x.next!.id}`}><Icon name="play-circle" /><span className="grow"><strong><bdi>{x.next!.title}</bdi></strong><span className="small muted"><bdi>{x.title}</bdi></span></span>{x.next!.seconds > 0 && <span className="num small faint">{time(x.next!.seconds)}</span>}</Go></li>)}</ul>
+            <ul className="list-rows">{others.slice(0, 3).map((x) => <li key={x.id}><Go className="row-link" href={`/watch/${x.id}/${x.next!.id}`}><Icon name="play-circle" /><span className="grow"><strong><Name>{x.next!.title}</Name></strong><span className="small muted"><Name>{x.title}</Name></span></span>{x.next!.seconds > 0 && <span className="num small faint">{time(x.next!.seconds)}</span>}</Go></li>)}</ul>
           </Section>
         )}
         {mine.length > 0 && (
@@ -78,7 +79,7 @@ export default async function Page() {
               {mine.slice(0, 4).map((x) => (
                 <li key={x.id}><Go className="mine mine-link" href={x.next ? `/watch/${x.id}/${x.next.id}` : `/course/${x.id}`}>
                   <Cover name={x.cover} sizes="84px" />
-                  <span className="grow"><strong style={{ fontWeight: 600, lineHeight: 1.5 }}><bdi>{x.title}</bdi></strong>{x.total > 0 && <><Stitch done={x.done} total={x.total} label={progress(x)} /><span className="small muted">{x.done === x.total ? h.finished : progress(x)}</span></>}</span>
+                  <span className="grow"><strong style={{ fontWeight: 600, lineHeight: 1.5 }}><Name>{x.title}</Name></strong>{x.total > 0 && <><Stitch done={x.done} total={x.total} label={progress(x)} /><span className="small muted">{x.done === x.total ? h.finished : progress(x)}</span></>}</span>
                 </Go></li>
               ))}
             </ul>
@@ -86,7 +87,7 @@ export default async function Page() {
         )}
         {(fresh.length > 0 || files.length > 0) && (
           <div className={fresh.length && files.length ? "desk-two" : "desk"}>
-            {fresh.length > 0 && <Section id="fresh" title={h.fresh}><ul className="list-rows">{fresh.map((x) => <li key={x.href + x.title}><Go className="row-link" href={x.href}><Icon name={x.kind === "file" ? "paperclip" : "play-circle"} /><span className="grow"><strong><bdi>{x.title}</bdi></strong><span className="small muted">{x.kind === "file" ? h.newFile : h.newLecture} · <bdi>{x.course}</bdi></span></span><Icon name="arrow" flip /></Go></li>)}</ul></Section>}
+            {fresh.length > 0 && <Section id="fresh" title={h.fresh}><ul className="list-rows">{fresh.map((x) => <li key={x.href + x.title}><Go className="row-link" href={x.href}><Icon name={x.kind === "file" ? "paperclip" : "play-circle"} /><span className="grow"><strong><Name>{x.title}</Name></strong><span className="small muted">{x.kind === "file" ? h.newFile : h.newLecture} · <Name>{x.course}</Name></span></span><Icon name="arrow" flip /></Go></li>)}</ul></Section>}
             {files.length > 0 && <Section id="files" title={h.files}><FileList files={files} t={t.files} /></Section>}
           </div>
         )}

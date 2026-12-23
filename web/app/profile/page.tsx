@@ -1,3 +1,4 @@
+import { Name } from "@/ui/name";
 import type { Metadata } from "next";
 import { language, logout, savePush } from "@/app/actions";
 import { get, words } from "@/server/page";
@@ -23,7 +24,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
     <main id="main" className="wrap-narrow">
       <header className="profile-head">
         <span className={`avatar av-${(me.userId ?? 0) % 6}`} aria-hidden="true">{(Array.from(me.name.trim())[0] ?? "?").toUpperCase()}</span>
-        <div className="grow"><h1 style={{ fontSize: "1.5rem" }}><bdi>{me.name}</bdi></h1><p className="muted small">{me.superAdmin ? a.superRole : me.admin ? a.adminRole : a.role}</p></div>
+        <div className="grow"><h1 style={{ fontSize: "1.5rem" }}><Name>{me.name}</Name></h1><p className="muted small">{me.superAdmin ? a.superRole : me.admin ? a.adminRole : a.role}</p></div>
       </header>
       <nav className="seg profile-tabs" aria-label={a.tabs}>
         <Go href="/profile" aria-current={settings ? undefined : "page"}>{a.title}</Go>
@@ -57,7 +58,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
               <ul className="stack" style={{ gap: ".75rem" }}>
                 {me.courses.map((course) => {
                   const label = fill(t.home.done, { done: course.done, total: course.total });
-                  return <li className="mine" key={course.id}><Cover name={course.cover} sizes="84px" /><div className="grow"><p style={{ fontWeight: 600, lineHeight: 1.5 }}><bdi>{course.title}</bdi></p>{course.total > 0 && <><Stitch done={course.done} total={course.total} label={label} /><p className="small muted">{label}</p></>}</div><Go href={`/watch/${course.id}`} className="btn btn-sm">{a.watch}<Icon name="play" /></Go></li>;
+                  return <li className="mine" key={course.id}><Cover name={course.cover} sizes="84px" /><div className="grow"><p style={{ fontWeight: 600, lineHeight: 1.5 }}><Name>{course.title}</Name></p>{course.total > 0 && <><Stitch done={course.done} total={course.total} label={label} /><p className="small muted">{label}</p></>}</div><Go href={`/watch/${course.id}`} className="btn btn-sm">{a.watch}<Icon name="play" /></Go></li>;
                 })}
               </ul>
             )}

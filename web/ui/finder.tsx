@@ -1,4 +1,5 @@
 "use client";
+import { Name } from "@/ui/name";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type Entry, type Hit, type Index, type Kind, build, find, marks } from "@/search/engine";
 import type { Text } from "@/text";
@@ -83,7 +84,7 @@ export function Finder({ t, signedIn, start, retry, browse }: { t: Text["search"
           {recent.length > 0 && (
             <section className="finder-group" aria-labelledby="recent">
               <div className="between"><h2 id="recent" className="section-title">{t.recent}</h2><button type="button" className="link small" onClick={() => { store.set(RECENT, null); setRecent([]); }}>{t.clearRecent}</button></div>
-              <ul className="list-rows">{recent.map((r) => <li key={r}><a className="row-link" href={`/search?q=${encodeURIComponent(r)}`} onClick={(e) => { e.preventDefault(); setQuestion(r); }}><Icon name="clock" /><span className="grow"><bdi>{r}</bdi></span></a></li>)}</ul>
+              <ul className="list-rows">{recent.map((r) => <li key={r}><a className="row-link" href={`/search?q=${encodeURIComponent(r)}`} onClick={(e) => { e.preventDefault(); setQuestion(r); }}><Icon name="clock" /><span className="grow"><Name>{r}</Name></span></a></li>)}</ul>
             </section>
           )}
           <section className="finder-group" aria-labelledby="go"><h2 id="go" className="section-title">{t.go}</h2><ul className="list-rows">{places.map((p) => <li key={p.key}><Go className="row-link" href={p.href}><span className="grow">{p.title}</span><Icon name="arrow" flip /></Go></li>)}</ul></section>
@@ -103,7 +104,7 @@ export function Finder({ t, signedIn, start, retry, browse }: { t: Text["search"
                     <li key={h.kind + h.key}>
                       <Go className="row-link" href={h.href} play={h.kind === "lecture" && h.owned} onClick={remember}>
                         <Icon name={h.kind === "lecture" && !h.owned ? "lock" : ICONS[h.kind]} flip={h.kind === "place"} />
-                        <span className="grow"><strong><bdi>{marks(h.title, instead ?? words).map((m, i) => (m.hit ? <mark key={i}>{m.text}</mark> : m.text))}</bdi></strong>{h.where && <span className="small muted" style={{ display: "block" }}><bdi>{h.where}</bdi></span>}{h.related && <span className="small faint" style={{ display: "block" }}>{fill(t.related, { word: h.related })}</span>}</span>
+                        <span className="grow"><strong><Name>{marks(h.title, instead ?? words).map((m, i) => (m.hit ? <mark key={i}>{m.text}</mark> : m.text))}</Name></strong>{h.where && <span className="small muted" style={{ display: "block" }}><Name>{h.where}</Name></span>}{h.related && <span className="small faint" style={{ display: "block" }}>{fill(t.related, { word: h.related })}</span>}</span>
                         {h.locked && <span className="badge"><Icon name="lock" size="sm" />{t.locked}</span>}
                         {!!h.seconds && <span className="num small faint">{clock(h.seconds)}</span>}
                       </Go>

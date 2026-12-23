@@ -1,3 +1,4 @@
+import { Name } from "@/ui/name";
 import type { Card, LectureItem } from "@/server/core/courses";
 import type { Text } from "@/text";
 import { clock, count } from "@/text/fill";
@@ -10,7 +11,7 @@ export const CourseCard = ({ card, owned, t, first }: { card: Card; owned?: bool
   <Go href={`/course/${card.id}`} className="plate" style={{ height: "100%", alignContent: "start" }}>
     <Cover name={card.cover} sizes={SIZES} first={first}>{owned ? <span className="price"><Icon name="check" size="sm" /> {t.courses.owned}</span> : <span className="price">${card.price}</span>}</Cover>
     <div className="plate-body">
-      <h2 className="plate-title"><bdi>{card.title}</bdi></h2>
+      <h2 className="plate-title"><Name>{card.title}</Name></h2>
       <ul className="chips">
         <li className="chip"><Icon name="users" size="sm" />{count(card.students, t.units.students)}</li>
         {card.hours > 0 && <li className="chip"><Icon name="clock" size="sm" />{count(card.hours, t.units.hours)}</li>}
@@ -25,7 +26,7 @@ export const Lecture = ({ item, number, href, locked }: { item: LectureItem; num
   const inside = (
     <>
       <span className="lesson-num">{number}</span>
-      <span><bdi>{item.title}</bdi></span>
+      <span><Name>{item.title}</Name></span>
       <span className="lesson-end">{item.seconds > 0 && <span className="num">{clock(item.seconds)}</span>}<Icon name={href ? "play-circle" : "lock"} size="sm" />{!href && <span className="sr-only">{locked}</span>}</span>
     </>
   );

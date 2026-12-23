@@ -1,9 +1,8 @@
 "use client";
-import { type ReactNode, createContext, startTransition, useActionState, useContext, useEffect, useRef, useState } from "react";
-import { type Action, Told } from "../form";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type Action, Sending, Told, useAsk, useBusy } from "../form";
 import { Icon, type IconName } from "../icon";
 
-const Busy = createContext(false);
 export const say = (text: string) => window.dispatchEvent(new CustomEvent("ohs:said", { detail: text }));
 /** Good news in one place at the foot of the screen: what was acted on is often gone from the page by then. */
 export function Toast() {
@@ -19,34 +18,26 @@ export function Toast() {
 
 /** A form of the admin area. It asks first when `sure` is given, keeps what was typed after a problem, and works without its script. */
 export function Ask({ action, sure, hidden, clear, className = "form", children, label }: { action: Action; sure?: string; hidden?: Record<string, string>; clear?: boolean; className?: string; children: ReactNode; label?: string }) {
-  const [outcome, run, pending] = useActionState(action, {});
-  const [ready, setReady] = useState(false);
-  const form = useRef<HTMLFormElement>(null);
-  useEffect(() => setReady(true), []);
-  useEffect(() => {
-    if (!outcome.note) return;
-    say(outcome.note);
-    if (clear) form.current?.reset();
-    for (const secret of form.current?.querySelectorAll<HTMLInputElement>('input[type="password"]') ?? []) secret.value = "";
-  }, [outcome, clear]);
-  const submit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (pending || (sure && !window.confirm(sure))) return;
-    const data = new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter);
-    startTransition(() => run(data));
-  };
+  const { outcome, form, pending } = useAsk(action, {
+    quiet: true,
+    before: () => !sure || window.confirm(sure),
+    after: ({ note }, element) => {
+      if (!note) return;
+      say(note); // here and not when the page redraws: the row this form is in may be gone by then
+      if (clear) element.reset();
+      for (const secret of element.querySelectorAll<HTMLInputElement>('input[type="password"]')) secret.value = "";
+    },
+  });
   return (
-    <Busy value={pending}>
-      <form ref={form} action={run} onSubmit={submit} className={className} aria-label={label}>
-        <Told outcome={ready ? { errors: outcome.errors } : outcome} />
-        {Object.entries(hidden ?? {}).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
-        {children}
-      </form>
-    </Busy>
+    <form {...form} className={className} aria-label={label}>
+      <Told outcome={outcome} />
+      {Object.entries(hidden ?? {}).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
+      <Sending on={pending}>{children}</Sending>
+    </form>
   );
 }
 export const Press = ({ children, className = "btn", icon, name, value, label, skipChecks }: { children?: ReactNode; className?: string; icon?: IconName; name?: string; value?: string; label?: string; skipChecks?: boolean }) => {
-  const busy = useContext(Busy);
+  const busy = useBusy();
   return <button type="submit" className={className} name={name} value={value} aria-label={label} title={label && !children ? label : undefined} aria-busy={busy || undefined} formNoValidate={skipChecks}>{icon && <Icon name={icon} />}{children}</button>;
 };
 /** One button that does one thing. */

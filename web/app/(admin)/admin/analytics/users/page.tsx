@@ -1,3 +1,4 @@
+import { Name } from "@/ui/name";
 import type { Metadata } from "next";
 import { get, words } from "@/server/page";
 import { adminText } from "@/text/admin";
@@ -19,7 +20,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
       <ReportHead on="people" t={all} />
       <Panel id="people" title={<>{t.people} <span className="faint num">({number(data.total, lang)})</span></>} beside={<span className="small faint">{t.month}</span>}>
         <Find action="/admin/analytics/users" value={q} label={t.find} t={all} />
-        <ul className="rows">{data.items.map((s) => <li key={s.email}><Go className="metric-row" href={`/admin/analytics/users/${s.number}`}><span className="metric-name"><bdi>{s.name}</bdi> <span className="faint small num">{s.number}</span></span><span className="small faint">{fill(t.personLine, { courses: count(s.courses, all.courseCount), days: count(s.activeDays, all.days), time: spent(s.watchSeconds, t) })}</span><span className="small faint metric-value">{s.last ? date(s.last, lang) : t.never}</span></Go></li>)}</ul>
+        <ul className="rows">{data.items.map((s) => <li key={s.email}><Go className="metric-row" href={`/admin/analytics/users/${s.number}`}><span className="metric-name"><Name>{s.name}</Name> <span className="faint small num">{s.number}</span></span><span className="small faint">{fill(t.personLine, { courses: count(s.courses, all.courseCount), days: count(s.activeDays, all.days), time: spent(s.watchSeconds, t) })}</span><span className="small faint metric-value">{s.last ? date(s.last, lang) : t.never}</span></Go></li>)}</ul>
         {data.items.length === 0 && <p className="muted small">{t.noMatch}</p>}
         <Pager page={data.page} more={data.page < data.pages} t={all} href={(n) => `/admin/analytics/users?${q ? `q=${encodeURIComponent(q)}&` : ""}page=${n}`} />
       </Panel>

@@ -1,3 +1,4 @@
+import { Name } from "@/ui/name";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { get, words } from "@/server/page";
@@ -22,16 +23,16 @@ export default async function Page({ params }: { params: Promise<{ courseId: str
   const { id, chapters } = course;
   const Rename = ({ title, chapterId, lectureId = "" }: { title: string; chapterId: string; lectureId?: string }) => (
     <Fold label={all.edit} icon="edit" className="btn btn-quiet btn-sm btn-icon" name={fill(t.rename, { title })}>
-      <Ask action={renamePart} hidden={{ id, chapterId, lectureId }} key={title}><div className="field"><label htmlFor={`t${lectureId || chapterId}`}>{t.newTitle}</label><div className="cluster joined"><input id={`t${lectureId || chapterId}`} name="title" className="input grow" required maxLength={256} defaultValue={title} dir="auto" /><Press>{all.save}</Press></div></div></Ask>
+      <Ask action={renamePart} hidden={{ id, chapterId, lectureId }} key={title}><div className="field"><label htmlFor={`t${lectureId || chapterId}`}>{t.newTitle}</label><div className="cluster joined"><input id={`t${lectureId || chapterId}`} name="title" className="input grow" required maxLength={256} defaultValue={title} /><Press>{all.save}</Press></div></div></Ask>
     </Fold>
   );
   return (
     <main id="main" className="wrap">
-      <Head title={<bdi>{course.title}</bdi>} up={[{ href: "/admin/courses", label: all.courses.title }]}>
+      <Head title={<Name>{course.title}</Name>} up={[{ href: "/admin/courses", label: all.courses.title }]}>
         <ul className="chips" style={{ marginTop: ".25rem" }}>
           <li className="chip"><span className="price">{fill(all.currency, { n: course.price })}</span></li>
           <li className="chip"><Icon name="users" size="sm" />{count(course.students, all.students)}</li>
-          <li className="chip"><Icon name="globe" size="sm" /><bdi>{course.lang}</bdi></li>
+          <li className="chip"><Icon name="globe" size="sm" /><Name>{course.lang}</Name></li>
           <li className="chip"><Icon name="clock" size="sm" />{count(course.hours, all.hours)}</li>
           <li className="chip"><Icon name="video" size="sm" />{count(chapters.reduce((n, ch) => n + ch.lectures.length, 0), all.lectures)}</li>
         </ul>
@@ -51,11 +52,11 @@ export default async function Page({ params }: { params: Promise<{ courseId: str
               {chapters.length === 0 && <p className="muted small">{t.noChapters}</p>}
               {chapters.map((ch, i) => (
                 <div className="sub" key={ch.id}>
-                  <div className="between titled"><h3 style={{ fontSize: "1rem" }}><bdi>{fill(t.chapterN, { n: i + 1, title: ch.title })}</bdi></h3><Rename title={ch.title} chapterId={ch.id} /></div>
+                  <div className="between titled"><h3 style={{ fontSize: "1rem" }}><Name>{fill(t.chapterN, { n: i + 1, title: ch.title })}</Name></h3><Rename title={ch.title} chapterId={ch.id} /></div>
                   {ch.lectures.length === 0 ? <p className="faint small">{t.noLectures}</p> : (
                     <ul className="rows">{ch.lectures.map((l, n) => (
                       <li className="lecture-row" key={l.id}>
-                        <span className="grow"><span className="faint num">{n + 1}</span>&nbsp; <bdi>{l.title}</bdi> <span className="faint small num">{clock(l.seconds)}</span></span>
+                        <span className="grow"><span className="faint num">{n + 1}</span>&nbsp; <Name>{l.title}</Name> <span className="faint small num">{clock(l.seconds)}</span></span>
                         <Rename title={l.title} chapterId={ch.id} lectureId={l.id} />
                         <Act action={deleteLecture} sure={fill(t.deleteLectureSure, { title: l.title })} hidden={{ id, chapterId: ch.id, lectureId: l.id }} className="btn btn-danger btn-sm btn-icon" icon="trash" label={fill(t.deleteLecture, { title: l.title })} />
                         <LectureFiles courseId={id} chapterId={ch.id} lectureId={l.id} />

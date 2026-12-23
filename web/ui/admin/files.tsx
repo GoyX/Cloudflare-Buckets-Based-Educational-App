@@ -1,5 +1,6 @@
 "use client";
 /** The files of a course, one block for each place they can be: the course, a chapter, a lecture. */
+import { Name } from "@/ui/name";
 import { type ReactNode, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { AdminFile, Rules } from "@/server/core/admin/files";
 import type { AdminText } from "@/text/admin";
@@ -118,9 +119,9 @@ function Row({ file, list, at, place, pick }: { file: AdminFile; list: AdminFile
     <li className="doc doc-admin">
       <span className="doc-icon" data-kind={file.kind}><Icon name={file.kind === "file" ? "file" : (`file-${file.kind}` as IconName)} size="lg" /></span>
       <div className="doc-text">
-        <p className="doc-title"><bdi>{file.title}</bdi></p>
-        <p className="doc-meta"><span className="num">{file.ext.toUpperCase()}</span><span>·</span><span className="num">{size(file.size)}</span>{file.originalName && <><span>·</span><bdi className="anywhere">{file.originalName}</bdi></>}</p>
-        {file.description && <p className="doc-desc"><bdi>{file.description}</bdi></p>}
+        <p className="doc-title"><Name>{file.title}</Name></p>
+        <p className="doc-meta"><span className="num">{file.ext.toUpperCase()}</span><span>·</span><span className="num">{size(file.size)}</span>{file.originalName && <><span>·</span><Name className="anywhere">{file.originalName}</Name></>}</p>
+        {file.description && <p className="doc-desc"><Name>{file.description}</Name></p>}
         {(!ready || !file.published || file.locked) && <p className="doc-flags">{!ready && <span className="badge badge-warn"><Icon name="alert" size="sm" />{file.status === "processing" ? t.processing : t.unfinished}</span>}{!file.published && <span className="badge"><Icon name="eye-off" size="sm" />{t.hidden}</span>}{file.locked && <span className="badge badge-warn"><Icon name="lock" size="sm" />{t.locked}</span>}</p>}
       </div>
       <div className="doc-tools">
@@ -139,8 +140,8 @@ function Row({ file, list, at, place, pick }: { file: AdminFile; list: AdminFile
       </div>
       {editing && (
         <form className="doc-edit" onSubmit={save}>
-          <input name="title" className="input" defaultValue={file.title} maxLength={160} required aria-label={t.title} dir="auto" autoFocus />
-          <textarea name="description" className="textarea" defaultValue={file.description} maxLength={500} rows={2} placeholder={t.descriptionHint} aria-label={t.description} dir="auto" />
+          <input name="title" className="input" defaultValue={file.title} maxLength={160} required aria-label={t.title} autoFocus />
+          <textarea name="description" className="textarea" defaultValue={file.description} maxLength={500} rows={2} placeholder={t.descriptionHint} aria-label={t.description} />
           <EditButtons onCancel={() => setEditing(false)} />
         </form>
       )}
@@ -161,7 +162,7 @@ function Going({ upload, t }: { upload: Upload; t: T }) {
     <li className="doc doc-upload" data-failed={failed || undefined}>
       <span className="doc-icon"><Icon name="upload" size="lg" /></span>
       <div className="doc-text">
-        <p className="doc-title"><bdi>{file.name}</bdi></p>
+        <p className="doc-title"><Name>{file.name}</Name></p>
         {upload.replaces && <p className="doc-desc">{fill(t.replacing, { title: upload.replaces.title })}</p>}
         {!failed && <div className="dl-bar" role="progressbar" aria-label={file.name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={state === "sending" ? percent : undefined} data-indeterminate={state !== "sending" || undefined}><span style={{ width: state === "sending" ? `${percent}%` : undefined }} /></div>}
         <p className="doc-meta">{status}</p>
@@ -214,7 +215,7 @@ export function FilePlace({ courseId, chapterId, lectureId }: Place) {
           <button type="button" className="btn btn-sm btn-quiet" disabled={full} onClick={() => pick()}><Icon name="plus" />{t.add}</button>
           <span className="hint">{full ? t.full : <>{fill(t.drop, { max: size(rules.maxBytes) })}{rules.zip && ` · ${t.dropZip}`}</>}</span>
           <label className="check small"><input type="checkbox" checked={!hidden.has(key)} onChange={(e) => setHidden(key, !e.target.checked)} />{t.publishNow}</label>
-          <input ref={picker} type="file" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => { const chosenFiles = [...(e.target.files ?? [])]; e.target.value = ""; void add(place, chosenFiles, replacing.current); }} />
+          <input ref={picker} type="file" multiple accept={accepts(rules)} className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => { const chosenFiles = [...(e.target.files ?? [])]; e.target.value = ""; void add(place, chosenFiles, replacing.current); }} />
         </div>
       )}
     </div>

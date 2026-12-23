@@ -1,3 +1,4 @@
+import { Name } from "@/ui/name";
 import type { Metadata } from "next";
 import { get, words } from "@/server/page";
 import { adminText } from "@/text/admin";
@@ -20,7 +21,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ d
         <ul className="grid">{courses.map((x, i) => (
           <li className="plate" style={{ alignContent: "start" }} key={x.id}>
             <Cover name={x.cover} sizes="(min-width: 64rem) 22rem, (min-width: 40rem) 45vw, 100vw" first={i < 2}><span className="price">{fill(all.currency, { n: x.price })}</span></Cover>
-            <div className="plate-body"><h2 className="plate-title"><bdi>{x.title}</bdi></h2><p className="chip small muted"><Icon name="users" />{count(x.students, all.students)} · {count(x.lectures, all.lectures)}</p><Go href={`/manage/${x.id}`} className="btn btn-quiet btn-sm btn-block"><Icon name="sliders" />{t.manage}</Go></div>
+            <div className="plate-body"><h2 className="plate-title"><Name>{x.title}</Name></h2><p className="chip small muted"><Icon name="users" size="sm" />{count(x.students, all.students)} · {count(x.lectures, all.lectures)}</p><Go href={`/manage/${x.id}`} className="btn btn-quiet btn-sm btn-block"><Icon name="sliders" />{t.manage}</Go></div>
           </li>
         ))}</ul>
       )}

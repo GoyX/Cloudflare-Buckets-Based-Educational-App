@@ -1,13 +1,13 @@
 "use client";
-import { type ReactNode, startTransition, useActionState } from "react";
+import type { ReactNode } from "react";
 import type { AdminText } from "@/text/admin";
-import { type Action, Told } from "../form";
+import { type Action, Told, useAsk } from "../form";
 import { Notice } from "../parts";
 import { CopyText } from "./act";
 
 /** The last step: a first code from the phone, and then the emergency codes, shown once. */
 export function TwoStepSetup({ action, setup, t, children }: { action: Action; setup: string; t: AdminText["twoStep"] & Pick<AdminText, "copy" | "copied">; children: ReactNode }) {
-  const [outcome, run, pending] = useActionState(action, {});
+  const { outcome, form, pending } = useAsk(action);
   if (outcome.step) {
     return (
       <div className="stack">
@@ -20,7 +20,7 @@ export function TwoStepSetup({ action, setup, t, children }: { action: Action; s
   return (
     <div className="stack">
       {children}
-      <form action={run} className="form" onSubmit={(event) => { event.preventDefault(); const data = new FormData(event.currentTarget); if (!pending) startTransition(() => run(data)); }}>
+      <form {...form} className="form">
         <Told outcome={outcome} />
         <input type="hidden" name="setup" value={setup} />
         <p>{t.type}</p>

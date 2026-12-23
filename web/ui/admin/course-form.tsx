@@ -6,7 +6,7 @@ import type { CourseFields, Made } from "@/server/core/admin/courses";
 import type { Rules } from "@/server/core/admin/files";
 import type { AdminText } from "@/text/admin";
 import { fill } from "@/text/fill";
-import { type Outcome, Told } from "../form";
+import { type Outcome, Told, notSent } from "../form";
 import { Icon } from "../icon";
 import { Basics, Later, filesHint } from "./course-parts";
 import { chosen } from "./uploads";
@@ -41,7 +41,7 @@ export function CourseForm({ action, rules, t, manage, video }: { action: Create
     const form = new FormData(event.currentTarget);
     if (chapters.some((ch) => ch.lectures.some((l) => !l.video))) return setOutcome({ errors: [t.waitVideo] });
     start(async () => {
-      const answer = await action({ title: form.get("title"), description: form.get("description"), lang: form.get("lang"), hours: form.get("hours"), price: form.get("price"), learn: form.getAll("learnPoint").map(String), chapters: chapters.map((ch) => ({ title: ch.title, lectures: ch.lectures.map((l) => ({ ...l.video!, title: l.title })) })) });
+      const answer: Awaited<ReturnType<Create>> = await action({ title: form.get("title"), description: form.get("description"), lang: form.get("lang"), hours: form.get("hours"), price: form.get("price"), learn: form.getAll("learnPoint").map(String), chapters: chapters.map((ch) => ({ title: ch.title, lectures: ch.lectures.map((l) => ({ ...l.video!, title: l.title })) })) }).catch(notSent);
       if (!answer.made) return setOutcome({ errors: answer.errors });
       made.current = true;
       const { courseId } = answer.made;
@@ -66,12 +66,12 @@ export function CourseForm({ action, rules, t, manage, video }: { action: Create
         {chapters.map((ch, i) => (
           <div className="sub" key={ch.key} role="group" aria-label={fill(t.chapter, { n: i + 1 })}>
             <div className="subhead"><h3 style={{ fontSize: "1rem" }}>{fill(t.chapter, { n: i + 1 })}</h3><button type="button" className="btn btn-danger btn-sm btn-icon" aria-label={fill(t.removeChapter, { n: i + 1 })} onClick={() => { if (sure(!ch.title && !ch.lectures.length)) setChapters(chapters.filter((x) => x.key !== ch.key)); }}><Icon name="trash" /></button></div>
-            <div className="field"><label htmlFor={`c${ch.key}`}>{t.chapterTitle}</label><input id={`c${ch.key}`} className="input" required maxLength={256} dir="auto" value={ch.title} onChange={(e) => change(ch.key, { title: e.target.value })} /></div>
+            <div className="field"><label htmlFor={`c${ch.key}`}>{t.chapterTitle}</label><input id={`c${ch.key}`} className="input" required maxLength={256} value={ch.title} onChange={(e) => change(ch.key, { title: e.target.value })} /></div>
             <Later id={`cf${ch.key}`} label={t.chapterFiles} rules={rules} onFiles={(list) => change(ch.key, { files: list })} />
             {ch.lectures.map((l, n) => (
               <div className="sub sub-plain" key={l.key} role="group" aria-label={fill(t.lecture, { n: n + 1 })}>
                 <div className="subhead"><h4 style={{ fontSize: "1rem" }}>{fill(t.lecture, { n: n + 1 })}</h4><button type="button" className="btn btn-danger btn-sm btn-icon" aria-label={fill(t.removeLecture, { n: n + 1 })} onClick={() => { if (sure(!l.title && !l.video && !busy.has(l.key))) { working(l.key, false); change(ch.key, { lectures: ch.lectures.filter((x) => x.key !== l.key) }); } }}><Icon name="trash" /></button></div>
-                <div className="field"><label htmlFor={`l${l.key}`}>{manage.lectureTitle}</label><input id={`l${l.key}`} className="input" required maxLength={256} dir="auto" value={l.title} onChange={(e) => { const title = e.target.value; changeLecture(ch.key, l.key, () => ({ title })); }} /></div>
+                <div className="field"><label htmlFor={`l${l.key}`}>{manage.lectureTitle}</label><input id={`l${l.key}`} className="input" required maxLength={256} value={l.title} onChange={(e) => { const title = e.target.value; changeLecture(ch.key, l.key, () => ({ title })); }} /></div>
                 <VideoFolder id={`v${l.key}`} label={manage.folder} hint={manage.folderHint} t={video} onVideo={(read) => changeLecture(ch.key, l.key, (now) => ({ video: read, title: now.title || read?.title || "" }))} onBusy={(on) => working(l.key, on)} />
                 <Later id={`lf${l.key}`} label={fill(manage.lectureFiles, { max: rules.maxPerLecture })} rules={rules} onFiles={(list) => changeLecture(ch.key, l.key, () => ({ files: list }))} />
               </div>

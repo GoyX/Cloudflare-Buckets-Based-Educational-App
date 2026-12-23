@@ -86,8 +86,9 @@ a, button, summary, label { touch-action: manipulation; }
 .act { display: inline-grid; }
 .act:has(> .btn-block) { display: grid; }
 .fold { min-width: 0; }
-.fold > summary { width: fit-content; list-style: none; cursor: pointer; }
+.fold > summary { list-style: none; cursor: pointer; }
 .fold > summary::-webkit-details-marker { display: none; }
+.fold > summary:not(.btn-icon) { width: fit-content; }
 .fold[open] { flex: 1 0 100%; }
 .fold-body { padding-top: 0.75rem; }
 .titled { flex-wrap: wrap; }
@@ -97,3 +98,5 @@ a, button, summary, label { touch-action: manipulation; }
 .qr { width: min(14rem, 100%); margin-inline: auto; overflow: hidden; border-radius: var(--r-md); }
 .qr svg { display: block; width: 100%; height: auto; }
 .ticket { overflow-wrap: anywhere; }
+/* An empty field starts on the page's own side, whatever language is typed into it later. */
+[dir="auto"]:placeholder-shown { direction: inherit; }

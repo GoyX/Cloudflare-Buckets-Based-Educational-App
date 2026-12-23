@@ -1,3 +1,4 @@
+import { Name } from "@/ui/name";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { get, words } from "@/server/page";
@@ -17,7 +18,7 @@ export default async function Page({ params }: { params: Promise<{ courseId: str
   const words2 = { numbers: t.numbers, arrows: t.arrows };
   return (
     <main id="main" className="wrap">
-      <Head title={<bdi>{data.title}</bdi>} up={[{ href: "/admin/analytics", label: t.title }, { href: `/admin/analytics/courses/${data.courseId}`, label: data.course }]}><p className="muted small"><bdi>{data.chapter}</bdi> · <span className="num">{clock(data.duration)}</span></p></Head>
+      <Head title={<Name>{data.title}</Name>} up={[{ href: "/admin/analytics", label: t.title }, { href: `/admin/analytics/courses/${data.courseId}`, label: data.course }]}><p className="muted small"><Name>{data.chapter}</Name> · <span className="num">{clock(data.duration)}</span></p></Head>
       <div className="stack" style={{ gap: "1.25rem" }}>
         <section className="stats" aria-label={t.lectureSummary}>{[[t.viewers, data.viewers], [t.opens, data.views], [t.avg, `${data.avgPercent}%`], [t.completed, data.completed], [t.stats.watchSeconds, spent(data.watchSeconds, t)]].map(([label, value]) => <div className="stat" key={label}><p className="stat-label">{label}</p><p className="stat-value">{value}</p></div>)}</section>
         {!data.viewers ? <div className="panel"><p className="muted">{t.noViewers}</p></div> : (
