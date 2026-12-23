@@ -12,6 +12,21 @@ import { StorageError, openObject } from "./storage";
 import { flooded } from "./security";
 
 const PIECE = 8 * 1024 * 1024;
+/** How many downloads one student has running. Counted in each server's memory: it stops a runaway download tool, nothing more. */
+const MAX_RUNNING = 6;
+/** Student's session → its downloads, each with when it last moved on. One that was cut off without a word is forgotten after a while. */
+const running = new Map<string, Map<object, number>>();
+const FORGOTTEN = 5 * 60_000;
+const takePlace = (session: string) => {
+  const mine = running.get(session) ?? new Map<object, number>();
+  for (const [one, at] of mine) if (Date.now() - at > FORGOTTEN) mine.delete(one);
+  if (mine.size >= MAX_RUNNING) return null;
+  const me = {};
+  const moved = () => { mine.set(me, Date.now()); };
+  moved();
+  running.set(session, mine);
+  return { moved, done: () => { mine.delete(me); if (!mine.size && running.get(session) === mine) running.delete(session); } };
+};
 export const contentDisposition = (name: string) => {
   const safe = name.toWellFormed();
   const ascii = safe.replace(/[^\x20-\x7e]/g, "_").replace(/["\\%;]/g, "_");
@@ -57,20 +72,25 @@ export const documents = async (request: Request, path: string, ctx: Ctx): Promi
   };
   if (request.method === "HEAD") return new Response(null, { status: range ? 206 : 200, headers });
 
+  const place = takePlace(file.session);
+  if (!place) return refuse(429, "busy", { "retry-after": "10" });
+  request.signal.addEventListener("abort", place.done, { once: true });
+
   const part = (from: number) => openObject(file.key, { bucket: env().r2.documentsBucket, range: `bytes=${from}-${Math.min(from + PIECE - 1, end)}`, signal: request.signal });
   let first: Response;
   try {
     first = await part(start);
   } catch (error) {
+    place.done();
     if (request.signal.aborted) return new Response(null, { status: 499 });
     log.warn("files.storage_failed", { file: id, err: error });
     return error instanceof StorageError && error.status === 404 ? refuse(404, "storage_missing") : refuse(503, "storage_unavailable");
   }
-  if (end - start < PIECE) return new Response(first.body, { status: range ? 206 : 200, headers });
   const { readable, writable } = pipe(end - start + 1);
   const pump = async () => {
     await first.body!.pipeTo(writable, { preventClose: true });
     for (let from = start + PIECE; from <= end; from += PIECE) {
+      place.moved();
       const again = await ask("fileAccess", ctx, id);
       // Not allowed any more, or not able to find out: stop, so the file stays incomplete.
       if (!("value" in again) || again.value.status !== 200 || again.value.file.etag !== file.etag) throw new Error("access ended");
@@ -78,6 +98,6 @@ export const documents = async (request: Request, path: string, ctx: Ctx): Promi
     }
     await writable.close();
   };
-  pump().catch((err) => { if (!request.signal.aborted) log.info("files.download_stopped", { file: id, err }); return writable.abort(err).catch(() => {}); });
+  pump().catch((err) => { if (!request.signal.aborted) log.info("files.download_stopped", { file: id, err }); return writable.abort(err).catch(() => {}); }).finally(place.done);
   return new Response(readable, { status: range ? 206 : 200, headers });
 };

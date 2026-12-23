@@ -3,7 +3,7 @@
   "name": "ohs-academy",
   "main": "host/worker.ts",
   "compatibility_date": "2026-12-17",
-  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public", "enable_request_signal"],
   // Files in public/ and the app's own scripts are served without starting the Worker: free and not counted.
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   // Close to the database. A page asks it several things, a visitor is asked only once.

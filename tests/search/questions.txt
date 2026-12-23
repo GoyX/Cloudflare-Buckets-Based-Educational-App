@@ -1,0 +1,195 @@
+# kind | what a student types | what should be among the first ten (any order; the first result should be one of them)
+exact | قائمة الدخل | acc9
+exact | ميزان المراجعة | acc7 accf2
+exact | تشريح القلب | ana5
+exact | مفصل الركبة | ana2
+exact | قانون أوم | phy5
+exact | الجدول الدوري | che2 chef1
+exact | اختبار الفرضيات | sta5
+exact | أركان العقد | law1
+exact | CV Template | engf1
+exact | Presentation Skills | eng8
+exact | استعلام SELECT | db5
+exact | تعريف الدوال Functions | py9
+exact | حقوق الملكية | acc4
+exact | التوزيع الطبيعي | sta4 staf1
+exact | عقد البيع | law5
+exact | الأحماض والقواعد | che5
+exact | تسويق رقمي | mar
+exact | أطلس العظام | anaf1
+exact | الفيزياء العامة | phy
+exact | نموذج عقد إيجار | lawf1
+partial | قلب | ana5
+partial | القلب | ana5
+partial | والقلب | ana5
+partial | ميزان | acc7 accf2
+partial | قيود | acc5 accf1
+partial | القيود | acc5 accf1
+partial | ركبة | ana2
+partial | عظام | ana1 anaf1
+partial | اعصاب | ana9
+partial | مفتاح اجنبي | db3
+partial | جداول | db2 db6
+partial | فهرس | db7
+partial | نيوتن | phy1
+partial | احتكاك | phy4
+partial | تسارع | phy2
+partial | مغناطيس | phy7
+partial | عينة | sta7
+partial | وسيط | sta1
+partial | انحدار | sta6
+partial | ذرة | che1
+partial | روابط | che3
+partial | اكسدة | che6
+partial | ايجار | law4 lawf1
+partial | تعويض | law7
+partial | تقادم | law8
+partial | راتب | eng6
+partial | اعتذار | eng3
+partial | interview | eng4 eng
+partial | meet | eng7
+partial | email | eng1 eng
+partial | قواميس | py8
+partial | حلقات | py6 pyf2
+partial | ملفات | py10
+partial | تثبيت | py1
+partial | hello | py2
+partial | جمهور | mar1
+partial | فيسبوك | mar4
+partial | هوية | mar2
+partial | analytics | mar7
+partial | تطبيع | db4
+partial | عدسات | phy9
+partial | دفتر الاستاذ | acc6
+partial | خصوم | acc3
+partial | اهلاك | acc12
+partial | تنفس | ana11
+partial | رئة | ana10
+partial | كتف | ana3
+partial | فقري | ana4
+partial | تباين | sta2
+partial | المنوال | sta1
+several | حلول القيود | accf1
+several | تصحيح الاخطاء | acc8
+several | اسئلة العصبي | anaf2
+several | تمارين الحلقات | pyf2
+several | المحاسبة ميزان | acc7 accf2
+several | python ملفات | py10
+several | القانون عقد | law1 law3 law4 law5
+several | نقدية قائمة | acc11
+several | الدوائر التوازي | phy6
+several | سرعة تفاعل | che7
+several | ربط جداول | db6
+several | خطة تسويق | marf1
+several | مسائل ميكانيكا | phyf1
+several | البريد الالكتروني تسويق | mar6
+several | كيمياء معادلات | che4
+several | questions interview | eng4
+several | formal tone | eng2
+several | مقدمة قواعد البيانات | db1
+several | شرح قانون اوم | phy5
+several | محاضرة الاحتكاك | phy4
+typo | ميزن المراجعة | acc7 accf2
+typo | المحاسبه | acc acc1
+typo | الشراين | ana6
+typo | الاستهلاق | acc12
+typo | التوزيع الطبيغي | sta4 staf1
+typo | الجدول الدورى | che2 chef1
+typo | القواميص | py8
+typo | presantation | eng8
+typo | proffesional | eng1
+typo | normalisation | db4
+typo | dictionnaries | py8
+typo | الانحراف المعيارى | sta2
+typo | المغنطيسي | phy7
+typo | انكسار الضؤ | phy8
+typo | المسؤليه | law6
+typo | الاهليه القانونيه | law2
+typo | الرساله | eng3
+typo | الرسوم البيانيه | sta3
+typo | الأخطأ والاستثنائات | py11
+typo | transacton | db8
+typo | العضام | ana1 anaf1
+typo | موزانة المعادلات | che4
+typo | interveiw | eng4
+typo | الترحل | acc6
+keyboard | rgf | ana5
+keyboard | hgu/hl | ana1 anaf1
+keyboard | ثةشهم | eng1
+keyboard | hgur] | law1 law3
+keyboard | ld.hk | acc7 accf2
+digits | الصف السادس | che
+dialect | شلون انصب بايثون | py1
+dialect | شنو هي المتغيرات | py3
+dialect | اريد نموذج عقد ايجار | lawf1
+dialect | وين تمارين القيود | accf1
+dialect | كيف اسوي قائمة الدخل | acc9
+dialect | ازاي احسب المتوسط | sta1
+dialect | عايز اتعلم الدوال | py9
+dialect | ابي شرح قانون اوم | phy5
+dialect | ايش هو التطبيع | db4
+dialect | وش يعني التقادم | law8
+dialect | شرح عن القلب | ana5
+dialect | درس الجدول الدوري | che2 chef1
+dialect | ما هو الانحراف المعياري | sta2
+dialect | اشرحلي الاحتكاك | phy4
+mixed | python functions | py9
+mixed | شرح join | db6
+mixed | كورس python | py
+mixed | قائمة lists | py7
+mixed | حلقات for | py6
+mixed | اعلانات facebook | mar4
+mixed | قانون ohm | phy5
+mixed | seo البحث | mar5
+mixed | كتابة email | eng1
+mixed | الجمل if | py5
+english | heart | ana5 ana6 ana7
+english | bones | ana1 anaf1
+english | brain | ana8 ana9
+english | lungs | ana10 ana11
+english | loops | py6 pyf2
+english | exceptions | py11
+english | database | db db1
+english | backup | db9
+english | balance sheet | acc10 acc2
+english | income statement | acc9
+english | cash flow | acc11
+english | accounting | acc acc1
+english | rent | law4 lawf1
+english | contract | law1 law3 law4 law5
+english | ads | mar4 mar3
+english | average | sta1
+english | standard deviation | sta2
+english | electricity | phy5
+english | optics | phy8 phy9
+english | acid | che5
+english | atom | che1
+english | muscles | ana3
+english | skeleton | ana1 anaf1
+concept | الدورة الدموية | ana7 ana5 ana6
+concept | المخ | ana8 ana9
+concept | الهيكل العظمي | ana1 anaf1
+concept | الأرباح والخسائر | acc9
+concept | السيولة | acc11
+concept | دفاتر الحسابات | acc acc1
+concept | السيرة الذاتية | engf1
+concept | المستأجر | law4 lawf1
+concept | اتفاقية | law1 law3 law4 law5
+concept | دعاية | mar4 mar3
+concept | سيو | mar5
+concept | ظهور في جوجل | mar5
+concept | المعدل | sta1
+concept | التشتت | sta2
+concept | البصريات | phy8 phy9
+concept | التيار | phy5
+concept | الحموضة | che5
+concept | الالكترونات | che1
+concept | داتابيس | db db1
+concept | باك اب | db9
+concept | مقابلة عمل | eng4 eng
+concept | ايميل | eng1 mar6
+concept | التوابع | py9
+nothing | طبخ الرز | 
+nothing | كرة القدم | 
+nothing | zzqqxx | 
+nothing | تعلم العزف على العود | 

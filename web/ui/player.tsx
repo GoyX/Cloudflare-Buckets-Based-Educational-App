@@ -119,6 +119,14 @@ export function Player({ lecture: given, t, children }: { lecture: Lecture; t: W
       if (wait === undefined) setTrouble("failed"); else setTimeout(again, wait);
     });
 
+    /* ---------- the screen stays on while something plays ---------- */
+    let awake: WakeLockSentinel | null = null;
+    const stayAwake = async () => { if (awake && !awake.released) return; try { const lock = await navigator.wakeLock?.request("screen"); if (video.paused || off.signal.aborted) void lock?.release(); else awake = lock ?? null; } catch { /* saving power, or not supported */ } };
+    const mayDim = () => { void awake?.release().catch(() => {}); awake = null; };
+    on("playing", () => void stayAwake());
+    on("pause ended", mayDim);
+    on("visibilitychange", () => { if (document.visibilityState === "visible" && !video.paused) void stayAwake(); }, document); // the browser lets go of it when the page is hidden
+
     /* ---------- lock screen and headset buttons ---------- */
     const session = navigator.mediaSession;
     if (session) {
@@ -130,6 +138,7 @@ export function Player({ lecture: given, t, children }: { lecture: Lecture; t: W
     return () => {
       tell();
       off.abort();
+      mayDim();
       video.pause?.(); // nothing goes on playing behind another page
       if (session) session.metadata = null;
     };
