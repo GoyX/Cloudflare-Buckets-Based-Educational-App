@@ -52,18 +52,21 @@ test("the tabs change the page without loading the app again, and back returns t
   await slow.send("Emulation.setCPUThrottlingRate", { rate: 6 });
   await page.route(/_rsc=/, async (route) => { await new Promise((r) => setTimeout(r, 400)); await route.continue(); });
   const shown = () => page.locator('main a[href^="/course/"]').nth(1).waitFor();
-  const atPlace = async (why) => { await shown(); await page.waitForTimeout(500); assert.equal(await page.evaluate(() => scrollY), 600, why); };
+  // Playwright itself scrolls to what it taps, so the place that counts is the one at the moment of the tap.
+  await page.evaluate(() => addEventListener("click", () => { window.left = scrollY; }, { capture: true }));
+  let left;
+  const leave = async (link) => { await link.click(); left = await page.evaluate(() => window.left); assert.ok(left > 450, `${left} is further down than the loading outline is long`); };
+  const atPlace = async (why) => { await shown(); await page.waitForTimeout(500); assert.equal(await page.evaluate(() => scrollY), left, why); };
   await tab(page, "/courses");
   await shown();
   await page.evaluate(() => scrollTo(0, 600));
   await page.waitForTimeout(100);
-  // One that is in view: for any other, Playwright scrolls first, and 600 is no longer the place that was left.
-  await page.locator('main a[href^="/course/"]').nth(3).click();
+  await leave(page.locator('main a[href^="/course/"]').nth(3));
   await page.waitForURL(/\/course\//);
   await page.goBack();
   await page.waitForURL(`${base}/courses`);
   await atPlace("after going back");
-  await tab(page, "/search");
+  await leave(page.locator('.tabbar a[href="/search"]'));
   await page.waitForURL(`${base}/search`);
   await tab(page, "/courses");
   await page.waitForURL(`${base}/courses`);
