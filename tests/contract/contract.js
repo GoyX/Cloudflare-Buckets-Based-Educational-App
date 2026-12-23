@@ -236,3 +236,41 @@ test("pages send the protective headers and are never stored by shared caches", 
     assert.equal(headers.get("x-powered-by"), null);
   }
 });
+
+test("a seventh download at the same time has to wait; one that ends makes room", async () => {
+  const c = await signedIn("student");
+  const like = await db.collection("coursedocuments").findOne({ courseId: idOf("course-accounting"), status: "ready", published: true, locked: false, chapterId: null });
+  const body = Buffer.alloc(24 * 1024 * 1024, "slow ");
+  world.s3.put("files/documents/large.pdf", body);
+  const id = idOf("file-large");
+  await db.collection("coursedocuments").insertOne({ ...like, _id: id, title: "large", originalName: "large.pdf", objectKey: "documents/large.pdf", size: body.length, checksum: crypto.createHash("sha256").update(body).digest("hex"), sortOrder: 99 });
+  const open = async () => { const stop = new AbortController(); const res = await fetch(`${base}/documents/${id}/content`, { headers: { cookie: [...c.jar].map(([k, v]) => `${k}=${v}`).join("; ") }, signal: stop.signal }); return { status: res.status, stop }; };
+  try {
+    const six = await Promise.all(Array.from({ length: 6 }, open));
+    assert.deepEqual(six.map((d) => d.status), [200, 200, 200, 200, 200, 200]);
+    assert.equal((await open()).status, 429);
+    six[0].stop.abort();
+    const next = await eventually(async () => { const d = await open(); if (d.status === 200) return d; d.stop.abort(); return null; });
+    assert.ok(next, "room again");
+    for (const d of [...six.slice(1), next]) d.stop.abort();
+  } finally {
+    await db.collection("coursedocuments").deleteOne({ _id: id });
+  }
+});
+
+test("search knows only what its owner may see", { skip: !NEW }, async () => {
+  const index = async (c) => { const { text } = await c.get("/search/index"); return { text, ...JSON.parse(text) }; };
+  const all = await db.collection("coursedocuments").find().toArray();
+  const [guest, fresh, student] = [await index(client()), await index(await signedIn("fresh")), await index(await signedIn("student"))];
+  const owned = (await db.collection("users").findOne({ _id: idOf("user-student") })).courses.map(String);
+  assert.ok(guest.lectures.length > 10, "titles of lectures are public");
+  for (const nobody of [guest, fresh]) assert.deepEqual(nobody.files, [], "files are for owners only");
+  assert.ok(student.files.length > 0);
+  for (const file of all) {
+    const line = student.files.find((f) => f[3] === String(file._id));
+    if (!owned.includes(String(file.courseId)) || file.published === false || file.status !== "ready") { assert.ok(!line, file.title); assert.ok(!student.text.includes(String(file._id)), file.title); }
+    if (file.locked) assert.ok(!student.text.includes(String(file._id)), "a locked file has no address");
+  }
+  assert.ok(all.some((f) => f.locked) && all.some((f) => f.published === false), "the data has such files");
+  for (const text of [guest.text, fresh.text, student.text]) assert.doesNotMatch(text, /keyHex|objectKey|videoId|@example/);
+});

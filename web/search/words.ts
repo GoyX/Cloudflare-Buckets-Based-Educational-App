@@ -51,3 +51,11 @@ export const near = (a: string, b: string, max: number) => {
   }
   return row[b.length]! <= max;
 };
+
+/** Words a question may contain without being about them: "ما هو", "شلون", "شرح", "how to". They only count when a title has them. */
+const FILLERS = new Set(split("ما ماذا هو هي هل كيف كيفية شلون شنو شنهو ازاي ايه ايش وش وين فين اين لماذا ليش ليه عن في من على الى مع او اريد ابي ابغى عايز عاوز بدي اتعلم تعلم يعني معنى اشرح اشرحلي شرح درس محاضرة دورة كورس فيديو موضوع the a an of to in on for about how what is are do i learn course lesson lecture video"));
+export const isFiller = (word: string) => FILLERS.has(word) || (word.startsWith("ال") && FILLERS.has(word.slice(2)));
+
+/** Letters that sound alike and are often written for each other: "العضام" for "العظام". */
+const SOUNDS: Record<string, string> = { ظ: "ض", ص: "س", ث: "س", ط: "ت", ذ: "ز", غ: "ق" };
+export const sound = (word: string) => word.replace(/[ظصثطذغ]/g, (ch) => SOUNDS[ch]!);
