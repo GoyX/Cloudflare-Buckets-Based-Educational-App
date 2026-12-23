@@ -54,7 +54,8 @@ const learn = async (texts: Map<string, string>) => {
   }
 };
 
-const LEAST = 0.55;
+/** Measured with the real model on tests/search: at 0.50 almost nothing unrelated is shown; at 0.45 nonsense begins to match. */
+const LEAST = 0.5;
 const MOST = 8;
 const asked = new Map<string, Int8Array>();
 /** The keys of what fits the question best, best first. Never fails: search works without it. */

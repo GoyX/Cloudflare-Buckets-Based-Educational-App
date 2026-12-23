@@ -186,9 +186,11 @@ test("pages stay small: scripts, everything together, and the next page", async 
   await cdp.send("Network.setCacheDisabled", { cacheDisabled: false });
   const next = await during(async () => { await tab(page, "/notifications"); await page.waitForURL(`${base}/notifications`); });
   console.log(`# first visit: ${first.all} KB, scripts ${first.js} KB; the next page: ${next.all} KB in ${next.requests} requests`);
-  assert.ok(first.js <= 170, `${first.js} KB of scripts`);
-  assert.ok(first.all <= 365, `${first.all} KB`);
-  assert.ok(next.all <= 40, `${next.all} KB`);
+  // The local Workers runtime packs with gzip; Cloudflare itself uses brotli like the Node host, so there it is about a fifth less.
+  const room = process.env.E2E_APP === "worker" ? 1.25 : 1;
+  assert.ok(first.js <= 170 * room, `${first.js} KB of scripts`);
+  assert.ok(first.all <= 365 * room, `${first.all} KB`);
+  assert.ok(next.all <= 40 * room, `${next.all} KB`);
   await page.context().close();
 });
 
