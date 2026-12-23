@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<%- include("./partials/header.ejs", { pageTitle: 'بيانات: ' + data.account.name }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
+
+  <main id="main" class="wrap">
+    <header class="page-head">
+      <p class="small"><a href="/admin/analytics/users" class="link">الطلاب</a></p>
+      <h1><%= data.account.name %></h1>
+    </header>
+
+    <div class="stack" style="gap:1.25rem">
+      <div class="cluster">
+        <a class="btn btn-sm" href="/admin/analytics/users/<%= data.account.number %>/export">
+          <svg class="i" aria-hidden="true"><use href="#i-download"/></svg>تصدير كل البيانات
+        </a>
+        <a class="btn btn-sm btn-line" href="/admin/manage/<%= data.account.number %>">
+          <svg class="i" aria-hidden="true"><use href="#i-sliders"/></svg>إدارة الطالب
+        </a>
+      </div>
+
+      <section class="panel stack" aria-labelledby="acc-title">
+        <h2 class="panel-title" id="acc-title">الحساب</h2>
+        <dl class="kv kv-tight">
+          <dt>المعرّف</dt><dd class="num"><%= data.account.number %></dd>
+          <dt>البريد</dt><dd dir="ltr" class="small" style="text-align:right"><%= data.account.email %></dd>
+          <dt>حالة البريد</dt><dd><%= data.account.verified ? 'موثّق' : 'غير موثّق' %></dd>
+          <dt>الدور</dt><dd><%= data.account.admin ? 'مشرف' : 'طالب' %></dd>
+          <dt>تاريخ التسجيل</dt><dd><%= fmt.date(data.account.joinedAt) %></dd>
+          <dt>الأجهزة</dt><dd><%= data.account.moreThanOneDevice ? 'يُسمح بأكثر من جهاز' : 'جهاز واحد' %></dd>
+          <dt>إشعارات الهاتف</dt><dd><%= data.account.pushDevices ? 'مفعّلة' : 'غير مفعّلة' %></dd>
+          <dt>آخر يوم نشاط</dt><dd><%= data.activity.lastActiveDay ? fmt.date(data.activity.lastActiveDay) : 'لم يظهر بعد' %></dd>
+        </dl>
+      </section>
+
+      <section class="stats" aria-label="ملخّص النشاط">
+        <div class="stat"><p class="stat-label">أيام النشاط (30 يوماً)</p><p class="stat-value"><%= data.activity.activeDaysLast30 %></p></div>
+        <div class="stat"><p class="stat-label">كل وقت المشاهدة</p><p class="stat-value"><%= fmt.time(data.activity.watchSeconds) %></p></div>
+        <div class="stat"><p class="stat-label">ملفات نزّلها</p><p class="stat-value"><%= data.downloads.length %></p></div>
+      </section>
+
+      <fieldset class="seg range">
+        <legend class="sr-only">الفترة</legend>
+        <% [7, 30, 90].forEach(function (n) { %>
+          <label><input type="radio" name="range" value="<%= n %>" <%= n === 30 ? 'checked' : '' %>><%= n %> يوماً</label>
+        <% }) %>
+      </fieldset>
+      <section class="panel stack" data-measures aria-labelledby="act-title">
+        <h2 class="panel-title" id="act-title">النشاط</h2>
+        <fieldset class="seg seg-small">
+          <legend class="sr-only">ما الذي يُعرض</legend>
+          <% [['watchMinutes', 'دقائق المشاهدة', 'دقيقة', 'دقائق المشاهدة'], ['lectureViews', 'المشاهدات', 'مشاهدة', 'مشاهدات المحاضرات'], ['downloads', 'التنزيلات', 'ملف', 'الملفات المنزّلة']].forEach(function (m, i) { %>
+            <label><input type="radio" name="measure" value="<%= m[0] %>" data-unit="<%= m[2] %>" data-title="<%= m[3] %>" <%= i === 0 ? 'checked' : '' %>><%= m[1] %></label>
+          <% }) %>
+        </fieldset>
+        <div class="chart" data-chart="time" data-activity data-series="watchMinutes" data-unit="دقيقة" data-title="دقائق المشاهدة"></div>
+      </section>
+
+      <section class="panel stack" aria-labelledby="prog-title">
+        <h2 class="panel-title" id="prog-title">التقدّم في الدورات</h2>
+        <% if (!data.courses.length) { %><p class="muted small">غير مشترك في أي دورة.</p><% } %>
+        <% data.courses.forEach(function (c) { %>
+        <details class="chapter">
+          <summary>
+            <span class="grow"><%= c.title %> <% if (!c.enrolled) { %><span class="badge badge-warn">أُزيل اشتراكه</span><% } %></span>
+            <span class="num small faint"><%= c.percent %>%</span>
+            <svg class="i chev" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+          </summary>
+          <ul class="rows chapter-files">
+            <% c.lectures.forEach(function (l) { %>
+            <li>
+              <div class="metric-row">
+                <span class="metric-name"><%= l.title %></span>
+                <span class="small faint"><%= l.views %> فتح · <%= fmt.time(l.watchSeconds) %><% if (l.lastAt) { %> · آخر مرة <%= fmt.when(l.lastAt) %><% } %><% if (l.completedAt) { %> · أكملها <%= fmt.date(l.completedAt) %><% } %></span>
+                <span class="meter" role="img" aria-label="شاهد <%= l.percent %>%"><span style="width:<%= l.percent %>%"></span></span>
+                <span class="small num metric-value"><%= l.percent %>%</span>
+              </div>
+            </li>
+            <% }) %>
+          </ul>
+        </details>
+        <% }) %>
+      </section>
+
+      <section class="panel stack" aria-labelledby="dl-title">
+        <h2 class="panel-title" id="dl-title">التنزيلات</h2>
+        <% if (!data.downloads.length) { %><p class="muted small">لم ينزّل ملفات بعد.</p><% } else { %>
+        <ul class="rows">
+          <% data.downloads.forEach(function (d) { %>
+          <li><div class="grow" style="min-width:0"><p class="metric-name"><%= d.title %></p><p class="small faint"><%= d.course %> · آخر مرة <%= fmt.when(d.lastAt) %></p></div><span class="small num">×<%= d.count %></span></li>
+          <% }) %>
+        </ul>
+        <% } %>
+      </section>
+
+      <section class="panel stack" aria-labelledby="ses-title">
+        <h2 class="panel-title" id="ses-title">الأجهزة وتسجيل الدخول</h2>
+        <h3 class="small muted">جلسات مفتوحة الآن</h3>
+        <% if (!data.sessions.length) { %><p class="muted small">لا توجد.</p><% } else { %>
+        <ul class="rows">
+          <% data.sessions.forEach(function (s) { %>
+          <li><div><p class="small"><%= fmt.device(s.userAgent) %> · <span class="mono"><%= s.ip || '—' %></span></p><p class="small faint">آخر نشاط <%= fmt.when(s.lastSeenAt) %></p></div></li>
+          <% }) %>
+        </ul>
+        <% } %>
+        <h3 class="small muted">عمليات الدخول (آخر 6 أشهر)</h3>
+        <% if (!data.signIns.length) { %><p class="muted small">لا توجد منذ تشغيل التحليلات.</p><% } else { %>
+        <ul class="rows">
+          <% data.signIns.forEach(function (s) { %>
+          <li><span class="small"><%= fmt.when(s.at) %></span><span class="small faint"><%= fmt.device(s.userAgent) %> · <span class="mono"><%= s.ip || '—' %></span></span></li>
+          <% }) %>
+        </ul>
+        <% } %>
+      </section>
+
+      <section class="panel stack" aria-labelledby="sup-title">
+        <h2 class="panel-title" id="sup-title">رسائل الدعم</h2>
+        <% if (!data.supportReports.length) { %><p class="muted small">لم يرسل أي رسالة.</p><% } else { %>
+        <ul class="rows">
+          <% data.supportReports.forEach(function (t) { %>
+          <li><a class="link grow" href="/admin/support/<%= t.id %>"><%= t.issue %></a><span class="small faint"><%= t.status === 'resolved' ? 'محلولة' : 'مفتوحة' %> · <%= fmt.date(t.at) %></span></li>
+          <% }) %>
+        </ul>
+        <% } %>
+      </section>
+
+      <section class="panel stack" aria-labelledby="no-title">
+        <h2 class="panel-title" id="no-title">الإشعارات المرسلة إليه</h2>
+        <% if (!data.notifications.length) { %><p class="muted small">لا توجد.</p><% } else { %>
+        <ul class="rows">
+          <% data.notifications.forEach(function (n) { %>
+          <li><div class="grow" style="min-width:0"><p class="small"><%= ({ files: 'ملفات جديدة', lecture: 'محاضرة جديدة', status: 'حالة التطبيق', support: 'رد على الدعم' })[n.kind] || n.kind %><% if (n.about) { %> · <%= n.about %><% } %></p><p class="small faint"><%= n.detail %></p></div><span class="small faint"><%= n.readAt ? 'قرأه ' + fmt.date(n.readAt) : 'لم يقرأه' %></span></li>
+          <% }) %>
+        </ul>
+        <% } %>
+      </section>
+    </div>
+  </main>
+
+  <script type="application/json" id="analytics-data"><%- embed({ activity: data.activity }) %></script>
+  <script src="<%= asset('/js/charts.js') %>"></script>
+</body>
+</html>

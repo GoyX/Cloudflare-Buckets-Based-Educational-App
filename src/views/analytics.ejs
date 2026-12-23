@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<%- include("./partials/header.ejs", { pageTitle: 'التحليلات' }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
+
+  <main id="main" class="wrap">
+    <header class="page-head">
+      <p class="small"><a href="/dashboard" class="link">لوحة التحكم</a></p>
+      <h1>التحليلات</h1>
+    </header>
+    <%- include("./partials/analyticsNav.ejs", { active: 'overview' }) %>
+
+    <div class="stack" style="gap:1.25rem">
+      <fieldset class="seg range">
+        <legend class="sr-only">الفترة</legend>
+        <% [7, 30, 90].forEach(function (n) { %>
+          <label><input type="radio" name="range" value="<%= n %>" <%= n === 30 ? 'checked' : '' %>><%= n %> يوماً</label>
+        <% }) %>
+      </fieldset>
+
+      <section class="stats" aria-label="ملخّص الفترة" aria-live="polite">
+        <% [['active', 'طلاب نشطون'], ['watchSeconds', 'وقت المشاهدة'], ['lectureViews', 'مشاهدات المحاضرات'], ['courseViews', 'زيارات صفحات الدورات'], ['downloads', 'ملفات نُزّلت'], ['signups', 'طلاب جدد']].forEach(function (s) { %>
+          <div class="stat">
+            <p class="stat-label"><%= s[1] %></p>
+            <p class="stat-value" data-total="<%= s[0] %>"><%= s[0] === 'watchSeconds' ? fmt.time(data.totals[30][s[0]]) : data.totals[30][s[0]] %></p>
+            <p class="stat-change" data-change="<%= s[0] %>"></p>
+          </div>
+        <% }) %>
+      </section>
+
+      <section class="panel stack" data-measures aria-labelledby="trend-title">
+        <h2 class="panel-title" id="trend-title">يوماً بيوم</h2>
+        <fieldset class="seg seg-small">
+          <legend class="sr-only">ما الذي يُعرض</legend>
+          <% [['active', 'النشطون', 'طالب', 'الطلاب النشطون'], ['watchMinutes', 'دقائق المشاهدة', 'دقيقة', 'دقائق المشاهدة'], ['lectureViews', 'المشاهدات', 'مشاهدة', 'مشاهدات المحاضرات'], ['downloads', 'التنزيلات', 'ملف', 'الملفات المنزّلة'], ['signups', 'الجدد', 'طالب', 'الطلاب الجدد']].forEach(function (m, i) { %>
+            <label><input type="radio" name="measure" value="<%= m[0] %>" data-unit="<%= m[2] %>" data-title="<%= m[3] %>" <%= i === 0 ? 'checked' : '' %>><%= m[1] %></label>
+          <% }) %>
+        </fieldset>
+        <div class="chart" data-chart="time" data-series="active" data-unit="طالب" data-title="الطلاب النشطون"></div>
+      </section>
+
+      <section class="panel stack" aria-labelledby="courses-title">
+        <div class="between">
+          <h2 class="panel-title" id="courses-title">الدورات</h2>
+          <span class="small faint">النشاط لآخر 30 يوماً</span>
+        </div>
+        <% if (!data.courses.length) { %>
+          <p class="muted small">لا توجد دورات بعد.</p>
+        <% } else { %>
+          <ul class="rows">
+            <% data.courses.forEach(function (c) { %>
+            <li>
+              <a class="metric-row" href="/admin/analytics/courses/<%= c.id %>">
+                <span class="metric-name"><%= c.title %></span>
+                <span class="small faint"><%= c.enrolled %> مشترك · <%= c.active %> نشط · <%= fmt.time(c.watchSeconds) %> · أكمل <%= c.finished %></span>
+                <span class="meter" role="img" aria-label="متوسط التقدّم <%= c.avgPercent %>%"><span style="width:<%= c.avgPercent %>%"></span></span>
+                <span class="small num metric-value"><%= c.avgPercent %>%</span>
+              </a>
+            </li>
+            <% }) %>
+          </ul>
+          <p class="small faint">الشريط: متوسط ما شاهده المشتركون من الدورة.</p>
+        <% } %>
+      </section>
+
+      <p class="small faint">تُحسب الأرقام من يوم تشغيل التحليلات، ولا تشمل تصفّح المشرفين.</p>
+    </div>
+  </main>
+
+  <script type="application/json" id="analytics-data"><%- embed(data) %></script>
+  <script src="<%= asset('/js/charts.js') %>"></script>
+</body>
+</html>

@@ -264,6 +264,16 @@ app.use((req, res, next) => {
 
 app.use(counter.count);
 
+// A signed-in student who opened a page was active today (analytics).
+app.use((req, res, next) => {
+  res.on("finish", () => {
+    if (req.method === "GET" && res.statusCode === 200 && req.user && String(res.getHeader("content-type")).startsWith("text/html")) {
+      require("./utils/analytics.js").present(req.user);
+    }
+  });
+  next();
+});
+
 app.use(routes);
 
 app.use((req, res) => {

@@ -36,6 +36,11 @@ function setup(extraEnv = {}) {
     CourseDocument: new FakeModel("CourseDocument", { uniqueTogether: [["videoId", "slot"]], timestamps: true }),
     Notification: new FakeModel("Notification", { timestamps: true }),
     PushSubscription: new FakeModel("PushSubscription", { unique: ["endpoint"], timestamps: true }),
+    ActivityDay: new FakeModel("ActivityDay"),
+    LectureProgress: new FakeModel("LectureProgress"),
+    FileDownload: new FakeModel("FileDownload"),
+    SignIn: new FakeModel("SignIn"),
+    AdminAction: new FakeModel("AdminAction"),
   };
   const inject = (rel, exportsObj) => {
     const file = require.resolve(path.join(SRC, rel));
@@ -53,6 +58,11 @@ function setup(extraEnv = {}) {
   inject("models/courseDocument.js", models.CourseDocument);
   inject("models/notification.js", models.Notification);
   inject("models/pushSubscription.js", models.PushSubscription);
+  inject("models/activityDay.js", models.ActivityDay);
+  inject("models/lectureProgress.js", models.LectureProgress);
+  inject("models/fileDownload.js", models.FileDownload);
+  inject("models/signIn.js", models.SignIn);
+  inject("models/adminAction.js", models.AdminAction);
   inject("utils/db.js", async () => ({}));
 
   const mailer = require(path.join(SRC, "utils/nodemailer.js"));

@@ -17,6 +17,7 @@
          data-course-title="<%= course.title %>"
          <% if (currentVideo) { %>
          data-video-id="<%= currentVideo.videoId %>"
+         data-lecture-id="<%= currentVideo._id %>"
          data-title="<%= currentVideo.title %>"
          <% } %>
          <% if (nextVideo) { %>

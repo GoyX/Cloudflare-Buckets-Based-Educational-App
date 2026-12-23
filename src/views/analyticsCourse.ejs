@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<%- include("./partials/header.ejs", { pageTitle: 'تحليلات: ' + data.course.title }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
+
+  <main id="main" class="wrap">
+    <header class="page-head">
+      <p class="small"><a href="/admin/analytics" class="link">التحليلات</a></p>
+      <h1><%= data.course.title %></h1>
+    </header>
+
+    <div class="stack" style="gap:1.25rem">
+      <section class="panel stack" aria-labelledby="funnel-title">
+        <div class="between">
+          <h2 class="panel-title" id="funnel-title">تقدّم المشتركين</h2>
+          <span class="badge badge-brand">متوسط التقدّم <span class="num"><%= data.avgPercent %>%</span></span>
+        </div>
+        <ul class="bars">
+          <% [['enrolled', 'اشتركوا'], ['started', 'بدأوا المشاهدة'], ['halfway', 'وصلوا إلى النصف'], ['finished', 'أكملوا الدورة']].forEach(function (s) { %>
+          <li>
+            <span><%= s[1] %></span>
+            <span class="meter"><span style="width:<%= data.funnel.enrolled ? Math.round(data.funnel[s[0]] / data.funnel.enrolled * 100) : 0 %>%"></span></span>
+            <span class="num small"><%= data.funnel[s[0]] %></span>
+          </li>
+          <% }) %>
+        </ul>
+      </section>
+
+      <fieldset class="seg range">
+        <legend class="sr-only">الفترة</legend>
+        <% [7, 30, 90].forEach(function (n) { %>
+          <label><input type="radio" name="range" value="<%= n %>" <%= n === 30 ? 'checked' : '' %>><%= n %> يوماً</label>
+        <% }) %>
+      </fieldset>
+
+      <section class="panel stack" data-measures aria-labelledby="trend-title">
+        <h2 class="panel-title" id="trend-title">يوماً بيوم</h2>
+        <fieldset class="seg seg-small">
+          <legend class="sr-only">ما الذي يُعرض</legend>
+          <% [['watchMinutes', 'دقائق المشاهدة', 'دقيقة', 'دقائق المشاهدة'], ['lectureViews', 'المشاهدات', 'مشاهدة', 'مشاهدات المحاضرات'], ['courseViews', 'زيارات الصفحة', 'زيارة', 'زيارات صفحة الدورة'], ['downloads', 'التنزيلات', 'ملف', 'الملفات المنزّلة'], ['active', 'النشطون', 'طالب', 'الطلاب النشطون']].forEach(function (m, i) { %>
+            <label><input type="radio" name="measure" value="<%= m[0] %>" data-unit="<%= m[2] %>" data-title="<%= m[3] %>" <%= i === 0 ? 'checked' : '' %>><%= m[1] %></label>
+          <% }) %>
+        </fieldset>
+        <div class="chart" data-chart="time" data-series="watchMinutes" data-unit="دقيقة" data-title="دقائق المشاهدة"></div>
+      </section>
+
+      <section class="panel stack" aria-labelledby="lectures-title">
+        <h2 class="panel-title" id="lectures-title">المحاضرات</h2>
+        <% if (!data.lectures.length) { %>
+          <p class="muted small">لا توجد محاضرات في هذه الدورة.</p>
+        <% } else { %>
+          <ul class="rows">
+            <% data.lectures.forEach(function (l) { %>
+            <li>
+              <a class="metric-row" href="/admin/analytics/courses/<%= data.course.id %>/lectures/<%= l.id %>">
+                <span class="metric-name"><%= l.title %></span>
+                <span class="small faint"><%= l.chapter %> · <%= l.viewers %> مشاهد · أكملها <%= l.completed %> · <%= fmt.time(l.watchSeconds) %></span>
+                <span class="meter" role="img" aria-label="متوسط المشاهدة <%= l.avgPercent %>%"><span style="width:<%= l.avgPercent %>%"></span></span>
+                <span class="small num metric-value"><%= l.avgPercent %>%</span>
+              </a>
+            </li>
+            <% }) %>
+          </ul>
+          <p class="small faint">الشريط: متوسط الجزء الذي شاهده كل من فتح المحاضرة. افتح المحاضرة لترى أين يغادرون.</p>
+        <% } %>
+      </section>
+
+      <section class="panel stack" aria-labelledby="files-title">
+        <h2 class="panel-title" id="files-title">الملفات</h2>
+        <% if (!data.files.length) { %>
+          <p class="muted small">لا توجد ملفات.</p>
+        <% } else { %>
+          <ul class="rows">
+            <% data.files.forEach(function (f) { %>
+            <li>
+              <div class="grow" style="min-width:0">
+                <p class="metric-name"><%= f.title %></p>
+                <p class="small faint">رفعه <%= f.uploadedBy %> · <%= fmt.date(f.at) %></p>
+              </div>
+              <span class="small"><span class="num"><%= f.downloads %></span> تنزيل · <span class="num"><%= f.students %></span> طالب</span>
+            </li>
+            <% }) %>
+          </ul>
+        <% } %>
+      </section>
+    </div>
+  </main>
+
+  <script type="application/json" id="analytics-data"><%- embed(data) %></script>
+  <script src="<%= asset('/js/charts.js') %>"></script>
+</body>
+</html>

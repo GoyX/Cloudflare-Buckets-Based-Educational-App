@@ -10,6 +10,7 @@ const SupportTicket = require("../models/supportTicket.js");
 const logger = require("../utils/logger.js");
 const { deleteThumbnail } = require("../utils/storageEngine.js");
 const notifications = require("../utils/notifications.js");
+const analytics = require("../utils/analytics.js");
 const documents = require("../utils/documentStore.js");
 const actor = (req) => (req.user && req.user.data) || "unknown";
 
@@ -122,6 +123,7 @@ const appStatusPOST = async (req, res) => {
 
     if (action === "clear") {
       await appStatus.save({ active: false });
+      analytics.adminDid(req.user.data, "status_cleared");
       return res.redirect("/dashboard?status=cleared#app-status");
     }
 
@@ -142,6 +144,7 @@ const appStatusPOST = async (req, res) => {
     const saved = await appStatus.save({ active: true, level, message });
     if (!before.active || before.message !== saved.message || before.level !== saved.level) {
       notifications.statusPublished({ message: saved.message, actorEmail: req.user.data });
+      analytics.adminDid(req.user.data, "status_published", { target: saved.message });
     }
     return res.redirect("/dashboard?status=published#app-status");
   } catch (error) {
@@ -279,6 +282,7 @@ const addCoursePOST = async (req, res) => {
     });
 
     await Course.create(newCourse);
+    analytics.adminDid(req.user.data, "course_created", { target: title, courseId: newCourse._id });
     logger.audit("admin.course_created", { requestId: req.id, admin: actor(req), videos: videoTitle.length, outcome: "success" });
     res.locals.created = {
       courseId: String(newCourse._id),
@@ -347,7 +351,7 @@ const deleteCoursePOST = async (req, res) => {
       });
     }
 
-    const deleted = await Course.findByIdAndDelete(courseId, { projection: "thumbnail" }).lean();
+    const deleted = await Course.findByIdAndDelete(courseId, { projection: "thumbnail title" }).lean();
     await User.updateMany(
       { courses: courseId },
       { $pull: { courses: new mongoose.Types.ObjectId(courseId) } },
@@ -357,6 +361,8 @@ const deleteCoursePOST = async (req, res) => {
       // A failure here must not fail the deletion: the hourly cleanup finds orphaned documents.
       await documents.purge({ courseId }).catch((err) => logger.warn("documents.purge_failed", { courseId, err }));
       notifications.courseDeleted(courseId);
+      analytics.adminDid(req.user.data, "course_deleted", { target: deleted.title });
+      analytics.purgeCourse(courseId);
     }
     logger.audit("admin.course_deleted", { requestId: req.id, admin: actor(req), courseId, outcome: deleted ? "success" : "not_found" });
 
@@ -469,10 +475,16 @@ const userManagePOST = async (req, res) => {
       }
       // count a student only when enrolment really changed
       const r = await User.updateOne({ _id: targetUser._id, courses: { $ne: courseObjectId } }, { $addToSet: { courses: courseObjectId } });
-      if (r.modifiedCount === 1) await Course.updateOne({ _id: courseObjectId }, { $inc: { students: 1 } });
+      if (r.modifiedCount === 1) {
+        await Course.updateOne({ _id: courseObjectId }, { $inc: { students: 1 } });
+        analytics.adminDid(req.user.data, "enrolled", { target: targetUser.userName, courseId: courseObjectId });
+      }
     } else if (action === "remove") {
       const r = await User.updateOne({ _id: targetUser._id, courses: courseObjectId }, { $pull: { courses: courseObjectId } });
-      if (r.modifiedCount === 1) await Course.updateOne({ _id: courseObjectId, students: { $gt: 0 } }, { $inc: { students: -1 } });
+      if (r.modifiedCount === 1) {
+        await Course.updateOne({ _id: courseObjectId, students: { $gt: 0 } }, { $inc: { students: -1 } });
+        analytics.adminDid(req.user.data, "unenrolled", { target: targetUser.userName, courseId: courseObjectId });
+      }
     }
     logger.audit("admin.enrolment_changed", { requestId: req.id, admin: actor(req), action, targetRef: String(targetUser._id), courseId, outcome: "success" });
 
@@ -513,6 +525,7 @@ const toggleSessionExemptPOST = async (req, res) => {
     }
 
     await User.updateOne({ _id: targetUser._id }, { $set: { sessionLimitExempt: !targetUser.sessionLimitExempt } });
+    analytics.adminDid(req.user.data, targetUser.sessionLimitExempt ? "device_limit_on" : "device_limit_off", { target: targetUser.userName });
     logger.audit("admin.session_exempt_toggled", { requestId: req.id, admin: actor(req), targetRef: String(targetUser._id), outcome: "success" });
 
     return res.redirect(`/admin/manage/${userId}`);
@@ -540,12 +553,13 @@ const revokeSessionPOST = async (req, res) => {
     }
 
     const { userId, sessionId } = req.params;
-    const target = await User.findOne({ userId: Number(userId) }, "_id").lean();
+    const target = await User.findOne({ userId: Number(userId) }, "_id userName").lean();
     const owned = target ? await sessionManager.getActiveSessions(target._id) : [];
     if (!owned.some((s) => s.sessionId === sessionId)) {
       return res.status(404).render("error", { error: "الجلسة غير موجودة", back: `/admin/manage/${userId}`, user: req.user });
     }
     await sessionManager.revokeSession(sessionId);
+    analytics.adminDid(req.user.data, "session_ended", { target: target.userName });
     logger.audit("admin.session_revoked", { requestId: req.id, admin: actor(req), targetRef: String(target._id), outcome: "success" });
 
     return res.redirect(`/admin/manage/${userId}`);

@@ -1,6 +1,7 @@
 const connectDB = require("../utils/db.js");
 const Block = require("../models/block.js");
 const User = require("../models/user.js");
+const analytics = require("../utils/analytics.js");
 const sessionManager = require("../utils/sessionManager.js");
 const logger = require("../utils/logger.js");
 
@@ -83,6 +84,7 @@ const blockPOST = async (req, res) => {
     // A new block must take effect immediately, so drop cached sessions.
     sessionManager.invalidateAllSessions();
     logger.audit("admin.block_changed", { requestId: req.id, admin: (req.user && req.user.data) || "unknown", outcome: "success" });
+    analytics.adminDid(req.user.data, "blocked", { target: `${type}: ${value.trim()}` });
 
     return res.redirect("/admin/security");
   } catch (error) {
@@ -109,7 +111,8 @@ const unblockPOST = async (req, res) => {
     }
 
     const { blockId } = req.params;
-    await Block.findByIdAndDelete(blockId);
+    const unblocked = await Block.findByIdAndDelete(blockId);
+    if (unblocked) analytics.adminDid(req.user.data, "unblocked", { target: `${unblocked.type}: ${unblocked.value}` });
 
     return res.redirect("/admin/security");
   } catch (error) {

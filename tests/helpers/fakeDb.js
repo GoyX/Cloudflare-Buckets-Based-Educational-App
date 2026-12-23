@@ -22,6 +22,8 @@ const opMatch = (values, cond) => {
     return Object.entries(cond).every(([op, arg]) => {
       if (op === "$ne") return !values.some((v) => same(v, arg));
       if (op === "$lt") return values.some((v) => v != null && v < arg);
+      if (op === "$gte") return values.some((v) => v != null && v >= arg);
+      if (op === "$lte") return values.some((v) => v != null && v <= arg);
       if (op === "$exists") return values.some((v) => v !== undefined) === arg;
       if (op === "$gt") return values.some((v) => v != null && v > arg);
       if (op === "$in") return values.some((v) => arg.some((a) => same(v, a)));
@@ -142,7 +144,12 @@ class FakeModel {
         delete update[op][k];
       }
     }
-    for (const [k, v] of Object.entries(update.$inc || {})) doc[k] = (doc[k] || 0) + v;
+    for (const [k, v] of Object.entries(update.$inc || {})) {
+      // "b.7" increments a key inside a sub-document, creating it as MongoDB does.
+      const parts = k.split(".");
+      const holder = parts.slice(0, -1).reduce((h, part) => (h[part] ||= {}), doc);
+      holder[parts.at(-1)] = (holder[parts.at(-1)] || 0) + v;
+    }
     for (const [k, v] of Object.entries(update.$addToSet || {})) { doc[k] = doc[k] || []; if (!doc[k].some((x) => same(x, v))) doc[k].push(v); }
     for (const [k, v] of Object.entries(update.$pull || {})) doc[k] = (doc[k] || []).filter((x) => (v && typeof v === "object" && !(v instanceof ObjectId) ? !Object.entries(v).every(([kk, vv]) => same(x[kk], vv)) : !same(x, v)));
     for (const [k, v] of Object.entries(update.$push || {})) {
@@ -156,7 +163,7 @@ class FakeModel {
     let doc = this._find(filter)[0];
     let upserted = 0;
     if (!doc && opts.upsert) {
-      doc = { _id: new ObjectId(), ...Object.fromEntries(Object.entries(filter).filter(([k]) => !k.includes(".") && !k.startsWith("$"))) };
+      doc = { _id: new ObjectId(), ...Object.fromEntries(Object.entries(filter).filter(([k]) => !k.includes(".") && !k.startsWith("$"))), ...clone(update.$setOnInsert || {}) };
       this.docs.push(doc); upserted = 1;
     }
     if (!doc) return { matchedCount: 0, modifiedCount: 0 };
@@ -174,6 +181,7 @@ class FakeModel {
       if (!d && opts.upsert) {
         d = { _id: new ObjectId(), ...Object.fromEntries(Object.entries(filter).filter(([k]) => !k.includes(".") && !k.startsWith("$"))) };
         for (const field of this.unique) if (update.$set && update.$set[field] !== undefined && this.docs.some((x) => same(x[field], update.$set[field]))) throw Object.assign(new Error("E11000"), { code: 11000 });
+        Object.assign(d, clone(update.$setOnInsert || {}));
         this.docs.push(d); created = true;
       }
       if (!d) return null;
