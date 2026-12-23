@@ -2,10 +2,24 @@
 import { text, type Lang } from "@/text";
 import { fill } from "@/text/fill";
 import { env } from "./env";
+import { log } from "./log";
+import { sendBySmtp } from "./smtp";
 
 const html = (value: string) => value.replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`);
 
-export const sendMail = async (message: { to: string | string[]; subject: string; text: string; html?: string }) => {
+type Message = { to: string | string[]; subject: string; text: string; html?: string };
+/** Through the Gmail account when there is one; should it fail (Google allows about 500 a day), the message still goes out by Resend. */
+export const sendMail = async (message: Message) => {
+  const { gmail, mail } = env();
+  if (!gmail.user || !gmail.password) return byResend(message);
+  try {
+    await sendBySmtp({ ...gmail, name: mail.from.split("<")[0]!.trim() || "OHS Academy" }, { ...message, to: [message.to].flat() });
+  } catch (err) {
+    log.warn("mail.gmail_failed", { err });
+    await byResend(message);
+  }
+};
+const byResend = async (message: Message) => {
   const { key, from, url } = env().mail;
   const response = await fetch(`${url}/emails`, {
     method: "POST",

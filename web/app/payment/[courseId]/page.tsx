@@ -1,9 +1,8 @@
 import { Name } from "@/ui/name";
 import type { Metadata } from "next";
-import { notFound, redirect } from "next/navigation";
-import { cache } from "react";
 import { iHavePaid } from "@/app/actions";
-import { get, words } from "@/server/page";
+import { words } from "@/server/page";
+import { load } from "./load";
 import { CopyId } from "@/ui/copy";
 import { Send } from "@/ui/form";
 import { Go } from "@/ui/go";
@@ -11,11 +10,6 @@ import { Icon } from "@/ui/icon";
 import { Cover, Notice } from "@/ui/parts";
 
 type Props = { params: Promise<{ courseId: string }> };
-const load = cache(async (id: string) => {
-  await get("mustBeSignedIn");
-  const found = (await get("payment", id)) ?? notFound();
-  return "redirect" in found ? redirect(found.redirect!) : found;
-});
 export const generateMetadata = async ({ params }: Props): Promise<Metadata> => { await load((await params).courseId); return { title: (await words()).t.payment.title }; };
 export default async function Page({ params }: Props) {
   const [course, { t }] = await Promise.all([load((await params).courseId), words()]);

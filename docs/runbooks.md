@@ -58,3 +58,9 @@ Then look through the admin history for things nobody remembers doing.
 
 ## Every three months
 Restore the latest copy into an empty database and look at it. A copy that was never restored is a hope, not a backup.
+
+## E-mails do not arrive
+1. Resend → Emails: "bounced" with `550-5.7.1 ... very low reputation of the sending domain` means Gmail refuses the domain. It recovers only slowly, and
+   only while no program signs up with strangers' addresses: check that `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET` are set.
+2. To reach Gmail at once: set `GMAIL_USER` and `GMAIL_APP_PASSWORD` (see `deploy.md`). The log says `mail.gmail_failed` when Google refuses that sign-in.
+3. For one student: dashboard → the student → confirm the address by hand, or (super admin) make a link for a new password. Pass it on only to that student.

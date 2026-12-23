@@ -30,7 +30,7 @@ const asRequest = (req: IncomingMessage, res: ServerResponse) => {
   // The body is handed over only if one of our own endpoints reads it; Next.js reads the original.
   return { headers, signal: gone.signal };
 };
-const OWN_BODY = /^\/(api\/vitals|csp-report|analytics\/watch|search\/miss|notifications\/(un)?subscribe|admin\/videos\/upload-urls|admin\/documents\/)/;
+const OWN_BODY = /^\/(api\/vitals|csp-report|analytics\/watch|search\/miss|news\/seen|notifications\/(un)?subscribe|admin\/videos\/upload-urls|admin\/documents\/)/;
 const reply = async (response: Response, res: ServerResponse) => {
   res.statusCode = response.status;
   response.headers.forEach((value, name) => { if (name !== "set-cookie") res.setHeader(name, value); });

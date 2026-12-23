@@ -5,7 +5,10 @@ import { type ReactNode, createContext, useCallback, useContext, useEffect, useM
 import type { AdminFile, Rules } from "@/server/core/admin/files";
 import type { AdminText } from "@/text/admin";
 import { bytes, fill } from "@/text/fill";
+import { sure } from "../dialog";
 import { Icon, type IconName } from "../icon";
+import { Menu, MenuItem } from "../menu";
+import { working } from "../working";
 import { type Batch, expand, extension, isZip } from "./unzip";
 import { type Place, type Upload, again, api, chosen, giveUp, placeKey, send, uploads } from "./uploads";
 
@@ -16,7 +19,7 @@ const ltr = (text: string) => `\u2066${text}\u2069`;
 const size = (n: number) => ltr(bytes(n));
 export const accepts = (rules: Rules, zip = true) => [...rules.extensions, ...(rules.zip && zip ? ["zip"] : [])].map((e) => `.${e}`).join(",");
 
-interface Desk { data: Data | null; failed: string; t: T; errors: AdminText["fileFaults"]; reload: () => Promise<void>; change: (key: string, work: () => Promise<unknown>) => Promise<void>; add: (place: Place, files: File[], replaces?: AdminFile) => Promise<void>; problems: Record<string, string>; good: Record<string, string>; opening: Record<string, boolean>; hidden: Set<string>; setHidden: (key: string, hidden: boolean) => void; ongoing: readonly Upload[] }
+interface Desk { data: Data | null; failed: string; t: T; errors: AdminText["fileFaults"]; reload: () => Promise<void>; change: (key: string, work: () => Promise<unknown>) => Promise<void>; expect: (id: string, values: Partial<AdminFile>) => void; add: (place: Place, files: File[], replaces?: AdminFile) => Promise<void>; problems: Record<string, string>; good: Record<string, string>; opening: Record<string, boolean>; hidden: Set<string>; setHidden: (key: string, hidden: boolean) => void; ongoing: readonly Upload[] }
 const DeskContext = createContext<Desk | null>(null);
 export const useFiles = () => useContext(DeskContext)!;
 
@@ -39,11 +42,16 @@ export function FileDesk({ courseId, t, errors, children }: { courseId: string; 
     const focus = document.activeElement?.id;
     setProblems((p) => ({ ...p, [key]: "" }));
     setGood((g) => ({ ...g, [key]: "" }));
-    try { await work(); } catch (error) { setProblems((p) => ({ ...p, [key]: (error as Error).message })); }
-    await reload();
+    await working.during((async () => {
+      try { await work(); } catch (error) { setProblems((p) => ({ ...p, [key]: (error as Error).message })); }
+      await reload();
+    })());
     // Moving a row can drop the focus: someone using the keyboard continues where they were.
     requestAnimationFrame(() => { if (focus && document.activeElement === document.body) document.getElementById(focus)?.focus(); });
   }, [reload]);
+
+  /** Shown at once; the list that comes back with the answer corrects it if the server refused. */
+  const expect = useCallback((id: string, values: Partial<AdminFile>) => setData((d) => d && { ...d, files: d.files.map((f) => (f.id === id ? { ...f, ...values } : f)) }), []);
 
   const add = useCallback(async (place: Place, files: File[], replaces?: AdminFile) => {
     const now = latest.current;
@@ -73,7 +81,7 @@ export function FileDesk({ courseId, t, errors, children }: { courseId: string; 
         const wrong = !rules.extensions.includes(extension(file.name)) ? errors.badType : !file.size ? errors.empty : file.size > rules.maxBytes ? fill(errors.tooBig, { max: bytes(rules.maxBytes) }) : !replaces && place.lectureId && used >= rules.maxPerLecture ? fill(errors.lectureFull, { max: rules.maxPerLecture }) : null;
         if (wrong) { skipped.push(`${file.name}: ${wrong}`); continue; }
         const twin = !replaces && here.find((f) => f.originalName === file.name && f.size === file.size);
-        if (twin && !window.confirm(fill(t.twin, { title: twin.title, name: file.name }))) continue;
+        if (twin && !(await sure({ title: fill(t.twin, { title: twin.title, name: file.name }), yes: t.anyway, danger: false }))) continue;
         used++;
         send(place, file, t, { replaces, published: !hidden.has(key) });
       }
@@ -100,23 +108,23 @@ export function FileDesk({ courseId, t, errors, children }: { courseId: string; 
     return () => { window.removeEventListener("dragover", keep); window.removeEventListener("drop", keep); };
   }, []);
   const setHidden = useCallback((key: string, off: boolean) => setHiddenSet((all) => { const next = new Set(all); if (off) next.add(key); else next.delete(key); return next; }), []);
-  const desk = useMemo(() => ({ data, failed, t, errors, reload, change, add, problems, good, opening, hidden, setHidden, ongoing }), [data, failed, t, errors, reload, change, add, problems, good, opening, hidden, setHidden, ongoing]);
+  const desk = useMemo(() => ({ data, failed, t, errors, reload, change, expect, add, problems, good, opening, hidden, setHidden, ongoing }), [data, failed, t, errors, reload, change, expect, add, problems, good, opening, hidden, setHidden, ongoing]);
   return <DeskContext value={desk}>{children}<p className="sr-only" role="status" aria-live="polite">{spoken}</p></DeskContext>;
 }
 
 const Tool = ({ icon, label, id, danger, pressed, disabled, onClick }: { icon: IconName; label: string; id?: string; danger?: boolean; pressed?: boolean; disabled?: boolean; onClick: () => void }) => <button type="button" id={id} className={danger ? "doc-tool is-danger" : "doc-tool"} aria-label={label} title={label} aria-pressed={pressed} disabled={disabled} onClick={onClick}><Icon name={icon} /></button>;
 
 function Row({ file, list, at, place, pick }: { file: AdminFile; list: AdminFile[]; at: number; place: Place; pick: (replaces: AdminFile) => void }) {
-  const { t, change } = useFiles();
+  const { t, change, expect } = useFiles();
   const [editing, setEditing] = useState(false);
   const key = placeKey(place);
   const named = (text: string) => fill(text, { title: file.title });
-  const update = (values: object) => change(key, () => api(`${file.id}/update`, t, { revision: file.revision, ...values }));
+  const update = (values: Partial<AdminFile>) => { expect(file.id, values); return change(key, () => api(`${file.id}/update`, t, { revision: file.revision, ...values })); };
   const move = (by: number) => { const ids = list.map((f) => f.id); ids.splice(at + by, 0, ...ids.splice(at, 1)); void change(key, () => api("reorder", t, { ...place, ids })); };
-  const save = (event: React.FormEvent<HTMLFormElement>) => { event.preventDefault(); const form = new FormData(event.currentTarget); setEditing(false); void update({ title: form.get("title"), description: form.get("description") }); };
+  const save = (event: React.FormEvent<HTMLFormElement>) => { event.preventDefault(); const form = new FormData(event.currentTarget); setEditing(false); void update({ title: String(form.get("title")), description: String(form.get("description")) }); };
   const ready = file.status === "ready";
   return (
-    <li className="doc doc-admin">
+    <li className="doc doc-admin has-menu">
       <span className="doc-icon" data-kind={file.kind}><Icon name={file.kind === "file" ? "file" : (`file-${file.kind}` as IconName)} size="lg" /></span>
       <div className="doc-text">
         <p className="doc-title"><Name>{file.title}</Name></p>
@@ -124,20 +132,20 @@ function Row({ file, list, at, place, pick }: { file: AdminFile; list: AdminFile
         {file.description && <p className="doc-desc"><Name>{file.description}</Name></p>}
         {(!ready || !file.published || file.locked) && <p className="doc-flags">{!ready && <span className="badge badge-warn"><Icon name="alert" size="sm" />{file.status === "processing" ? t.processing : t.unfinished}</span>}{!file.published && <span className="badge"><Icon name="eye-off" size="sm" />{t.hidden}</span>}{file.locked && <span className="badge badge-warn"><Icon name="lock" size="sm" />{t.locked}</span>}</p>}
       </div>
-      <div className="doc-tools">
+      <Menu label={named(t.actions)} id={`${file.id}-menu`}>
         {ready && (
           <>
-            <Tool id={`${file.id}-up`} icon="arrow-up" label={named(t.up)} disabled={at === 0} onClick={() => move(-1)} />
-            <Tool id={`${file.id}-down`} icon="arrow-down" label={named(t.down)} disabled={at === list.length - 1} onClick={() => move(1)} />
-            <Tool id={`${file.id}-lock`} icon={file.locked ? "lock" : "unlock"} label={named(file.locked ? t.unlockOne : t.lockOne)} onClick={() => void update({ locked: !file.locked })} />
-            <Tool id={`${file.id}-show`} icon={file.published ? "eye" : "eye-off"} label={named(file.published ? t.hideOne : t.showOne)} onClick={() => void update({ published: !file.published })} />
-            <Tool id={`${file.id}-edit`} icon="edit" label={named(t.editOne)} onClick={() => setEditing(!editing)} />
-            <Tool icon="refresh" label={named(t.replaceOne)} onClick={() => pick(file)} />
-            <a className="doc-tool" href={`/documents/${file.id}/content`} download aria-label={named(t.previewOne)} title={named(t.previewOne)}><Icon name="download" /></a>
+            <MenuItem id={`${file.id}-edit`} icon="edit" onClick={() => setEditing(true)}>{t.menu.edit}</MenuItem>
+            <MenuItem id={`${file.id}-lock`} icon={file.locked ? "unlock" : "lock"} onClick={() => void update({ locked: !file.locked })}>{file.locked ? t.menu.unlock : t.menu.lock}</MenuItem>
+            <MenuItem id={`${file.id}-show`} icon={file.published ? "eye-off" : "eye"} onClick={() => void update({ published: !file.published })}>{file.published ? t.menu.hide : t.menu.show}</MenuItem>
+            {list.length > 1 && <MenuItem id={`${file.id}-up`} icon="arrow-up" disabled={at === 0} onClick={() => move(-1)}>{t.menu.up}</MenuItem>}
+            {list.length > 1 && <MenuItem id={`${file.id}-down`} icon="arrow-down" disabled={at === list.length - 1} onClick={() => move(1)}>{t.menu.down}</MenuItem>}
+            <MenuItem icon="refresh" onClick={() => pick(file)}>{t.menu.replace}</MenuItem>
+            <a className="menu-item" href={`/documents/${file.id}/content`} download><Icon name="download" />{t.menu.download}</a>
           </>
         )}
-        <Tool icon="trash" danger label={named(t.deleteOne)} onClick={() => { if (window.confirm(named(t.deleteSure))) void change(key, () => api(`${file.id}/delete`, t, {})); }} />
-      </div>
+        <MenuItem icon="trash" danger onClick={() => { void sure({ title: named(t.deleteSure), yes: t.menu.remove }).then((yes) => { if (yes) void change(key, () => api(`${file.id}/delete`, t, {})); }); }}>{t.menu.remove}</MenuItem>
+      </Menu>
       {editing && (
         <form className="doc-edit" onSubmit={save}>
           <input name="title" className="input" defaultValue={file.title} maxLength={160} required aria-label={t.title} autoFocus />

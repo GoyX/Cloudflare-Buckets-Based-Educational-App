@@ -66,7 +66,7 @@ const startMongo = async () => {
 const SUBJECTS = [/محاسب|نقود|أموال/, /Python|برمج|كود/i, /عظام|هيكل|جسم/];
 const meaningOf = (text) => [...SUBJECTS.map((subject) => (subject.test(text) ? 1 : 0)), SUBJECTS.some((subject) => subject.test(text)) ? 0 : 1];
 
-/** Stands in for the e-mail service: keeps every message instead of sending it. */
+/** Stands in for the e-mail service: keeps every message instead of sending it. TURNSTILE_URL=<world.mail.url>/human lets only "a-person" pass. */
 const startMail = () =>
   new Promise((resolve) => {
     const messages = [];
@@ -74,6 +74,7 @@ const startMail = () =>
       let body = "";
       for await (const chunk of req) body += chunk;
       if (req.url === "/meaning") return void res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ result: { data: JSON.parse(body).text.map(meaningOf) } }));
+      if (req.url === "/human") return void res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(JSON.parse(body).response === "a-person" ? { success: true } : { success: false, "error-codes": ["invalid-input-response"] }));
       if (req.method === "POST" && body) messages.push(JSON.parse(body));
       res.writeHead(200, { "content-type": "application/json" }).end('{"id":"local"}');
     });

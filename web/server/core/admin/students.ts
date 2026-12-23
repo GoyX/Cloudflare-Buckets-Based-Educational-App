@@ -1,10 +1,13 @@
 /** One student: facts, devices, courses, and the end of an account. */
+import { issueLink } from "../account";
 import { adminDid } from "../activity";
 import { courseChanged } from "../courses";
 import { type Course, type User, c, isId, oid, same } from "../db";
+import { env } from "../env";
 import { background, log } from "../log";
 import { forgetDevice, paymentAnswered } from "../notify";
 import { type Ctx, type Me, isAdmin, isStudent, isSuper, mayManage, mustAdmin, mustSuper, revoke, revokeAll } from "../session";
+import { covers } from "../site";
 import { type Did, again, byNumber, no } from "./common";
 
 const iso = (date?: Date | null) => (date ? new Date(date).toISOString() : null);
@@ -12,7 +15,8 @@ export const student = async (ctx: Ctx, number: string) => {
   const me = await mustAdmin(ctx);
   const user = await byNumber(number);
   if (!user) return null;
-  const [group, courses, requests] = await Promise.all([
+  const [cover, group, courses, requests] = await Promise.all([
+    covers(),
     c("sessiongroups").then((g) => g.findOne({ userId: user._id })),
     c("courses").then((x) => x.find({}, { projection: { title: 1, price: 1, thumbnail: 1 } }).sort({ _id: 1 }).toArray()),
     c("paymentrequests").then((p) => p.find({ userId: user._id, status: "waiting" }, { projection: { courseId: 1 } }).toArray()),
@@ -21,7 +25,7 @@ export const student = async (ctx: Ctx, number: string) => {
     number: user.userId ?? 0, name: user.userName, email: user.email, verified: !!user.verified, stoppedAt: iso(user.deactivatedAt), joinedAt: iso(user.createdAt), role: isSuper(user) ? ("super" as const) : isAdmin(user) ? ("admin" as const) : ("student" as const), exempt: !!user.sessionLimitExempt,
     mayManage: mayManage(me, user), mayEnd: me.superAdmin && isStudent(user),
     sessions: (group?.sessions ?? []).map((s) => ({ id: s.sessionId, ip: s.ip ?? "", device: (s.deviceId ?? "").slice(0, 8), userAgent: s.userAgent ?? "", at: iso(s.lastSeenAt), mine: s.sessionId === me.sessionId })),
-    courses: courses.map((x) => ({ id: String(x._id), title: x.title, price: x.price, cover: x.thumbnail || null, active: user.courses.some((id) => same(id, x._id)), asked: requests.some((r) => same(r.courseId, x._id)) })),
+    courses: courses.map((x) => ({ id: String(x._id), title: x.title, price: x.price, cover: cover(x.thumbnail), active: user.courses.some((id) => same(id, x._id)), asked: requests.some((r) => same(r.courseId, x._id)) })),
   };
 };
 
@@ -92,6 +96,26 @@ export const reviveStudent = async (ctx: Ctx, number: string): Promise<Did> => {
   const changed = await (await c("users")).updateOne({ _id: at.user._id, deactivatedAt: { $ne: null } }, { $unset: { deactivatedAt: 1 }, $set: { updatedAt: new Date() } });
   if (changed.modifiedCount) background("adminDid", () => adminDid(at.me, "student_reactivated", { target: at.user.userName, targetId: at.user._id }));
   return { note: "revived" };
+};
+
+/** For a student whose confirmation mail never arrives. The admin has spoken to them, which proves as much as the link would. */
+export const verifyStudent = async (ctx: Ctx, number: string): Promise<Did> => {
+  const at = await target(ctx, number);
+  if ("stop" in at) return at.stop;
+  const changed = await (await c("users")).updateOne({ _id: at.user._id, verified: { $ne: true } }, { $set: { verified: true, updatedAt: new Date() } });
+  if (changed.modifiedCount) background("adminDid", () => adminDid(at.me, "student_verified", { target: at.user.userName, targetId: at.user._id }));
+  return { note: "verified" };
+};
+export const LINK_MINUTES = 60;
+/** A link to a new password, to be passed on by hand. Whoever has it can enter the account: super admins only, students only, and it is written down. */
+export const makeResetLink = async (ctx: Ctx, number: string, password: string): Promise<Did & { link?: string }> => {
+  const at = await target(ctx, number, true);
+  if ("stop" in at) return at.stop;
+  const wrong = await again(ctx, at.me, password);
+  if (wrong) return wrong;
+  const token = await issueLink(at.user._id, LINK_MINUTES - 10);
+  background("adminDid", () => adminDid(at.me, "reset_link", { target: at.user.userName, targetId: at.user._id }));
+  return { link: `${env().baseUrl}/reset-password/${encodeURIComponent(at.user.email)}/${token}` };
 };
 
 // History lines that are older than `targetId` carry only the student's name.

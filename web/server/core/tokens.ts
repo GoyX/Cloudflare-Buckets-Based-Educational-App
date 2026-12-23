@@ -3,6 +3,7 @@ import { env } from "./env";
 
 export { randomInt };
 export const sha256Hex = (value: string) => createHash("sha256").update(value).digest("hex");
+export const randomHex = (bytes: number) => randomBytes(bytes).toString("hex");
 export const randomToken = (bytes = 32) => randomBytes(bytes).toString("base64url");
 export const safeEqual = (a: string, b: string) => {
   const x = Buffer.from(a);

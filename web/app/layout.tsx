@@ -5,10 +5,12 @@ import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import type { ReactNode } from "react";
 import { env } from "@/server/core/env";
-import { looksSignedIn, words } from "@/server/page";
+import { looks, words } from "@/server/page";
 import { direction } from "@/text";
+import { Questions } from "@/ui/dialog";
 import { DownloadsPanel } from "@/ui/downloads-panel";
 import { SPRITE } from "@/ui/generated";
+import { News } from "@/ui/news";
 import { Shell } from "@/ui/shell";
 import { Startup } from "@/ui/startup";
 
@@ -24,7 +26,7 @@ export const generateMetadata = async (): Promise<Metadata> => {
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", interactiveWidget: "resizes-content", colorScheme: "light dark", themeColor: [{ media: "(prefers-color-scheme: light)", color: "#e9eef2" }, { media: "(prefers-color-scheme: dark)", color: "#050b12" }] };
 
 export default async function Layout({ children }: { children: ReactNode }) {
-  const [{ lang, t }, signedIn, head] = await Promise.all([words(), looksSignedIn(), headers()]);
+  const [{ lang, t }, { signedIn, admin }, head] = await Promise.all([words(), looks(), headers()]);
   const watching = (head.get("x-ohs-path") ?? "").startsWith("/watch/");
   return (
     <html lang={lang} dir={direction(lang)}>
@@ -33,9 +35,11 @@ export default async function Layout({ children }: { children: ReactNode }) {
         <link rel="preload" href={SPRITE} as="image" type="image/svg+xml" />
       </head>
       <body data-mode={watching ? "theatre" : undefined} suppressHydrationWarning>
-        <Shell signedIn={signedIn} t={t.shell} />
+        <Shell signedIn={signedIn} admin={admin} t={t.shell} search={t.search} words={{ retry: t.states.retry, browse: t.account.browse }} />
         {children}
         <DownloadsPanel t={t.downloads} />
+        <Questions t={t.ask} />
+        <News t={t.news} />
         <Startup signedIn={signedIn} />
       </body>
     </html>

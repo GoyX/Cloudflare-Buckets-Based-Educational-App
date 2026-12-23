@@ -4,6 +4,7 @@ import isEmail from "validator/es/lib/isEmail";
 import normalizeEmail from "validator/es/lib/normalizeEmail";
 import { ObjectId, type User, c, isDuplicate, isId, oid } from "./db";
 import * as activity from "./activity";
+import { isHuman } from "./human";
 import { forget, hit, lockedFor, minutes, throttle } from "./limits";
 import { background, log } from "./log";
 import { passwordChangedMail, resetMail, verifyMail } from "./mail";
@@ -11,7 +12,7 @@ import { adminNeedsCode, checkCode } from "./mfa";
 import { forgetDevice } from "./notify";
 import { checkPassword, hashPassword, passwordProblem, pretendToCheck } from "./passwords";
 import { type Ctx, identify, isBlocked, isSuper, must, openSession, revoke, revokeAll } from "./session";
-import { settings } from "./site";
+import { privacy, settings } from "./site";
 import { randomInt, randomToken, readToken, safeEqual, sha256Hex, sign, signToken } from "./tokens";
 import type { ar } from "@/text/ar";
 
@@ -32,12 +33,12 @@ const readEmail = (value = ""): { email: string; problem?: Say } => {
 };
 const problems = (...found: (Say | null | undefined)[]) => found.filter((p): p is Say => !!p);
 
-/** One link per account at a time, stored only as a hash, valid for ten minutes (the collection's own expiry) and used once. */
-const issueLink = async (user: ObjectId) => {
+/** One link per account at a time, stored only as a hash, valid for ten minutes (the collection's own expiry) and used once. A link that a person passes on by hand gets `minutesMore`. */
+export const issueLink = async (user: ObjectId, minutesMore = 0) => {
   const token = randomToken();
   const otps = await c("otps");
   await otps.deleteMany({ otpUser: user });
-  await otps.insertOne({ otp: sha256Hex(token), otpUser: user, createdAt: new Date(), __v: 0 });
+  await otps.insertOne({ otp: sha256Hex(token), otpUser: user, createdAt: new Date(Date.now() + minutesMore * 60_000), __v: 0 });
   return token;
 };
 const liveLink = async (user: ObjectId) => (await c("otps")).findOne({ otpUser: user, createdAt: { $gt: new Date(Date.now() - TEN_MINUTES) } });
@@ -51,6 +52,7 @@ export const signup = async (ctx: Ctx, fields: Fields): Promise<Told> => {
   const wrong = problems(!userName ? "nameMissing" : userName.length < 3 ? "nameShort" : userName.length > 30 ? "nameLong" : null, problem ?? (email.length > 100 ? "emailWrong" : null), passwordProblem(password, { email, userName }));
   if (wrong.length) return { problems: wrong };
   if (await throttle("signup-ip", ctx.ip, 60, 60 * 60_000)) return { problem: "signupBusy" };
+  if (!(await isHuman(fields.human, ctx.ip))) return { problem: "notHuman" };
 
   const users = await c("users");
   if (await users.findOne({ email }, { projection: { _id: 1 } })) return { problem: "emailTaken" };
@@ -166,6 +168,7 @@ export const loginCode = async (ctx: Ctx, half: string, code: string): Promise<T
 export const forgot = async (ctx: Ctx, fields: Fields): Promise<Told> => {
   const { email, problem } = readEmail(fields.email);
   if (problem) return { problems: [problem] };
+  if (!(await isHuman(fields.human, ctx.ip))) return { problem: "notHuman" };
   // The same answer in every case, so nobody can find out who has an account.
   if (!(await throttle("reset-mail", email, 3, TEN_MINUTES))) {
     const user = await (await c("users")).findOne({ email, verified: true }, NO_KEYS);
@@ -233,7 +236,7 @@ export const logout = async (ctx: Ctx) => {
 };
 /** For pages only a visitor needs, such as sign-in. */
 export const signedIn = async (ctx: Ctx) => !!(await identify(ctx));
-export const signupState = async () => ({ open: (await settings()).signupsOpen });
+export const signupState = async () => { const [{ signupsOpen }, notes] = await Promise.all([settings(), privacy()]); return { open: signupsOpen, privacy: !!(notes.ar || notes.en) }; };
 
 /** Asked again before anything that cannot be undone. */
 export const confirm = async (ctx: Ctx, email: string, password: string): Promise<Told | null> => {

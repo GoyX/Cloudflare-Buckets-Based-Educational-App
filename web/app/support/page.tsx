@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { report } from "@/app/actions";
-import { get, words } from "@/server/page";
+import { words } from "@/server/page";
+import { load } from "./load";
 import { fill } from "@/text/fill";
 import { Go } from "@/ui/go";
 import { Icon } from "@/ui/icon";
@@ -9,7 +10,7 @@ import { SupportForm } from "@/ui/support-form";
 
 export const generateMetadata = async (): Promise<Metadata> => ({ title: (await words()).t.support.title, alternates: { canonical: "/support" }, robots: { index: true, follow: true } });
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const [{ me, telegram }, { t }, asked] = await Promise.all([get("supportPage"), words(), searchParams]);
+  const [{ me, telegram }, { t }, asked] = await Promise.all([load(), words(), searchParams]);
   const one = (key: string) => (typeof asked[key] === "string" ? (asked[key] as string) : "");
   const s = t.support;
   const sent = /^[A-F0-9]{6}$/.test(one("sent")) ? one("sent") : null;

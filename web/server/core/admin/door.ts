@@ -7,7 +7,7 @@ import { type Ctx, mustAdmin, mustSuper } from "../session";
 import { byNumber } from "./common";
 
 export const adminDoor = async (ctx: Ctx, path: string): Promise<boolean> => {
-  if (/^\/admin\/(admins|settings|security|diagnostics)(\/|$)/.test(path)) { await mustSuper(ctx); return true; }
+  if (/^\/admin\/(admins|settings|news|security|diagnostics)(\/|$)/.test(path)) { await mustSuper(ctx); return true; }
   await mustAdmin(ctx);
   const [, area = "", section = "", kind = "", id = "", , lecture] = path.split("/");
   if (area === "manage") return isId(section) && !!(await (await c("courses")).findOne({ _id: oid(section) }, { projection: { _id: 1 } }));

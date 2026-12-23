@@ -5,9 +5,9 @@ import * as activity from "./activity";
 import { evaluate } from "./files-policy";
 import { background } from "./log";
 import { type Ctx, type Me, identify, must } from "./session";
-import { notice, remembered, settings } from "./site";
+import { covers, notice, privacy, remembered, settings } from "./site";
 
-export interface Card { id: string; title: string; price: number; cover: string | null; students: number; hours: number; lectures: number }
+export interface Card { id: string; title: string; price: number; cover?: string | null; students: number; hours: number; lectures: number }
 export interface LectureItem { id: string; title: string; seconds: number }
 export interface FileItem { id?: string; title: string; description: string; ext: string; kind: string; size: number; locked: string | null }
 
@@ -26,7 +26,8 @@ export const outline = (id: string) => {
 const COUNT = { $sum: { $map: { input: { $ifNull: ["$chapters", []] }, in: { $size: { $ifNull: ["$$this.videos", []] } } } } };
 export const catalogue = remembered(15_000, async (): Promise<Card[]> => {
   const rows = await (await c("courses")).aggregate([{ $sort: { _id: 1 } }, { $project: { title: 1, price: 1, thumbnail: 1, students: 1, hours: 1, lectures: COUNT } }]).toArray();
-  return rows.map((r) => ({ id: String(r._id), title: r.title, price: r.price, cover: r.thumbnail || null, students: r.students ?? 0, hours: r.hours ?? 0, lectures: r.lectures }));
+  const cover = await covers();
+  return rows.map((r) => ({ id: String(r._id), title: r.title, price: r.price, cover: cover(r.thumbnail), students: r.students ?? 0, hours: r.hours ?? 0, lectures: r.lectures }));
 });
 /** Call after any change to a course, so nobody sees the old one (other servers follow within 15 seconds). */
 export const courseChanged = (id: unknown) => { outlines.delete(String(id)); catalogue.forget(); };
@@ -47,7 +48,7 @@ export const courses = async (ctx: Ctx) => {
 
 export const course = async (ctx: Ctx, id: string) => {
   if (!isId(id)) return null;
-  const [found, me] = await Promise.all([outline(id), identify(ctx)]);
+  const [found, me, cover] = await Promise.all([outline(id), identify(ctx), covers()]);
   if (!found) return null;
   const owned = !!me?.courses.includes(id);
   if (!me?.admin) background("courseViewed", () => activity.bump(me?._id ?? null, found._id, { courseViews: 1 }));
@@ -55,18 +56,18 @@ export const course = async (ctx: Ctx, id: string) => {
   const files = owned ? await visibleFiles(found, { videoId: null }).catch(() => []) : [];
   const chapters = (found.chapters ?? []).map((ch) => ({ id: String(ch._id), title: ch.chapTitle, lectures: (ch.videos ?? []).map(lectureItem), files: files.filter((f) => same(f.file.chapterId, ch._id)).map((f) => f.item) }));
   return {
-    id, title: found.title, description: found.description, price: found.price, cover: found.thumbnail || null, students: found.students ?? 0, hours: found.hours ?? 0, language: found.lang ?? "",
+    id, title: found.title, description: found.description, price: found.price, cover: cover(found.thumbnail), students: found.students ?? 0, hours: found.hours ?? 0, language: found.lang ?? "",
     learn: found.learnPoint ?? [], lectures: chapters.reduce((n, ch) => n + ch.lectures.length, 0), chapters, files: files.filter((f) => !f.file.chapterId).map((f) => f.item), owned, signedIn: !!me,
   };
 };
 
 export const payment = async (ctx: Ctx, id: string) => {
   if (!isId(id)) return null;
-  const [found, me, site] = await Promise.all([outline(id), identify(ctx), settings()]);
+  const [found, me, site, cover] = await Promise.all([outline(id), identify(ctx), settings(), covers()]);
   if (!found) return null;
   if (me?.courses.includes(id)) return { redirect: `/watch/${id}` };
   const asked = me ? await (await c("paymentrequests")).findOne({ userId: me._id, courseId: found._id }) : null;
-  return { id, title: found.title, price: found.price, cover: found.thumbnail || null, studentId: me?.userId ?? null, signedIn: !!me, telegram: site.supportTelegramUrl, request: asked ? { status: asked.status as "waiting" | "active" | "declined", at: asked.at.toISOString() } : null };
+  return { id, title: found.title, price: found.price, cover: cover(found.thumbnail), studentId: me?.userId ?? null, signedIn: !!me, telegram: site.supportTelegramUrl, request: asked ? { status: asked.status as "waiting" | "active" | "declined", at: asked.at.toISOString() } : null };
 };
 /** "I have paid": tells the team who is waiting. It opens nothing by itself. */
 export const requestActivation = async (ctx: Ctx, id: string) => {
@@ -97,7 +98,7 @@ const goOn = <V extends { _id: unknown }>(lectures: V[], newestFirst: Row[]) => 
 
 /** Everything the home page shows a student: one look, one call. */
 export const home = async (ctx: Ctx) => {
-  const [me, cards, status] = await Promise.all([identify(ctx), catalogue(), notice()]);
+  const [me, cards, status, cover] = await Promise.all([identify(ctx), catalogue(), notice(), covers()]);
   if (!me) return { status, cards, me: null };
   background("present", () => activity.present(me));
   const [owned, progress, requests, recent] = await Promise.all([
@@ -113,7 +114,8 @@ export const home = async (ctx: Ctx) => {
     const done = lectures.filter((v) => isDone(by.get(String(v._id)))).length;
     const { next, last } = goOn(lectures, progress.filter((p) => same(p.courseId, co._id)));
     const row = next && by.get(String(next._id));
-    return { id: String(co._id), title: co.title, cover: co.thumbnail || null, total: lectures.length, done, started: !!last, next: next ? { ...lectureItem(next), position: Math.round(row?.position ?? 0), share: share(row) } : null };
+    const then = next && lectures.slice(lectures.indexOf(next) + 1).find((v) => !isDone(by.get(String(v._id))));
+    return { id: String(co._id), title: co.title, cover: cover(co.thumbnail), total: lectures.length, done, started: !!last, next: next ? { ...lectureItem(next), position: Math.round(row?.position ?? 0), share: share(row) } : null, then: then ? lectureItem(then) : null };
   });
   const since = Date.now() - 14 * 86_400_000;
   const files = mine.length ? await (await c("coursedocuments")).find({ courseId: { $in: owned.map((o) => o._id) }, status: "ready", published: true }).sort({ createdAt: -1 }).limit(200).toArray() : [];
@@ -217,7 +219,7 @@ export const importProgress = async (ctx: Ctx, found: Record<string, Record<stri
 
 export const profile = async (ctx: Ctx) => {
   const me: Me = await must(ctx);
-  const [cards, user, rows] = await Promise.all([catalogue(), c("users").then((u) => u.findOne({ _id: me._id }, { projection: { createdAt: 1 } })), c("lectureprogresses").then((p) => p.find({ userId: me._id, $or: [{ doneAt: { $exists: true } }, { completedAt: { $exists: true } }] }, { projection: { courseId: 1, lectureId: 1 } }).toArray())]);
+  const [cards, site, notes, user, rows] = await Promise.all([catalogue(), settings(), privacy(), c("users").then((u) => u.findOne({ _id: me._id }, { projection: { createdAt: 1 } })), c("lectureprogresses").then((p) => p.find({ userId: me._id, $or: [{ doneAt: { $exists: true } }, { completedAt: { $exists: true } }] }, { projection: { courseId: 1, lectureId: 1 } }).toArray())]);
   const mine = cards.filter((card) => me.courses.includes(card.id)).map((card) => ({ id: card.id, title: card.title, cover: card.cover, total: card.lectures, done: Math.min(card.lectures, rows.filter((r) => same(r.courseId, card.id)).length) }));
-  return { name: me.userName, email: me.email, userId: me.userId, admin: me.admin, superAdmin: me.superAdmin, since: user?.createdAt?.toISOString() ?? null, courses: mine };
+  return { name: me.userName, email: me.email, userId: me.userId, admin: me.admin, superAdmin: me.superAdmin, since: user?.createdAt?.toISOString() ?? null, courses: mine, credit: site.creditUrl ? { text: site.creditText || new URL(site.creditUrl).host, url: site.creditUrl } : null, privacy: !!(notes.ar || notes.en) };
 };

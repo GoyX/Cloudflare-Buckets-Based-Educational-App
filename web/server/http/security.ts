@@ -15,7 +15,7 @@ export const policy = (nonce: string | null, development = false) =>
     `connect-src 'self' ${origins()}`,
     "worker-src 'self' blob:",
     "manifest-src 'self'",
-    "frame-src 'none'",
+    `frame-src ${env().turnstile.siteKey ? "https://challenges.cloudflare.com" : "'none'"}`,
     "frame-ancestors 'none'",
     "object-src 'none'",
     "base-uri 'none'",

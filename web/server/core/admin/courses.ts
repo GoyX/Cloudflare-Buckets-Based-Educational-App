@@ -1,5 +1,5 @@
 /** Making and changing courses. Video files are never touched here: a lecture only points at them. */
-import { uploadUrl, send } from "../../http/storage";
+import { send, sizeOf, uploadUrl } from "../../http/storage";
 import { adminDid } from "../activity";
 import { courseChanged } from "../courses";
 import { type Chapter, type Course, type Lecture, ObjectId, c, isId, oid, same } from "../db";
@@ -7,6 +7,8 @@ import { env } from "../env";
 import { background, log } from "../log";
 import { courseDeleted, lectureAdded } from "../notify";
 import { type Ctx, type Me, mustAdmin, mustSuper } from "../session";
+import { covers, settings } from "../site";
+import { randomHex, safeEqual, sign } from "../tokens";
 import { type Did, type Said, again, no } from "./common";
 import { type Rules, purgeFiles, rules } from "./files";
 
@@ -21,7 +23,8 @@ const recount = async (_id: ObjectId) => {
 export const adminCourses = async (ctx: Ctx) => {
   await mustAdmin(ctx);
   const rows = await (await c("courses")).aggregate([{ $sort: { _id: -1 } }, { $project: { title: 1, price: 1, thumbnail: 1, students: 1, lectures: { $sum: { $map: { input: { $ifNull: ["$chapters", []] }, in: { $size: { $ifNull: ["$$this.videos", []] } } } } } } }]).toArray();
-  return rows.map((r) => ({ id: String(r._id), title: r.title as string, price: r.price as number, cover: (r.thumbnail || null) as string | null, students: (r.students ?? 0) as number, lectures: r.lectures as number }));
+  const cover = await covers();
+  return rows.map((r) => ({ id: String(r._id), title: r.title as string, price: r.price as number, cover: cover(r.thumbnail), students: (r.students ?? 0) as number, lectures: r.lectures as number }));
 };
 export const fileRules = async (ctx: Ctx): Promise<Rules> => { await mustAdmin(ctx); return rules(ctx.lang); };
 export const manageCourse = async (ctx: Ctx, id: string) => {
@@ -29,7 +32,7 @@ export const manageCourse = async (ctx: Ctx, id: string) => {
   const course = isId(id) ? await (await c("courses")).findOne({ _id: oid(id) }, { projection: { "chapters.videos.keyHex": 0 } }) : null;
   if (!course) return null;
   return {
-    id, title: course.title, description: course.description, price: course.price, students: course.students ?? 0, lang: course.lang, hours: course.hours, learn: course.learnPoint ?? [], superAdmin: me.superAdmin,
+    id, title: course.title, description: course.description, price: course.price, students: course.students ?? 0, lang: course.lang, hours: course.hours, learn: course.learnPoint ?? [], superAdmin: me.superAdmin, cover: (await covers())(course.thumbnail),
     chapters: (course.chapters ?? []).map((ch) => ({ id: String(ch._id), title: ch.chapTitle, lectures: (ch.videos ?? []).map((v) => ({ id: String(v._id), title: v.title, seconds: Math.round(v.durationSeconds ?? 0), qualities: v.qualities.map((q) => q.label) })) })),
   };
 };
@@ -100,7 +103,41 @@ export const editCourse = async (ctx: Ctx, id: string, input: CourseFields): Pro
   return { note: "saved" };
 };
 
-const COVER = /^[a-f0-9]{32}(-480)?\.webp$/;
+const COVER = /^[a-f0-9]{32}\.(webp|jpg)$/;
+/** A stored cover is two pictures. Only names this app gave are ever deleted. */
+const dropCover = async (stored = "") => {
+  const name = stored.split("/").pop() ?? "";
+  if (COVER.test(name)) await Promise.all([name, name.replace(".", "-480.")].map((one) => send("DELETE", `thumbs/${one}`)));
+};
+const COVER_MB = 3;
+/** Addresses for a new cover: the large picture and the small one for phones, both made by the admin's browser. */
+export const coverUpload = async (ctx: Ctx, id: string, type: string, sizes: number[]): Promise<Did & { name?: string; pass?: string; files?: { url: string; headers: Record<string, string> }[] }> => {
+  await mustAdmin(ctx);
+  if (!(await settings()).coversOn) return no("coversOff");
+  if (!isId(id)) return no("courseMissing");
+  if (!["image/webp", "image/jpeg"].includes(type) || !Array.isArray(sizes) || sizes.length !== 2 || sizes.some((n) => !Number.isInteger(n) || n < 1 || n > COVER_MB * 1024 * 1024)) return no("coverFile");
+  const name = `${randomHex(16)}.${type === "image/webp" ? "webp" : "jpg"}`;
+  const headers = { "content-type": type };
+  const files = await Promise.all([name, name.replace(".", "-480.")].map(async (one, i) => ({ url: await uploadUrl(`thumbs/${one}`, { seconds: 900, headers: { ...headers, "content-length": String(sizes[i]) } }), headers })));
+  return { name, pass: sign("cover", `${id}.${name}`), files };
+};
+/** Puts an uploaded cover on its course, or takes the present one away when no name is given. */
+export const setCover = async (ctx: Ctx, id: string, name: string, pass: string): Promise<Did> => {
+  const me = await mustAdmin(ctx);
+  if (!(await settings()).coversOn) return no("coversOff");
+  if (!isId(id)) return no("courseMissing");
+  if (name) {
+    if (!COVER.test(name) || !safeEqual(pass, sign("cover", `${id}.${name}`))) return no("coverFile");
+    const there = await Promise.all([name, name.replace(".", "-480.")].map((one) => sizeOf(`thumbs/${one}`)));
+    if (there.some((size) => !size)) return no("coverFile");
+  }
+  const before = await (await c("courses")).findOneAndUpdate({ _id: oid(id) }, { $set: { thumbnail: name, updatedAt: new Date() } }, { projection: { title: 1, thumbnail: 1 }, returnDocument: "before" });
+  if (!before) return no("courseMissing");
+  courseChanged(id);
+  if (before.thumbnail !== name) background("oldCover", () => dropCover(before.thumbnail));
+  background("adminDid", () => adminDid(me, name ? "cover_set" : "cover_removed", { target: before.title, courseId: before._id }));
+  return { note: name ? "coverSet" : "coverRemoved" };
+};
 /** The course, everybody's place in it and its files. The videos stay in the storage: nothing here can bring them back. */
 export const deleteCourse = async (ctx: Ctx, id: string, password: string): Promise<Did> => {
   const me = await mustSuper(ctx);
@@ -115,8 +152,7 @@ export const deleteCourse = async (ctx: Ctx, id: string, password: string): Prom
   background("courseLeftovers", async () => {
     await courseDeleted(course._id);
     await Promise.all(["activitydays", "lectureprogresses", "filedownloads", "paymentrequests"].map(async (name) => (await c(name)).deleteMany({ courseId: course._id })));
-    const name = (course.thumbnail ?? "").split("/").pop() ?? "";
-    for (const cover of [name, name.replace(/\.webp$/, "-480.webp")]) if (COVER.test(cover)) await send("DELETE", `thumbs/${cover}`);
+    await dropCover(course.thumbnail);
   });
   background("adminDid", () => adminDid(me, "course_deleted", { target: course.title, courseId: course._id }));
   log.info("admin.course_deleted", { course: id, admin: me.id });

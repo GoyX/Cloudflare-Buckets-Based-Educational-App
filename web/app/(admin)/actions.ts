@@ -33,8 +33,17 @@ export async function removeAdmin(_: Outcome, form: FormData) { return tell(awai
 export async function block(_: Outcome, form: FormData) { return tell(await get("block", field(form, "type", 10), field(form, "value", 200), field(form, "reason", 400))); }
 export async function unblock(_: Outcome, form: FormData) { return tell(await get("unblock", field(form, "id", 40))); }
 export async function changeSettings(_: Outcome, form: FormData) {
-  return tell(await get("changeSettings", { signupsOpen: ticked(form, "signupsOpen"), oneDeviceLimit: ticked(form, "oneDeviceLimit"), supportTelegramUrl: field(form, "supportTelegramUrl", 300), fileTypes: form.getAll("fileTypes").map(String), maxUploadMb: field(form, "maxUploadMb", 10), loginMaxFailures: field(form, "loginMaxFailures", 10), loginLockMinutes: field(form, "loginLockMinutes", 10) }));
+  return tell(await get("changeSettings", { signupsOpen: ticked(form, "signupsOpen"), oneDeviceLimit: ticked(form, "oneDeviceLimit"), coversOn: ticked(form, "coversOn"), creditText: field(form, "creditText", 200), creditUrl: field(form, "creditUrl", 300), supportTelegramUrl: field(form, "supportTelegramUrl", 300), fileTypes: form.getAll("fileTypes").map(String), maxUploadMb: field(form, "maxUploadMb", 10), loginMaxFailures: field(form, "loginMaxFailures", 10), loginLockMinutes: field(form, "loginLockMinutes", 10) }));
 }
+export async function changePrivacy(_: Outcome, form: FormData) { return tell(await get("changePrivacy", { ar: field(form, "privacyAr", 25_000), en: field(form, "privacyEn", 25_000) })); }
+type Place = { url: string; headers: Record<string, string> };
+/** The browser makes the pictures and sends them to the storage; what it says about them is checked again before it counts. */
+export async function coverUpload(id: string, type: string, sizes: number[]): Promise<Outcome & { name?: string; pass?: string; files?: Place[] }> { const { files, name, pass, ...did } = await get("coverUpload", String(id), String(type), sizes); return files ? { files, name, pass } : tell(did); }
+export async function setCover(id: string, name: string, pass: string) { return tell(await get("setCover", String(id), String(name), String(pass))); }
+export async function newsUpload(type: string, size: number, still: { type: string; size: number } | null): Promise<Outcome & { files?: (Place & { name: string })[] }> { const { files, ...did } = await get("newsUpload", String(type), size, still); return files ? { files } : tell(did); }
+export async function saveNews(action: "publish" | "save" | "stop", wanted: Record<string, unknown>) { return tell(await get("saveNews", String(action), wanted)); }
+export async function verifyStudent(_: Outcome, form: FormData) { return tell(await get("verifyStudent", field(form, "number", 12))); }
+export async function makeResetLink(_: Outcome, form: FormData): Promise<Outcome> { const { link, ...did } = await get("makeResetLink", field(form, "number", 12), field(form, "password", 200)); return link ? { step: link } : tell(did); }
 export async function twoStepOn(_: Outcome, form: FormData): Promise<Outcome> {
   const { codes, ...did } = await get("twoStepOn", field(form, "setup", 500), field(form, "code", 20));
   return codes ? { step: codes.join("\n") } : tell(did);

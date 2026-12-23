@@ -16,7 +16,7 @@ export const context = cache(async (): Promise<Ctx> => {
 });
 export const words = cache(async () => { const { lang } = await context(); return { lang, t: text(lang) }; });
 /** For drawing the menu only. It grants nothing: each page and action asks the core, which looks in the database. */
-export const looksSignedIn = cache(async () => !!readToken((await context()).token));
+export const looks = cache(async () => { const claims = readToken((await context()).token); return { signedIn: !!claims, admin: claims?.admin === true }; });
 
 type Rest<F> = F extends (ctx: never, ...rest: infer R) => unknown ? R : [];
 export class Unavailable extends Error { constructor() { super("The service could not answer"); this.name = "Unavailable"; } }

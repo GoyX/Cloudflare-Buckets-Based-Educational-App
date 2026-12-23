@@ -41,7 +41,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
               {(["ar", "en"] as const).map((l) => <button key={l} type="submit" name="lang" value={l} lang={l} className={l === lang ? "btn btn-sm btn-quiet" : "btn btn-sm btn-line"} aria-pressed={l === lang}>{l === lang && <Icon name="check" />}{l === "ar" ? "العربية" : "English"}</button>)}
             </form>
           </section>
-          <ul className="list-rows"><Row href="/change-password" icon="key" title={a.changePassword} />{me.admin && <Row href="/admin/two-step" icon="shield" title={a.mfa} />}<Row href="/privacy" icon="lock" title={a.privacy} /></ul>
+          <ul className="list-rows"><Row href="/change-password" icon="key" title={a.changePassword} />{me.admin && <Row href="/admin/two-step" icon="shield" title={a.mfa} />}{me.privacy && <Row href="/privacy" icon="lock" title={a.privacy} />}</ul>
         </div>
       ) : (
         <div className="stack" style={{ gap: "1.75rem" }}>
@@ -68,7 +68,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
           <LogoutForm action={logout}><input type="hidden" name="logout" value="1" /><Send className="btn btn-danger btn-sm" icon="logout">{a.logout}</Send></LogoutForm>
         </div>
       )}
-      <p className="credit"><a href="https://westkern.github.io" target="_blank" rel="noopener noreferrer" dir="ltr">westkern.github.io</a></p>
+      {me.credit && <p className="credit"><a href={me.credit.url} target="_blank" rel="noopener noreferrer"><bdi>{me.credit.text}</bdi></a></p>}
     </main>
   );
 }

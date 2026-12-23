@@ -8,7 +8,8 @@ import { background, log } from "../log";
 import { mfaBegin, mfaFinish, mfaOff, mfaState } from "../mfa";
 import { type Ctx, forgetAllSessions, isSuper, mustAdmin, mustSuper, revokeAll } from "../session";
 import { env } from "../env";
-import { type Settings, saveSettings, settings } from "../site";
+import { type Settings, privacy, savePrivacy, saveSettings, settings } from "../site";
+import { courseChanged } from "../courses";
 import { type Did, type Said, again, byNumber, no } from "./common";
 
 export const team = async (ctx: Ctx) => {
@@ -77,19 +78,33 @@ export const unblock = async (ctx: Ctx, id: string): Promise<Did> => {
 
 export const RANGES = { maxUploadMb: [1, 500], loginMaxFailures: [3, 50], loginLockMinutes: [1, 1440] } as const;
 const isTelegram = (value: string) => { if (value.length > 200 || !URL.canParse(value)) return false; const url = new URL(value); return url.protocol === "https:" && ["t.me", "telegram.me"].includes(url.hostname) && !url.username && !url.password; };
-export const settingsPage = async (ctx: Ctx) => { await mustSuper(ctx); return { values: await settings(), fileTypes: FILE_TYPES }; };
-export const changeSettings = async (ctx: Ctx, wanted: { signupsOpen: boolean; oneDeviceLimit: boolean; supportTelegramUrl: string; fileTypes: string[] } & Record<keyof typeof RANGES, string>): Promise<Did> => {
+export const settingsPage = async (ctx: Ctx) => { await mustSuper(ctx); return { values: await settings(), fileTypes: FILE_TYPES, privacy: await privacy() }; };
+const isWeb = (value: string) => { if (value.length > 200 || !URL.canParse(value)) return false; const url = new URL(value); return url.protocol === "https:" && url.hostname.includes(".") && !url.username && !url.password; };
+export const PRIVACY_MAX = 20_000;
+export const changePrivacy = async (ctx: Ctx, wanted: { ar: string; en: string }): Promise<Did> => {
+  const me = await mustSuper(ctx);
+  const clean = (value: string) => value.replace(/\r\n/g, "\n").replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, " ").trim();
+  const values = { ar: clean(wanted.ar), en: clean(wanted.en) };
+  if (values.ar.length > PRIVACY_MAX || values.en.length > PRIVACY_MAX) return no("privacyLong", { max: PRIVACY_MAX });
+  await savePrivacy(values);
+  background("adminDid", () => adminDid(me, "privacy_changed"));
+  return { note: "saved" };
+};
+export const changeSettings = async (ctx: Ctx, wanted: { signupsOpen: boolean; oneDeviceLimit: boolean; coversOn: boolean; creditText: string; creditUrl: string; supportTelegramUrl: string; fileTypes: string[] } & Record<keyof typeof RANGES, string>): Promise<Did> => {
   const me = await mustSuper(ctx);
   const values: Settings = {
-    signupsOpen: wanted.signupsOpen === true, oneDeviceLimit: wanted.oneDeviceLimit === true, supportTelegramUrl: wanted.supportTelegramUrl.trim(), disabledFileTypes: FILE_TYPES.filter((type) => !wanted.fileTypes.includes(type)),
+    signupsOpen: wanted.signupsOpen === true, oneDeviceLimit: wanted.oneDeviceLimit === true, coversOn: wanted.coversOn === true, creditText: wanted.creditText.replace(/[\u0000-\u001f\u007f]/g, " ").trim(), creditUrl: wanted.creditUrl.trim(), supportTelegramUrl: wanted.supportTelegramUrl.trim(), disabledFileTypes: FILE_TYPES.filter((type) => !wanted.fileTypes.includes(type)),
     maxUploadMb: Number(wanted.maxUploadMb), loginMaxFailures: Number(wanted.loginMaxFailures), loginLockMinutes: Number(wanted.loginLockMinutes),
   };
   const problems: Said[] = isTelegram(values.supportTelegramUrl) ? [] : [["telegramLink"]];
+  if (values.creditUrl && !isWeb(values.creditUrl)) problems.push(["creditUrl"]);
+  if (values.creditText.length > 60) problems.push(["creditText", { max: 60 }]);
   for (const [key, [min, max]] of Object.entries(RANGES) as [keyof typeof RANGES, readonly [number, number]][]) if (!Number.isInteger(values[key]) || values[key] < min || values[key] > max) problems.push([key, { min, max }]);
   if (problems.length) return { problems };
   const before = await settings();
   const changed = (Object.keys(values) as (keyof Settings)[]).filter((key) => String(values[key]) !== String(before[key]));
   await saveSettings(values);
+  if (changed.includes("coversOn")) courseChanged("");
   if (changed.length) background("adminDid", () => adminDid(me, "settings_changed", { target: changed.map((key) => adminText("ar").settings.names[key]).join("، ") }));
   return { note: "saved" };
 };

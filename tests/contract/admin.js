@@ -62,9 +62,10 @@ test("a student's sessions can be ended, and the one-device rule lifted for one 
 test("stopping an account needs the password, signs out everywhere, and can be undone; only a stopped one can be erased", async () => {
   const [boss, student] = [await signedIn("super"), await signedIn("finished")];
   const page = "/admin/manage/1044";
-  refused(await boss.submit(page, "password", { password: "wrong-password" }));
+  const stop = form("password", /^(?![\s\S]*إنشاء رابط)[\s\S]*name="password"/);
+  refused(await boss.submit(page, stop, { password: "wrong-password" }));
   assert.equal((await user("finished")).deactivatedAt ?? null, null);
-  ok(await boss.submit(page, "password", { password: PASSWORD }));
+  ok(await boss.submit(page, stop, { password: PASSWORD }));
   assert.ok((await user("finished")).deactivatedAt);
   assert.equal((await student.get("/profile")).location, "/login");
   assert.match((await createClient(base).signIn("finished")).text, /هذا الحساب موقوف/);
@@ -72,8 +73,8 @@ test("stopping an account needs the password, signs out everywhere, and can be u
   ok(await boss.submit(page, revive, {}));
   assert.equal((await user("finished")).deactivatedAt ?? null, null);
   await signedIn("finished");
-  ok(await boss.submit(page, "password", { password: PASSWORD }));
-  const gone = await boss.submit(page, "password", { password: PASSWORD });
+  ok(await boss.submit(page, stop, { password: PASSWORD }));
+  const gone = await boss.submit(page, stop, { password: PASSWORD });
   assert.match(gone.location ?? "", /^\/dashboard/);
   assert.equal(await user("finished"), null);
   assert.equal(await db.collection("lectureprogresses").countDocuments({ userId: idOf("user-finished") }), 0);
@@ -226,4 +227,75 @@ test("the reports show the same numbers for the same data", async () => {
   const data = JSON.parse(file.text);
   assert.ok(JSON.stringify(data).includes("student@example.test"));
   assert.doesNotMatch(file.text, /\$2[aby]\$|keyHex|sessionId/);
+});
+
+const only = { skip: !NEXT && "only in the new app" };
+const visible = (text) => text.replace(/<script[\s\S]*?<\/script>/g, "");
+const settings = { oneDeviceLimit: "on", signupsOpen: "on", loginMaxFailures: "10", loginLockMinutes: "15", supportTelegramUrl: "https://t.me/example_support", maxUploadMb: "100", fileTypes: ["pdf", "docx", "pptx", "zip"] };
+test("covers are off until a super admin turns them on; the link under the profile is the super admin's too", only, async () => {
+  const [boss, student] = [await signedIn("super"), await signedIn("student")];
+  const cover = /class="cover/;
+  for (const page of ["/", "/courses", "/profile"]) assert.doesNotMatch(visible((await student.get(page)).text), cover, page);
+  ok(await boss.submit("/admin/settings", "loginMaxFailures", { ...settings, coversOn: "on", creditUrl: "https://example.test/about", creditText: "من نحن" }));
+  assert.match(visible((await student.get("/courses")).text), cover);
+  const profile = visible((await student.get("/profile")).text);
+  assert.match(profile, /href="https:\/\/example\.test\/about"[^>]*><bdi>من نحن</);
+  refused(await boss.submit("/admin/settings", "loginMaxFailures", { ...settings, creditUrl: "javascript:alert(1)", creditText: "x" }));
+  assert.doesNotMatch((await student.get("/profile")).text, /javascript:alert/);
+  ok(await boss.submit("/admin/settings", "loginMaxFailures", { ...settings, coversOn: [], creditUrl: "", creditText: "" }));
+  assert.doesNotMatch(visible((await student.get("/profile")).text), /example\.test\/about|class="credit/);
+  assert.doesNotMatch(visible((await student.get("/courses")).text), cover);
+  assert.equal((await (await signedIn("admin")).get("/admin/settings")).location, "/dashboard");
+});
+test("the privacy notice starts empty and is written by a super admin; its text is shown as text", only, async () => {
+  const guest = createClient(base);
+  assert.doesNotMatch(visible((await guest.get("/privacy")).text), /class="rich/);
+  const boss = await signedIn("super");
+  ok(await boss.submit("/admin/settings", "privacyAr", { privacyAr: "مقدمة\n\n# ما نحتفظ به\n- الاسم <img src=x onerror=alert(1)>\n- البريد", privacyEn: "" }));
+  const { text } = await guest.get("/privacy");
+  assert.match(visible(text), /<h2[^>]*>ما نحتفظ به<\/h2>[\s\S]*<li dir="auto">الاسم &lt;img/);
+  assert.doesNotMatch(visible(text), /<img src=x/);
+  ok(await boss.submit("/admin/settings", "privacyAr", { privacyAr: "", privacyEn: "" }));
+  assert.doesNotMatch(visible((await guest.get("/privacy")).text), /class="rich/);
+});
+test("a student whom no e-mail reaches: confirmed by an admin, and given a password link by a super admin", only, async () => {
+  const [admin, boss] = [await signedIn("admin"), await signedIn("super")];
+  const { userId } = await user("unverified");
+  ok(await admin.submit(`/admin/manage/${userId}`, new RegExp(`(?=[\\s\\S]*توثيق البريد يدوياً)[\\s\\S]*name="number"`), {}));
+  assert.equal((await user("unverified")).verified, true);
+  assert.equal((await createClient(base).signIn("unverified")).location, "/");
+  assert.doesNotMatch(visible((await admin.get(`/admin/manage/${userId}`)).text), /إنشاء رابط/);
+  const making = /(?=[\s\S]*إنشاء رابط)[\s\S]*name="password"/;
+  assert.doesNotMatch((await boss.submit(`/admin/manage/${userId}`, making, { password: "wrong-password" })).text, /\/reset-password\//);
+  const made = await boss.submit(`/admin/manage/${userId}`, making, { password: PASSWORD });
+  const link = /\/reset-password\/[^\s"<\\]+/.exec(visible(made.text))[0];
+  const fresh = "quiet-harbour-4410";
+  ok(await createClient(base).submit(link, "password", { password: fresh, confirmPassword: fresh }));
+  assert.equal((await createClient(base).signIn("unverified", fresh)).location, "/");
+  assert.equal(world.mail.messages.some((m) => m.text.includes("/reset-password/")), false);
+});
+test("what's new: only for those who were here before it, once, and its file only while it is kept", only, async () => {
+  const id = "0123456789abcdef";
+  const name = `${"b".repeat(32)}.gif`;
+  world.s3.put(`files/news/${name}`, Buffer.from("GIF89a-made-up"), { "content-type": "image/gif" });
+  await db.collection("settings").updateOne({ key: "news" }, { $set: { id, on: true, at: new Date(), titleAr: "جديد", bodyAr: "- بحث أسرع", titleEn: "", bodyEn: "", media: { name, still: null, width: 4, height: 3 } } }, { upsert: true });
+  const student = await signedIn("student");
+  await db.collection("users").updateOne({ _id: idOf("user-fresh") }, { $set: { createdAt: new Date(Date.now() + 60_000) } });
+  const later = await signedIn("fresh");
+  const waiting = async (c) => JSON.parse((await c.get("/notifications/unread-count")).text).news;
+  let seen;
+  for (let i = 0; i < 90 && !(seen = await waiting(student)); i++) await new Promise((r) => setTimeout(r, 200)); // remembered for some seconds
+  assert.equal(seen, id);
+  assert.equal(await waiting(later), undefined);
+  const item = JSON.parse((await student.get("/news")).text);
+  assert.deepEqual([item.title, item.media.name], ["جديد", name]);
+  assert.equal((await createClient(base).get("/news")).status, 401);
+  const part = await student.get(`/news/${name}`, { range: "bytes=0-5" });
+  assert.deepEqual([part.status, part.text, part.headers.get("content-type")], [206, "GIF89a", "image/gif"]);
+  assert.equal((await student.get(`/news/${"c".repeat(32)}.gif`)).status, 404);
+  const seenPost = (body) => student.request("POST", "/news/seen", { body: JSON.stringify(body), headers: { "content-type": "application/json", origin: base, "sec-fetch-site": "same-origin" } });
+  assert.equal((await seenPost({ id: { $ne: 1 } })).status, 400);
+  assert.equal((await seenPost({ id })).status, 204);
+  assert.equal(await waiting(student), undefined);
+  for (const [who, where] of [["admin", "/dashboard"], ["student", "/"]]) assert.equal((await (await signedIn(who)).get("/admin/news")).location, where);
 });

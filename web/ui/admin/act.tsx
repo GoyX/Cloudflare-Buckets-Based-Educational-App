@@ -1,5 +1,6 @@
 "use client";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { sure as ask } from "../dialog";
 import { type Action, Sending, Told, useAsk, useBusy } from "../form";
 import { Icon, type IconName } from "../icon";
 
@@ -17,10 +18,10 @@ export function Toast() {
 }
 
 /** A form of the admin area. It asks first when `sure` is given, keeps what was typed after a problem, and works without its script. */
-export function Ask({ action, sure, hidden, clear, className = "form", children, label }: { action: Action; sure?: string; hidden?: Record<string, string>; clear?: boolean; className?: string; children: ReactNode; label?: string }) {
+export function Ask({ action, sure, yes, hidden, clear, className = "form", children, label }: { action: Action; sure?: string; yes?: string; hidden?: Record<string, string>; clear?: boolean; className?: string; children: ReactNode; label?: string }) {
   const { outcome, form, pending } = useAsk(action, {
     quiet: true,
-    before: () => !sure || window.confirm(sure),
+    before: () => !sure || ask({ title: sure, yes }),
     after: ({ note }, element) => {
       if (!note) return;
       say(note); // here and not when the page redraws: the row this form is in may be gone by then
@@ -41,7 +42,7 @@ export const Press = ({ children, className = "btn", icon, name, value, label, s
   return <button type="submit" className={className} name={name} value={value} aria-label={label} title={label && !children ? label : undefined} aria-busy={busy || undefined} formNoValidate={skipChecks}>{icon && <Icon name={icon} />}{children}</button>;
 };
 /** One button that does one thing. */
-export const Act = ({ action, sure, hidden, children, ...press }: { action: Action; sure?: string; hidden?: Record<string, string>; children?: ReactNode; className?: string; icon?: IconName; label?: string }) => <Ask action={action} sure={sure} hidden={hidden} className="act"><Press {...press}>{children}</Press></Ask>;
+export const Act = ({ action, sure, yes, hidden, children, ...press }: { action: Action; sure?: string; yes?: string; hidden?: Record<string, string>; children?: ReactNode; className?: string; icon?: IconName; label?: string }) => <Ask action={action} sure={sure} yes={yes ?? (typeof children === "string" ? children : undefined)} hidden={hidden} className="act"><Press {...press}>{children}</Press></Ask>;
 
 /** Something behind a button that opens in place. */
 export function Fold({ label, icon, className = "btn btn-sm btn-quiet", children, name }: { label: string; icon?: IconName; className?: string; children: ReactNode; name?: string }) {

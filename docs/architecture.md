@@ -25,6 +25,9 @@ browser ─► host/worker.ts or host/node.ts ─► server/http/front.ts ─►
 | A new nonce for each page | hashes, or `'unsafe-inline'` | Keeps scripts strictly limited. Cost: pages are not made in advance, so the page shell and small answers do that job | – |
 | Medical words for the search are a list an admin adds on "Search words" (`web/search/medical.ts`) | words built into the search | The titles are English, students also type Arabic. The search itself knows no subject; every group can be changed | Delete the groups on that page |
 | Search on the device, helped by meaning | a search server | Works at once and on a bad line; nothing to pay for | Remove the `ai` binding: search by words stays |
+| Search is a sheet over the page; `/search` remains as an address | a page of its own | Reached from anywhere without losing one's place | `web/ui/finder.tsx` |
+| Windows and lists are the browser's own `<dialog>` and `popover` | a component library | Focus, Escape and layers come for free, nothing to download | `web/ui/dialog.tsx`, `web/ui/menu.tsx` |
+| A check that a person signs up (Cloudflare Turnstile, free) | limits by address only | Programs used strangers' addresses; Gmail then refused all our mail | Remove `TURNSTILE_SECRET` |
 | Nightly copy to R2 | – | The free database plan keeps no backups | `BACKUPS_ENABLED=false` |
 | One switch of the domain | moving page by page | The owner allows 30 minutes; two apps behind one address is the riskier way | `docs/deploy.md`, Going back |
 
@@ -34,6 +37,7 @@ browser ─► host/worker.ts or host/node.ts ─► server/http/front.ts ─►
 |---|---|
 | Scripts, styles, fonts, player (name contains a hash or version) | everyone, one year |
 | Course covers | everyone, one year; a new cover gets a new name |
+| Pictures and films of "What's new" (`/news/<random name>`) | everyone, one year; the text only for those who are signed in |
 | Icons, built-in pictures | everyone, one week |
 | Pages and their data | nobody |
 | Playlists, video keys, files, search index, answers to actions | nobody (`no-store`) |
@@ -42,10 +46,10 @@ browser ─► host/worker.ts or host/node.ts ─► server/http/front.ts ─►
 
 ## Data the new app adds
 Collections `ratelimits`, `paymentrequests`, `searchmisses`, `searchvectors`; new optional fields on users, lecture progress and
-courses. Nothing is renamed or removed, so the Express app runs on the same database.
+courses; settings `privacy` and `news`, and under `main` `coversOn`, `creditText`, `creditUrl`. Nothing is renamed or removed, so the Express app runs on the same database.
 
 `housekeeping` deletes: closed support tickets after 180 days, unfinished uploads, unread search phrases after 90 days, copies of
-the database after 14 days.
+the database after 14 days, files of earlier "What's new" windows after a day.
 
 ## Limits worth knowing (Cloudflare Free)
 | | Allowed | Our use |
