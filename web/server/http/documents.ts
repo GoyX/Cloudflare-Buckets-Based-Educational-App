@@ -4,7 +4,7 @@
  */
 import { ask } from "../ask";
 import { env } from "../core/env";
-import { log } from "../core/log";
+import { background, log } from "../core/log";
 import type { Ctx } from "../core/session";
 import { text } from "@/text";
 import { empty, json } from "./context";
@@ -98,6 +98,7 @@ export const documents = async (request: Request, path: string, ctx: Ctx): Promi
     }
     await writable.close();
   };
-  pump().catch((err) => { if (!request.signal.aborted) log.info("files.download_stopped", { file: id, err }); return writable.abort(err).catch(() => {}); }).finally(place.done);
+  // The host has to know about it: Workers drops whatever is unfinished once the last byte has left, and the place would stay taken.
+  background("download", () => pump().catch((err) => { if (!request.signal.aborted) log.info("files.download_stopped", { file: id, err }); return writable.abort(err).catch(() => {}); }).finally(place.done));
   return new Response(readable, { status: range ? 206 : 200, headers });
 };
