@@ -24,11 +24,13 @@ const DocumentDownloadControllers = wrapController({
   contentGET: documentDownloads.contentGET,
 });
 
+const AccountControllers = wrapController(require("../controllers/accounts.controllers.js"));
+
 const validator = require("../utils/validator.js");
 const rawProtect = require("../utils/jwt.js");
 const scriptedForm = require("../middleware/scriptedForm.js");
 const protectRoute = Object.fromEntries(
-  ["isAuth", "isNotAuth", "checkAuth", "checkAdmin", "isAuthApi", "checkAdminApi"].map((k) => [k, asyncHandler(rawProtect[k])]),
+  ["isAuth", "isNotAuth", "checkAuth", "checkAdmin", "checkSuper", "isAuthApi", "checkAdminApi"].map((k) => [k, asyncHandler(rawProtect[k])]),
 );
 const { upload } = require("../utils/storageEngine.js");
 
@@ -139,6 +141,7 @@ router.get(
 );
 
 const adminGuard = [protectRoute.isAuth, protectRoute.checkAdmin];
+const superGuard = [...adminGuard, protectRoute.checkSuper];
 const adminGuardApi = [protectRoute.isAuthApi, protectRoute.checkAdminApi];
 
 router.post(
@@ -179,10 +182,10 @@ router.post("/notifications/read-all", protectRoute.isAuth, NotificationControll
 router.post("/notifications/subscribe", protectRoute.isAuthApi, notificationLimit("notifications-device", 30), NotificationControllers.subscribePOST);
 router.post("/notifications/unsubscribe", protectRoute.isAuthApi, notificationLimit("notifications-device", 30), NotificationControllers.unsubscribePOST);
 
-// Makes outbound connections to R2: admin only and throttled.
+// Makes outbound connections to R2: super admin only and throttled.
 router.get(
   "/admin/diagnostics",
-  ...adminGuard,
+  ...superGuard,
   limit({ name: "admin-diagnostics", max: 6, windowMs: 60 * 1000, enabled: getConfig().security.rateLimitEnabled }),
   DiagnosticsControllers.diagnosticsGET,
 );
@@ -206,7 +209,7 @@ router.post(
 router.get("/admin/courses", ...adminGuard, AdminControllers.manageCoursesGET);
 router.post(
   "/admin/courses/:courseId/delete",
-  ...adminGuard,
+  ...superGuard,
   AdminControllers.deleteCoursePOST,
 );
 
@@ -255,16 +258,24 @@ router.post(
   AdminControllers.revokeSessionPOST,
 );
 
+// Super admin only: who is an admin, and ending student accounts.
+router.get("/admin/admins", ...superGuard, AccountControllers.adminsGET);
+router.post("/admin/admins", ...superGuard, AccountControllers.adminAddPOST);
+router.post("/admin/admins/:userId/remove", ...superGuard, AccountControllers.adminRemovePOST);
+router.post("/admin/manage/:userId/deactivate", ...superGuard, AccountControllers.deactivatePOST);
+router.post("/admin/manage/:userId/reactivate", ...superGuard, AccountControllers.reactivatePOST);
+router.post("/admin/manage/:userId/erase", ...superGuard, AccountControllers.erasePOST);
+
 router.get("/admin/support", ...adminGuard, SupportControllers.adminSupportListGET);
 router.get("/admin/support/:ticketId", ...adminGuard, SupportControllers.adminSupportDetailGET);
 router.post("/admin/support/:ticketId/status", ...adminGuard, SupportControllers.adminSupportStatusPOST);
 router.post("/admin/support/:ticketId/delete", ...adminGuard, SupportControllers.adminSupportDeletePOST);
 
-router.get("/admin/security", ...adminGuard, SecurityControllers.securityGET);
-router.post("/admin/security/block", ...adminGuard, SecurityControllers.blockPOST);
+router.get("/admin/security", ...superGuard, SecurityControllers.securityGET);
+router.post("/admin/security/block", ...superGuard, SecurityControllers.blockPOST);
 router.post(
   "/admin/security/unblock/:blockId",
-  ...adminGuard,
+  ...superGuard,
   SecurityControllers.unblockPOST,
 );
 
@@ -275,7 +286,7 @@ router.get("/admin/analytics/courses/:courseId", ...adminGuard, AnalyticsControl
 router.get("/admin/analytics/courses/:courseId/lectures/:lectureId", ...adminGuard, AnalyticsControllers.lectureGET);
 router.get("/admin/analytics/users", ...adminGuard, AnalyticsControllers.studentsGET);
 router.get("/admin/analytics/users/:userNumber", ...adminGuard, AnalyticsControllers.studentGET);
-router.get("/admin/analytics/users/:userNumber/export", ...adminGuard, AnalyticsControllers.studentExportGET);
+router.get("/admin/analytics/users/:userNumber/export", ...superGuard, AnalyticsControllers.studentExportGET);
 router.get("/admin/analytics/history", ...adminGuard, AnalyticsControllers.historyGET);
 
 router.get("/offline", MainControllers.offlineGET);

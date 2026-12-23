@@ -11,6 +11,10 @@
       <h1><%= userM.userName %></h1>
     </header>
 
+    <% if (typeof note !== 'undefined' && note) { %>
+      <div class="notice notice-ok" role="status" style="margin-bottom:1.25rem"><svg class="i" aria-hidden="true"><use href="#i-check-circle"/></svg><span><%= note %></span></div>
+    <% } %>
+
     <div class="admin-cols">
       <div class="stack">
         <section class="panel stack" aria-label="بيانات الطالب">
@@ -32,8 +36,9 @@
             </div>
           </div>
           <div class="cluster" style="gap:.5rem">
+            <% if (userM.deactivatedAt) { %><span class="badge badge-warn">موقوف</span><% } %>
             <span class="badge <%= userM.verified ? 'badge-ok' : 'badge-warn' %>"><%= userM.verified ? 'بريد موثّق' : 'بريد غير موثّق' %></span>
-            <span class="badge <%= userM.admin ? 'badge-brand' : '' %>"><%= userM.admin ? 'مشرف' : 'طالب' %></span>
+            <span class="badge <%= userM.admin || targetIsSuper ? 'badge-brand' : '' %>"><%= targetIsSuper ? 'مشرف أعلى' : userM.admin ? 'مشرف' : 'طالب' %></span>
           </div>
         </section>
 
@@ -50,7 +55,10 @@
             </span>
           </div>
 
-          <% if (!userM.admin) { %>
+          <% if (!canManage) { %>
+            <p class="muted small">حساب مشرف: يمكنك الاطلاع عليه دون تعديله.</p>
+          <% } %>
+          <% if (canManage && !userM.admin) { %>
           <form method="POST" action="/admin/manage/<%= userM.userId %>/session-exempt">
 <input type="hidden" name="_csrf" value="<%= csrfToken %>">
             <button type="submit" class="btn btn-sm btn-block <%= userM.sessionLimitExempt ? 'btn-danger' : 'btn-quiet' %>">
@@ -72,15 +80,49 @@
                     <br>آخر نشاط <%= new Date(session.lastSeenAt).toLocaleString('ar-EG') %>
                   </p>
                 </div>
+                <% if (canManage) { %>
                 <form method="POST" action="/admin/manage/<%= userM.userId %>/sessions/<%= session.sessionId %>/revoke">
 <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                   <button type="submit" class="btn btn-danger btn-sm">إنهاء</button>
                 </form>
+                <% } %>
               </li>
               <% }) %>
             </ul>
           <% } %>
         </section>
+        <% if (canEndAccount) { %>
+        <section class="panel stack" aria-labelledby="account-title">
+          <h2 class="panel-title" id="account-title">حساب الطالب</h2>
+          <% if (!userM.deactivatedAt) { %>
+            <p class="muted small">الإيقاف يمنع تسجيل الدخول وينهي الجلسات، مع الاحتفاظ بكل البيانات. يمكن التراجع عنه.</p>
+            <form method="POST" action="/admin/manage/<%= userM.userId %>/deactivate" class="form">
+<input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <div class="field">
+                <label for="deactivatePassword">كلمة مرورك للتأكيد</label>
+                <input type="password" name="password" id="deactivatePassword" class="input" required autocomplete="current-password">
+              </div>
+              <button type="submit" class="btn btn-danger btn-sm">إيقاف الحساب</button>
+            </form>
+          <% } else { %>
+            <form method="POST" action="/admin/manage/<%= userM.userId %>/reactivate">
+<input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <button type="submit" class="btn btn-quiet btn-sm btn-block">إعادة تفعيل الحساب</button>
+            </form>
+            <hr class="divider" />
+            <p class="muted small">الحذف النهائي يمسح الحساب وتقدّمه وسجل دخوله ورسائل الدعم. لا يمكن التراجع عنه.</p>
+            <form method="POST" action="/admin/manage/<%= userM.userId %>/erase" class="form"
+                  data-confirm="حذف حساب <%= userM.userName %> وكل بياناته نهائياً؟">
+<input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <div class="field">
+                <label for="erasePassword">كلمة مرورك للتأكيد</label>
+                <input type="password" name="password" id="erasePassword" class="input" required autocomplete="current-password">
+              </div>
+              <button type="submit" class="btn btn-danger btn-sm">حذف نهائي</button>
+            </form>
+          <% } %>
+        </section>
+        <% } %>
       </div>
 
       <section class="stack" style="gap:.875rem" aria-labelledby="uc-title">
@@ -97,6 +139,7 @@
               <p style="font-weight:600;line-height:1.5"><%= course.title %></p>
               <% if (owns) { %><span class="badge badge-ok">مفعّلة</span><% } %>
             </div>
+            <% if (canManage) { %>
             <form method="POST" action="/admin/manage/<%= userM.userId %>">
 <input type="hidden" name="_csrf" value="<%= csrfToken %>">
               <input type="hidden" name="courseId" value="<%= course._id %>">
@@ -114,6 +157,7 @@
                 </button>
               <% } %>
             </form>
+            <% } %>
           </li>
           <% }) %>
         </ul>

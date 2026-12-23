@@ -104,6 +104,7 @@
           <% } %>
         </section>
 
+        <% if (user.superAdmin) { %>
         <form method="POST" action="/admin/courses/<%= course._id %>/delete"
               data-confirm="هل أنت متأكد من حذف هذه الدورة وكل ملفاتها؟ لا يمكن التراجع عن هذا الإجراء.">
 <input type="hidden" name="_csrf" value="<%= csrfToken %>">
@@ -112,6 +113,7 @@
             حذف الدورة
           </button>
         </form>
+        <% } %>
       </div>
 
       <section class="panel stack" aria-labelledby="content-title" id="documents-root" data-course-id="<%= course._id %>">

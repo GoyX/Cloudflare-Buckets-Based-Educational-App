@@ -175,7 +175,7 @@ const signedIn = (user, { ip, userAgent }) =>
 
 /* ---------- admin changes ---------- */
 /** `email` is the acting admin's; `target` a title or name as it is now. */
-const adminDid = (email, action, { target = "", courseId = null } = {}) =>
+const adminDid = (email, action, { target = "", courseId = null, targetId } = {}) =>
   background("adminDid", async () => {
     const admin = await User.findOne({ email }, "userName userId").lean();
     await AdminAction.create({
@@ -184,11 +184,18 @@ const adminDid = (email, action, { target = "", courseId = null } = {}) =>
       action,
       target: String(target || "").slice(0, 260),
       courseId: courseId || null,
+      ...(targetId ? { targetId } : {}),
       at: new Date(),
     });
   });
 
 /* ---------- deletions ---------- */
+/** An erased account: a new one with the same e-mail must not inherit the old id. */
+const forget = (email) => {
+  people.delete(email);
+  for (const key of presentToday) if (key.endsWith(`:${email}`)) presentToday.delete(key);
+};
+
 const purgeCourse = (courseId) =>
   background("purgeCourse", () =>
     Promise.all([ActivityDay.deleteMany({ courseId }), LectureProgress.deleteMany({ courseId }), FileDownload.deleteMany({ courseId })]),
@@ -196,6 +203,7 @@ const purgeCourse = (courseId) =>
 const purgeLecture = (lectureId) => background("purgeLecture", () => LectureProgress.deleteMany({ lectureId }));
 
 module.exports = {
+  forget,
   PARTS,
   SEEN,
   dayOf,

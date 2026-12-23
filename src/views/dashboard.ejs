@@ -11,6 +11,9 @@
     </header>
 
     <div class="stack" style="gap:1.5rem">
+      <% if (typeof pageNote !== 'undefined' && pageNote) { %>
+        <div class="notice notice-ok" role="status"><svg class="i" aria-hidden="true"><use href="#i-check-circle"/></svg><span><%= pageNote %></span></div>
+      <% } %>
       <nav class="tiles" aria-label="إجراءات سريعة">
         <a href="/admin/analytics" class="tile">
           <span class="tile-icon"><svg class="i i-lg" aria-hidden="true"><use href="#i-chart"/></svg></span>
@@ -29,10 +32,16 @@
           <span class="grow">رسائل الدعم</span>
           <% if (typeof openTickets !== 'undefined' && openTickets > 0) { %><span class="badge badge-warn num"><%= openTickets %> جديدة</span><% } %>
         </a>
+        <% if (user.superAdmin) { %>
+        <a href="/admin/admins" class="tile">
+          <span class="tile-icon"><svg class="i i-lg" aria-hidden="true"><use href="#i-users"/></svg></span>
+          المشرفون
+        </a>
         <a href="/admin/security" class="tile">
           <span class="tile-icon"><svg class="i i-lg" aria-hidden="true"><use href="#i-shield"/></svg></span>
           أمان الجلسات
         </a>
+        <% } %>
       </nav>
 
       <section class="panel stack" id="app-status" style="max-width:34rem" aria-labelledby="status-title">

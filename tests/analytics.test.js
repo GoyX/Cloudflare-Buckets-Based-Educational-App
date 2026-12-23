@@ -9,7 +9,8 @@ const bcrypt = require("bcrypt");
 const { setup, start } = require("./helpers/harness.js");
 const { createFakeR2 } = require("./helpers/fakeR2.js");
 
-const env = setup({ R2_DOCUMENTS_BUCKET: "docs-private" });
+// "admin" is a super admin here: export and course deletion are theirs alone.
+const env = setup({ R2_DOCUMENTS_BUCKET: "docs-private", SUPER_ADMIN_EMAILS: "admin@example.com" });
 const { models, app } = env;
 const S = (p) => require(path.join(env.src, p));
 

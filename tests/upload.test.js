@@ -6,7 +6,8 @@ const sharp = require("sharp");
 const bcrypt = require("bcrypt");
 const { setup, start } = require("./helpers/harness.js");
 
-const env = setup();
+// The admin used here is a super admin: diagnostics and course deletion are theirs alone.
+const env = setup({ SUPER_ADMIN_EMAILS: "root@example.com" });
 const { models, uploadDir } = env;
 let app;
 before(() => { app = env.app; });

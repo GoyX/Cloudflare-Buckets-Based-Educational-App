@@ -12,7 +12,15 @@ const { deleteThumbnail } = require("../utils/storageEngine.js");
 const notifications = require("../utils/notifications.js");
 const analytics = require("../utils/analytics.js");
 const documents = require("../utils/documentStore.js");
+const { renderError } = require("../utils/respond.js");
+const roles = require("../utils/roles.js");
 const actor = (req) => (req.user && req.user.data) || "unknown";
+
+/** Admins may look at other admins, but only change students and themselves. */
+const refuseManage = (req, res, target) => {
+  logger.audit("authz.denied", { requestId: req.id, path: req.path, outcome: "denied", reason: "protected_account" });
+  return renderError(req, res, { status: 403, message: "لا يمكنك تعديل حساب مشرف", back: `/admin/manage/${target.userId}` });
+};
 
 // One place renders the dashboard so every state (search result, errors,
 // status notice) also carries the current app status.
@@ -55,6 +63,7 @@ const dashboardGET = async (req, res) => {
     };
     return await renderDashboard(req, res, {
       statusNote: notes[req.query.status] || null,
+      pageNote: req.query.done === "erased" ? "تم حذف حساب الطالب وبياناته نهائياً" : null,
     });
   } catch (error) {
     console.error("dashboardGET error:", error);
@@ -413,12 +422,15 @@ const userManageGET = async (req, res) => {
     return res.render("userManage", {
       css: "userManage.css",
       userM: targetUser,
+      targetIsSuper: roles.isSuper(targetUser),
+      canEndAccount: !!req.user.superAdmin && roles.isStudent(targetUser),
+      canManage: roles.mayManage(req.user, targetUser),
       courses: allCourses,
       ownedCourseIds,
       activeSessions,
       user: req.user,
       error: null,
-      note: null,
+      note: { deactivated: "تم إيقاف الحساب وإنهاء جلساته", reactivated: "تمت إعادة تفعيل الحساب" }[req.query.done] || null,
     });
   } catch (error) {
     console.error("userManageGET error:", error);
@@ -467,6 +479,8 @@ const userManagePOST = async (req, res) => {
       });
     }
 
+    if (!roles.mayManage(req.user, targetUser)) return refuseManage(req, res, targetUser);
+
     const courseObjectId = new mongoose.Types.ObjectId(courseId);
 
     if (action === "add") {
@@ -477,13 +491,13 @@ const userManagePOST = async (req, res) => {
       const r = await User.updateOne({ _id: targetUser._id, courses: { $ne: courseObjectId } }, { $addToSet: { courses: courseObjectId } });
       if (r.modifiedCount === 1) {
         await Course.updateOne({ _id: courseObjectId }, { $inc: { students: 1 } });
-        analytics.adminDid(req.user.data, "enrolled", { target: targetUser.userName, courseId: courseObjectId });
+        analytics.adminDid(req.user.data, "enrolled", { targetId: targetUser._id, target: targetUser.userName, courseId: courseObjectId });
       }
     } else if (action === "remove") {
       const r = await User.updateOne({ _id: targetUser._id, courses: courseObjectId }, { $pull: { courses: courseObjectId } });
       if (r.modifiedCount === 1) {
         await Course.updateOne({ _id: courseObjectId, students: { $gt: 0 } }, { $inc: { students: -1 } });
-        analytics.adminDid(req.user.data, "unenrolled", { target: targetUser.userName, courseId: courseObjectId });
+        analytics.adminDid(req.user.data, "unenrolled", { targetId: targetUser._id, target: targetUser.userName, courseId: courseObjectId });
       }
     }
     logger.audit("admin.enrolment_changed", { requestId: req.id, admin: actor(req), action, targetRef: String(targetUser._id), courseId, outcome: "success" });
@@ -524,8 +538,10 @@ const toggleSessionExemptPOST = async (req, res) => {
       });
     }
 
+    if (!roles.mayManage(req.user, targetUser)) return refuseManage(req, res, targetUser);
+
     await User.updateOne({ _id: targetUser._id }, { $set: { sessionLimitExempt: !targetUser.sessionLimitExempt } });
-    analytics.adminDid(req.user.data, targetUser.sessionLimitExempt ? "device_limit_on" : "device_limit_off", { target: targetUser.userName });
+    analytics.adminDid(req.user.data, targetUser.sessionLimitExempt ? "device_limit_on" : "device_limit_off", { targetId: targetUser._id, target: targetUser.userName });
     logger.audit("admin.session_exempt_toggled", { requestId: req.id, admin: actor(req), targetRef: String(targetUser._id), outcome: "success" });
 
     return res.redirect(`/admin/manage/${userId}`);
@@ -553,13 +569,14 @@ const revokeSessionPOST = async (req, res) => {
     }
 
     const { userId, sessionId } = req.params;
-    const target = await User.findOne({ userId: Number(userId) }, "_id userName").lean();
+    const target = await User.findOne({ userId: Number(userId) }, `_id userId userName ${roles.ROLE_FIELDS}`).lean();
+    if (target && !roles.mayManage(req.user, target)) return refuseManage(req, res, target);
     const owned = target ? await sessionManager.getActiveSessions(target._id) : [];
     if (!owned.some((s) => s.sessionId === sessionId)) {
       return res.status(404).render("error", { error: "الجلسة غير موجودة", back: `/admin/manage/${userId}`, user: req.user });
     }
     await sessionManager.revokeSession(sessionId);
-    analytics.adminDid(req.user.data, "session_ended", { target: target.userName });
+    analytics.adminDid(req.user.data, "session_ended", { targetId: target._id, target: target.userName });
     logger.audit("admin.session_revoked", { requestId: req.id, admin: actor(req), targetRef: String(target._id), outcome: "success" });
 
     return res.redirect(`/admin/manage/${userId}`);

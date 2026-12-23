@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<%- include("./partials/header.ejs", { pageTitle: 'المشرفون' }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
+
+  <main id="main" class="wrap">
+    <header class="page-head">
+      <p class="small"><a href="/dashboard" class="link">لوحة التحكم</a></p>
+      <h1>المشرفون</h1>
+    </header>
+
+    <% if (note) { %>
+      <div class="notice notice-ok" role="status" style="margin-bottom:1.25rem"><svg class="i" aria-hidden="true"><use href="#i-check-circle"/></svg><span><%= note %></span></div>
+    <% } %>
+    <% if (error) { %>
+      <div class="notice notice-error" role="alert" style="margin-bottom:1.25rem"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><span><%= error %></span></div>
+    <% } %>
+
+    <div class="admin-cols">
+      <div class="stack">
+        <section class="panel stack" aria-labelledby="add-title">
+          <h2 class="panel-title" id="add-title">إضافة مشرف</h2>
+          <form method="POST" action="/admin/admins" class="form">
+<input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <div class="field">
+              <label for="adminNumber">معرّف المستخدم</label>
+              <input type="number" name="userId" id="adminNumber" class="input" placeholder="123456" min="100000" max="999999" inputmode="numeric" required>
+              <span class="hint">رقم من 6 خانات في صفحة حسابه. سيُطلب منه تسجيل الدخول من جديد.</span>
+            </div>
+            <button type="submit" class="btn btn-block">إضافة</button>
+          </form>
+        </section>
+
+        <section class="panel stack" aria-labelledby="super-title">
+          <h2 class="panel-title" id="super-title">المشرفون الأعلى</h2>
+          <ul class="rows">
+            <% supers.forEach(function (s) { %>
+            <li>
+              <div class="grow" style="min-width:0">
+                <p style="font-weight:600"><%= s.userName %></p>
+                <p class="small muted" dir="ltr" style="text-align:right"><%= s.email %></p>
+              </div>
+            </li>
+            <% }) %>
+          </ul>
+          <p class="muted small">يُحدَّدون من إعدادات الخادم فقط، ولا يمكن إزالتهم من هنا.</p>
+        </section>
+      </div>
+
+      <section class="panel stack" aria-labelledby="list-title">
+        <h2 class="panel-title" id="list-title">المشرفون</h2>
+        <% if (admins.length === 0) { %>
+          <p class="muted">لا يوجد مشرفون آخرون.</p>
+        <% } else { %>
+          <ul class="rows">
+            <% admins.forEach(function (a) { %>
+            <li style="flex-wrap:wrap">
+              <div class="grow" style="min-width:0">
+                <p style="font-weight:600"><a class="link" href="/admin/manage/<%= a.userId %>"><%= a.userName %></a></p>
+                <p class="small muted" dir="ltr" style="text-align:right"><%= a.email %></p>
+                <p class="small faint">المعرّف <span class="num"><%= a.userId %></span></p>
+              </div>
+              <details>
+                <summary class="btn btn-danger btn-sm">إزالة</summary>
+                <form method="POST" action="/admin/admins/<%= a.userId %>/remove" class="form" style="margin-top:.5rem">
+<input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                  <div class="field">
+                    <label for="p<%= a.userId %>">كلمة مرورك للتأكيد</label>
+                    <input type="password" name="password" id="p<%= a.userId %>" class="input" required autocomplete="current-password">
+                  </div>
+                  <button type="submit" class="btn btn-danger btn-sm">تأكيد إزالة الإشراف</button>
+                </form>
+              </details>
+            </li>
+            <% }) %>
+          </ul>
+        <% } %>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

@@ -100,6 +100,8 @@ const studentExportGET = async (req, res) => {
     const record = await reports.userRecord(Number(req.params.userNumber));
     if (!record) return renderError(req, res, { status: 404 });
     logger.audit("admin.user_data_exported", { requestId: req.id, admin: req.user.data, userNumber: record.account.number, outcome: "success" });
+    const subject = await User.findOne({ userId: record.account.number }, "_id").lean();
+    await analytics.adminDid(req.user.data, "data_exported", { target: record.account.name, targetId: subject && subject._id });
     res.set("Cache-Control", "no-store");
     res.set("Content-Type", "application/json; charset=utf-8");
     res.set("Content-Disposition", `attachment; filename="student-${record.account.number}.json"`);

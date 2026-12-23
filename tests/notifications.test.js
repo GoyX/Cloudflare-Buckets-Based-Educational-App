@@ -15,7 +15,8 @@ const files = require("./helpers/files.js");
 
 // A long quiet period: idle() is what ends it, so grouping is tested without timing.
 process.env.NOTIFY_DELAY_MS = "60000";
-const env = setup({ R2_DOCUMENTS_BUCKET: "docs-private", BASE_URL: "https://academy.example" });
+// The admin used here is a super admin: diagnostics and course deletion are theirs alone.
+const env = setup({ R2_DOCUMENTS_BUCKET: "docs-private", BASE_URL: "https://academy.example", SUPER_ADMIN_EMAILS: "admin@example.com" });
 const { models, app } = env;
 const S = (p) => require(path.join(env.src, p));
 

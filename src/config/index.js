@@ -91,6 +91,9 @@ function loadConfig(env = process.env) {
     require_(key, !!env[key], "is required for video upload/playback");
   }
   require_("RESEND_API_KEY", !!env.RESEND_API_KEY, "is required to send verification/reset email");
+  if (!String(env.SUPER_ADMIN_EMAILS || "").trim()) {
+    warnings.push("SUPER_ADMIN_EMAILS: not set, so nobody can manage admins, delete courses or students, block devices or change settings");
+  }
 
   if (errors.length > 0) {
     throw new Error(`Invalid configuration:\n - ${errors.join("\n - ")}`);
@@ -105,6 +108,10 @@ function loadConfig(env = process.env) {
     trustProxy: parseTrustProxy(env.TRUST_PROXY),
     mongoUri: env.MONGO_URI || "",
     privateKey: env.PRIVATE_KEY || "",
+    // Comma separated account e-mails. See utils/roles.js.
+    superAdminEmails: Object.freeze(
+      String(env.SUPER_ADMIN_EMAILS || "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean),
+    ),
     bcryptRounds: toInt(env.BCRYPT_ROUNDS, 12),
     logLevel: env.LOG_LEVEL || (isTest ? "silent" : "info"),
     uploadDir: env.UPLOAD_DIR
