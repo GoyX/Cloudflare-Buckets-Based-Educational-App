@@ -1,8 +1,8 @@
-const { pipeline } = require("stream");
 const { getConfig } = require("../config");
 const Course = require("../models/course.js");
 const User = require("../models/user.js");
 const connectDB = require("../utils/db.js");
+const { streamToViewer } = require("../utils/streamToViewer.js");
 const {
   videoObjectKey,
   getPlaylistBuffer,
@@ -228,11 +228,7 @@ const segmentGET = async (req, res) => {
     noStore(res).type("video/mp2t");
     if (contentLength != null) res.set("Content-Length", String(contentLength));
 
-    pipeline(stream, res, (err) => {
-      if (err && err.code !== "ERR_STREAM_PREMATURE_CLOSE") {
-        console.error("segment stream error:", err);
-      }
-    });
+    streamToViewer(stream, res, (err) => console.error("segment stream error:", err));
   } catch (error) {
     return failStream(res, "segmentGET", error);
   }
