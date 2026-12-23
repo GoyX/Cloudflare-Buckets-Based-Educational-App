@@ -6,6 +6,7 @@ import { fill } from "@/text/fill";
 import { Go } from "./go";
 import { Icon, type IconName } from "./icon";
 import { diary } from "./diary";
+import { returnTo } from "./place";
 
 type Tab = { key: string; href: string; label: string; icon: IconName; on: boolean };
 const under = (path: string, ...roots: string[]) => roots.some((r) => path === r || path.startsWith(`${r}/`));
@@ -34,7 +35,7 @@ export function Shell({ signedIn, t }: { signedIn: boolean; t: Text["shell"] }) 
       if (place) { event.preventDefault(); wanted.current = place; router.push(place.url, { scroll: false }); }
     } else if (path === tab.href) { event.preventDefault(); scrollTo({ top: 0, behavior: "smooth" }); }
   };
-  useEffect(() => { const place = wanted.current; if (place && place.url.split("?")[0] === path) { wanted.current = null; scrollTo(0, place.y); } }, [path]);
+  useEffect(() => { const place = wanted.current; if (place && place.url.split("?")[0] === path) { wanted.current = null; returnTo(place.y); } }, [path]);
 
   /* ---------- the badge, and noticing that this device was signed out ---------- */
   useEffect(() => {
