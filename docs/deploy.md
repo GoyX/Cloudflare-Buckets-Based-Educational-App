@@ -45,30 +45,21 @@ Release only what is green under "New app" in GitHub Actions. A release takes ef
 
 On Node or Render instead: `npm ci --prefix web && npm run build --prefix web`, start with `npm start --prefix web`, health check `/healthz`.
 
-## The move from Render, once
+## The domain
 
-Nothing about the videos and files changes. Both apps use the same database, so students keep their account, sign-in, courses and progress.
+Since 23 December 2026, 21:29 UTC, `ohsacademy.click` and `www` are Custom Domains of the Worker `ohs-academy`. The name servers are Cloudflare's
+(before: `aster.dns-parking.com` and `helios.dns-parking.com` at Hostinger, where the name is registered). The e-mail records are "DNS only".
 
-**Days before; students notice nothing**
-1. The Worker `ohs-academy` is released and has the settings above. Within a minute it makes the first backup; its log says `backup.done`.
-2. Check the backup: `npm run restore --prefix web -- latest` says `checked, nothing written`.
-3. Try everything on the `workers.dev` address with an **admin** account. A student account would be signed out of the real app by the one-device rule.
-   Uploading files works only after the switch, because the storage accepts uploads only from the real address.
-4. The log line `db.connected` shows `nearestMs` below 10. Otherwise set `CORE_NAME`.
-5. Add the domain to Cloudflare (free plan) and copy every DNS record from Hostinger, all as "DNS only". `@` and `www` still point to
-   Render. Compare each record, above all the e-mail ones: `resend._domainkey`, `send` (TXT and MX), `mail`, `_dmarc`.
-6. At Hostinger replace the name servers with the two from Cloudflare. Both sides answer the same, so nothing changes for visitors. Wait until
-   Cloudflare shows the domain as **Active**, and one more day for old answers to run out.
+Set for the domain, and to be left so:
+- E-mail address obfuscation, server-side excludes and automatic HTTPS rewrites **off**: they change our pages.
+- Web Analytics **off**. Cloudflare switches it on by itself for a new domain and puts its script into every page.
+- Security level **essentially off**: many students share one address of their phone company and would be asked to prove themselves. The app has its own limits.
+- Always use HTTPS on, TLS 1.2 or newer.
 
-**The switch, about 5 to 10 minutes**
-1. Delete the DNS records `@` and `www`, and add both as Custom Domains of the Worker (Settings → Domains & Routes). Cloudflare makes the certificates.
-2. Check: `/healthz`, an existing sign-in still works, a lecture plays, a file downloads, a new sign-in, an e-mail arrives, a test notification arrives, an
-   admin uploads a small file.
-3. Leave Render running. Nobody reaches it, and it is the way back.
-
-**Going back to Render:** remove the two Custom Domains and add `@` and `www` again as CNAME to `ohs-academy.onrender.com`, DNS only. Minutes. Progress and payments
-made in between stay in the database. The Express app does not know the second step for admins and the "I have paid" requests; it ignores them.
+**Going back to Render:** in Render resume the service `ohs-academy` and wait until its `/healthz` answers. Then remove the two Custom Domains and add `@` and `www`
+as CNAME to `ohs-academy.onrender.com`, DNS only. Minutes. Progress and payments made in between stay in the database. The Express app does not know the second step
+for admins, "What's new", the privacy text and the "I have paid" requests; it ignores them. It also sends all e-mail by Resend and has no check against programs.
 
 Go back when one of these lasts longer than 10 minutes: more than 2% of requests fail; signing in fails; lectures do not start; the first page takes longer than 5 seconds.
 
-**After two quiet weeks:** switch the `workers.dev` address off, stop Render, remove `src/` in a change of its own.
+**After two quiet weeks:** switch the `workers.dev` address off, delete the Render service, remove `src/` in a change of its own.
