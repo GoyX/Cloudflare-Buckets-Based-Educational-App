@@ -4,6 +4,7 @@
  * request time. Pure function of `env` so it is trivially testable.
  */
 const path = require("path");
+const { trustKnownProxies } = require("./trustedProxies.js");
 
 const MIN_KEY_LENGTH = 32;
 
@@ -17,9 +18,9 @@ const toBool = (value, fallback) => {
   return ["1", "true", "yes", "on"].includes(String(value).toLowerCase());
 };
 
-// Express "trust proxy": number of hops, boolean, or a named subnet.
+// Express "trust proxy": "auto" (known proxies only), number of hops, boolean, or a named subnet.
 const parseTrustProxy = (value) => {
-  if (value === undefined || value === "") return 1;
+  if (value === undefined || value === "" || value === "auto") return trustKnownProxies;
   if (/^\d+$/.test(value)) return Number(value);
   if (value === "true") return true;
   if (value === "false") return false;
