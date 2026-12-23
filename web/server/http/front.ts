@@ -155,7 +155,9 @@ const answer = async (request: Request, path: string, ctx: Ctx): Promise<Respons
 };
 
 export const front = async (request: Request, ip: string, development = false): Promise<Next> => {
-  const path = new URL(request.url).pathname;
+  const { host, pathname: path, search } = new URL(request.url);
+  // One address for the app, as today: a sign-in on "www" would not be known on the other.
+  if (host === `www.${new URL(env().baseUrl).host}`) return { response: new Response(null, { status: request.method === "GET" || request.method === "HEAD" ? 301 : 308, headers: { location: `${env().baseUrl}${path}${search}` } }) };
   const ctx = contextOf(request, ip);
   if (!["GET", "HEAD", "OPTIONS"].includes(request.method) && !isSameSite(request)) {
     log.info("csrf.rejected", { path: metricPath(path) });

@@ -46,7 +46,7 @@ const startMongo = async () => {
     const port = await freePort();
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ohs-mongo-"));
     const child = spawn(process.env.MONGOD || "mongod", ["--dbpath", dir, "--port", String(port), "--bind_ip", "127.0.0.1", "--wiredTigerCacheSizeGB", "0.25", "--quiet"], { stdio: "ignore" });
-    const stop = () => { child.kill(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); };
+    const stop = () => { child.kill("SIGKILL"); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10 }); };
     let failure = null;
     child.on("error", (error) => (failure = error));
     child.on("exit", (code) => (failure ??= new Error(`mongod stopped with ${code}`)));

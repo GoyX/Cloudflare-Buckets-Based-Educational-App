@@ -19,7 +19,7 @@ against both. This page says what we protect against, how, and what is still ope
 | The server is made to call an inner address (SSRF) | It calls only R2, Resend, the model, and a fixed list of push services | `push.test.mjs` |
 | The database or bucket is copied by a stranger | Passwords and tokens are hashed, the second step's secret and the nightly copies are encrypted with `PRIVATE_KEY` | contract: backup |
 | A dependency is attacked | Nine direct dependencies, exact versions, lock file; CI refuses known serious holes and lists every part (SBOM) | "New app" in GitHub Actions |
-| Secrets in this public repository | Settings exist only at the host; logs hold no names, addresses or tokens | – |
+| Secrets in this public repository | Settings exist only at the host; logs hold no names, addresses or tokens. Cloudflare's own line for each request is off, because it would keep reset links and IP addresses | – |
 
 **Updates:** a critical hole in Next.js, React or the database driver is released within 24 hours, a serious one within a week. GitHub → Settings →
 Code security → "Dependabot alerts" and "Secret scanning" send the message; the owner switches them on.
