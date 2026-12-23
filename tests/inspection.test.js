@@ -10,8 +10,19 @@ const { setup } = require("./helpers/harness.js");
 const env = setup();
 const files = require("./helpers/files.js");
 const { inspectFile } = require(path.join(env.src, "utils/documentInspector.js"));
+const { loadWeb } = require("./helpers/web.js");
+// The new app reads files in pieces from storage. It must judge every sample exactly as today's app does.
+const next = loadWeb("server/core/inspect/index.ts");
+const inspectNext = async (bytes, ext, trusted) => next.inspectFile({ size: bytes.length, read: async (at, length) => bytes.subarray(at, at + Math.max(0, length)) }, ext, trusted);
+const agree = async (old, bytes, ext, trusted = false) => {
+  if (!next) return old;
+  const now = await inspectNext(bytes, ext, trusted).then((waived) => waived || "ok", (error) => { if (!error.code) throw error; return trusted ? `refused: ${error.code}` : error.code; });
+  assert.equal(now, old, `the new app says "${now}" about a .${ext} file, today's app "${old}"`);
+  return old;
+};
 
-const verdict = async (ext, bytes) => {
+const verdict = async (ext, bytes) => agree(await verdictToday(ext, bytes), bytes, ext);
+const verdictToday = async (ext, bytes) => {
   const file = path.join(os.tmpdir(), `inspect-${process.pid}-${Math.random().toString(36).slice(2)}.${ext}`);
   fs.writeFileSync(file, bytes);
   try {
@@ -152,7 +163,8 @@ test("a PDF built to make the attachment check grind is refused quickly", async 
 });
 
 test("a trusted upload waives only the rules that can misfire", async () => {
-  const trusted = async (ext, bytes) => {
+  const trusted = async (ext, bytes) => agree(await trustedToday(ext, bytes), bytes, ext, true);
+  const trustedToday = async (ext, bytes) => {
     const file = path.join(os.tmpdir(), `trusted-${process.pid}-${Math.random().toString(36).slice(2)}.${ext}`);
     fs.writeFileSync(file, bytes);
     try {
