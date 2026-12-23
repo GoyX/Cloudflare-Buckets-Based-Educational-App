@@ -26,6 +26,8 @@ export const throttle = async (name: string, key: string, max: number, windowMs:
   const row = await hit(name, key, windowMs);
   return row.n <= max ? 0 : secondsLeft(row.until);
 };
+/** True for one caller per period, however many servers there are. For repeated work, so it does not depend on the limits above being on. */
+export const turn = async (name: string, windowMs: number) => (await hit(name, "all", windowMs)).n === 1;
 /** Seconds left on a lock, without counting an attempt. */
 export const lockedFor = async (name: string, key: string, max: number) => {
   if (!env().rateLimits) return 0;

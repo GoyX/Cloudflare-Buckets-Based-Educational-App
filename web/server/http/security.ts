@@ -36,7 +36,7 @@ export const securityHeaders = (path: string, nonce: string | null, development 
   "x-frame-options": "DENY",
   "x-dns-prefetch-control": "off",
   "origin-agent-cluster": "?1",
-  ...(env().production ? { "strict-transport-security": "max-age=31536000" } : {}),
+  ...(env().production ? { "strict-transport-security": "max-age=31536000; includeSubDomains" } : {}),
 });
 
 /** A form or script on another site must not be able to act for a signed-in student. */

@@ -1,0 +1,60 @@
+# When something is broken
+
+First look: `https://ohsacademy.click/healthz`, then the log in Cloudflare (Workers & Pages → `ohs-academy` → Observability). Every line is one event with a
+name, such as `db.connected`. It never holds names, e-mails or passwords.
+If it began right after a release, go back first and search afterwards: `deploy.md`, "Going back one release".
+
+## Nobody can sign in
+1. `/healthz` fails as well: see "The database is gone".
+2. Only signing in fails: look for `http.crashed`. Was `PRIVATE_KEY` changed? Put the old value back; everybody is signed in again.
+3. One student only: Admin → the student's page shows whether the account is deactivated and which devices are signed in; Admin → Security lists blocks.
+   After too many wrong passwords the account unlocks by itself.
+4. An admin lost the phone with the codes: the ten one-time codes work. None left: a super admin removes them
+   as admin and adds them again, which switches the second step off. For the last super admin: delete the field `mfa` of their user in Atlas.
+
+## Lectures do not play
+1. Admin → Diagnostics (super admins) checks the storage and names what fails.
+2. All lectures: the R2 access key expired or was deleted. Make a new one in Cloudflare → R2 → API tokens, and save `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`.
+   Do not change `R2_ENDPOINT`.
+3. One lecture: its stored files are missing or were never finished. Upload it again as a new lecture.
+4. One student: the support message contains the player's diary.
+
+## The database is gone
+1. MongoDB Atlas → cluster `ohs`. A free cluster pauses after long disuse and has limits for connections and size.
+2. Network access must allow `0.0.0.0/0`: Workers have no fixed address.
+3. Until it is back the app lets nobody in, on purpose. Cached files and the offline page still work.
+
+## Data was lost or damaged
+Every night a copy goes to the private bucket under `backups/`, and is kept for 14 days. It can only be read with `PRIVATE_KEY`: **keep that value in a
+password manager as well**; without it the copies are useless.
+1. Make a new, empty database: another name at the end of the address is enough.
+2. With `PRIVATE_KEY` and the `R2_*` settings in the environment, on any computer with Node:
+   ```
+   cd web && npm ci
+   npm run restore                                # lists the copies
+   npm run restore -- 2026-12-24                  # checks one, writes nothing
+   RESTORE_TO='mongodb://…/restored' npm run restore -- 2026-12-24 --write
+   ```
+   It refuses a database that already holds data.
+3. Look at it, then point `MONGO_URI` to it. Whatever happened after the copy is not in it: up to a day.
+
+## A bad release
+Go back (above). If browsers keep showing something old: set `SW_PUSH_ONLY=1`. Every browser then replaces the service worker at its next visit, and notifications go on.
+
+## Pages are slow
+- `db.connected` with `nearestMs` above 10: Cloudflare placed the object far from the database. Set `CORE_NAME` to another word, such as `core2`, and compare. Nothing is lost.
+- Error 1027, or everything fails until 3 in the morning (Iraq time): the free plan's daily amount is used up. Workers Paid (5 dollars a month) ends it at once.
+
+## A secret became public
+| Secret | What to do | What students notice |
+|---|---|---|
+| Database password | New password for the database user in Atlas, save `MONGO_URI`, delete the old user | nothing |
+| R2 keys | New key, save both values, delete the old key | nothing |
+| Resend key | New key, save it, delete the old one | nothing |
+| `PRIVATE_KEY` | Save a new value of 64 random characters. Keep the old one safe for 14 days, for the old backups | everybody signs in again and allows notifications again; admins set up the second step again |
+| An admin's password | Admin → Admins: remove; they are signed out at once | nothing |
+
+Then look through the admin history for things nobody remembers doing.
+
+## Every three months
+Restore the latest copy into an empty database and look at it. A copy that was never restored is a hope, not a backup.

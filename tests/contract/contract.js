@@ -8,6 +8,8 @@
 const { test, before, after, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
 const mongoose = require("mongoose");
 const { startWorld } = require("../local/world.js");
 const { USERS, PASSWORD, idOf, uuidOf } = require("../local/seed.js");
@@ -279,4 +281,20 @@ test("today's app names a student's places in the browser the way the new app lo
   const c = await signedIn("student");
   const { text } = await c.get(`/watch/${idOf("course-accounting")}/${idOf("lecture-accounting-0-0")}`);
   assert.equal(/data-uk="([0-9a-f]+)"/.exec(text)?.[1], crypto.createHash("sha1").update(USERS.student.email).digest("hex").slice(0, 12)); // as in tests/e2e/student.js
+});
+
+test("the new app makes sure of every index of today's app, with the same rules", { skip: !NEW }, async () => {
+  const wanted = [];
+  const models = path.join(__dirname, "../../src/models");
+  for (const file of fs.readdirSync(models)) {
+    const model = Object.values({ m: require(path.join(models, file)) }).flatMap((m) => (m?.modelName ? [m] : Object.values(m ?? {}).filter((x) => x?.modelName)));
+    for (const m of model) for (const [key, { background, ...rules }] of m.schema.indexes()) wanted.push([m.collection.name, key, rules]);
+  }
+  assert.ok(wanted.length > 30, `${wanted.length} indexes found in src/models`);
+  for (const [name, key, rules] of wanted) {
+    const same = (await db.collection(name).indexes()).find((index) => JSON.stringify(index.key) === JSON.stringify(key));
+    assert.ok(same, `${name} ${JSON.stringify(key)}`);
+    const { v, key: _, name: __, ...now } = same;
+    assert.deepEqual(now, rules, `${name} ${JSON.stringify(key)}`);
+  }
 });

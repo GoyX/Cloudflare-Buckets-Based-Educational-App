@@ -1,0 +1,43 @@
+# Security of the new app
+
+`SECURITY-REQUIREMENTS.md` lists the requirements of the Express app; all of them hold here too, and the contract tests run the same checks
+against both. This page says what we protect against, how, and what is still open.
+
+| Threat | What stops it | Proven by |
+|---|---|---|
+| A student opens what they did not buy: course, file, video key | Every function in `server/core` asks the database who this is and what they own, on every request. One policy decides about files | contract: access table for every address and five kinds of visitor; "search knows only what its owner may see" |
+| A locked or hidden file is found out | Locked files are named without an identifier; hidden ones are not named; others see no files at all | contract |
+| An account is shared | One device for a student; a new sign-in ends the old one. Up to 90 days while in use | contract |
+| Videos are copied | AES-128, key only for owners, not kept by caches. **This is not DRM**: somebody who may watch can record | contract: stream |
+| An admin account is taken over | Second step with an app; password again for whatever deletes or removes; roles read on each request; super admins only from the server's settings; history nobody can delete | contract: admin |
+| A harmful file is uploaded | Only super admins and admins; type, size and contents checked; opened as a download in a sandbox without scripts | contract, `inspection.test.js` |
+| Guessing passwords | Slow hash (bcrypt 12); counted by account and by address, in the database, so also over several servers. Limits by address are wide, because many students share one | contract |
+| Finding out who has an account | The same answer and the same time for known and unknown addresses | contract |
+| Scripts put into a page (XSS) | Scripts only from this site and with this answer's nonce; React escapes text | contract: headers; browser tests stop at any violation |
+| Acting through another site (CSRF) | `SameSite` cookie, and a request from another site is refused | contract |
+| Private data in a cache | Pages, data, keys and files are `no-store`; the service worker keeps one page without personal content; no shared page cache is set up | contract: headers; e2e: signing out |
+| The server is made to call an inner address (SSRF) | It calls only R2, Resend, the model, and a fixed list of push services | `push.test.mjs` |
+| The database or bucket is copied by a stranger | Passwords and tokens are hashed, the second step's secret and the nightly copies are encrypted with `PRIVATE_KEY` | contract: backup |
+| A dependency is attacked | Nine direct dependencies, exact versions, lock file; CI refuses known serious holes and lists every part (SBOM) | "New app" in GitHub Actions |
+| Secrets in this public repository | Settings exist only at the host; logs hold no names, addresses or tokens | – |
+
+**Updates:** a critical hole in Next.js, React or the database driver is released within 24 hours, a serious one within a week. GitHub → Settings →
+Code security → "Dependabot alerts" and "Secret scanning" send the message; the owner switches them on.
+
+## What is kept, and how long
+| Data | For how long |
+|---|---|
+| Account, courses, progress | while the account exists; a super admin can hand out a copy or erase it |
+| Sign-in history | 180 days |
+| Days of activity | 400 days |
+| Notifications, searches without a result (words only, no person) | 90 days |
+| Closed support messages, with device and address | 180 days |
+| Nightly copies | 14 days, so an erased account disappears from them after 14 days |
+
+## Open
+- **For a lawyer:** the words of the privacy page, which country's law applies, and how long payment-related data must be kept.
+- Encrypted videos are not protected against recording by somebody who may watch them. Only paid DRM does that.
+- MongoDB accepts connections from everywhere, because Workers have no fixed address. Its password is the protection: long, random, used nowhere else.
+- No virus scan on Workers. On Node, `CLAMAV_HOST` adds one. Contents are checked on both.
+- `style-src` allows inline styles, as today. Scripts do not.
+- The cookie's name has no `__Host-` prefix: changing it would sign everybody out.
