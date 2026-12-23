@@ -1,1 +1,55 @@
-{}
+{
+  "course: missing": {
+    "why": "A page that does not exist now says so with its status, instead of 200 with an error page.",
+    "now": {
+      "everyone": "404 text/html"
+    }
+  },
+  "course: malformed": {
+    "why": "A page that does not exist now says so with its status, instead of 200 with an error page.",
+    "now": {
+      "everyone": "404 text/html"
+    }
+  },
+  "payment: missing": {
+    "why": "A page that does not exist now says so with its status, instead of 200 with an error page.",
+    "now": {
+      "guest": "302 /login",
+      "fresh student admin super": "404 text/html"
+    }
+  },
+  "payment: malformed": {
+    "why": "A page that does not exist now says so with its status, instead of 200 with an error page.",
+    "now": {
+      "guest": "302 /login",
+      "fresh student admin super": "404 text/html"
+    }
+  },
+  "watch: malformed": {
+    "why": "A page that does not exist now says so with its status, instead of 200 with an error page.",
+    "now": {
+      "guest": "302 /login",
+      "fresh student admin super": "404 text/html"
+    }
+  },
+  "stream segment: climbs out": {
+    "why": "A malformed address is refused before anyone's account is looked up.",
+    "now": {
+      "everyone": "400 text/plain"
+    }
+  },
+  "cover: missing": {
+    "why": "The standard cover is stored once on the device instead of being sent again under every missing name.",
+    "now": {
+      "everyone": "302 /images/course-cover.svg"
+    }
+  },
+  "watch: lecture of another course": {
+    "why": "A page that does not exist now says so with its status, instead of 200 with an error page.",
+    "now": {
+      "guest": "302 /login",
+      "fresh super admin": "302 /course/fb76fc988d098c59b17b4d27",
+      "student": "404 text/html"
+    }
+  }
+}

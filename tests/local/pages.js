@@ -3,6 +3,7 @@ const { idOf } = require("./seed.js");
 
 const accounting = idOf("course-accounting");
 const anatomy = idOf("course-anatomy");
+const lecture = `/watch/${accounting}/${idOf("lecture-accounting-0-0")}`;
 const pages = [
   // [name, account or null for a guest, address, preparation]
   ["guest-home", null, "/"],
@@ -21,8 +22,8 @@ const pages = [
   ["student-course-owned", "student", `/course/${accounting}`],
   ["student-course-other", "student", `/course/${anatomy}`],
   ["student-payment", "student", `/payment/${anatomy}`],
-  ["student-watch", "student", `/watch/${accounting}`],
-  ["student-watch-files", "student", `/watch/${accounting}`, async (page) => page.locator("details.attachments summary").click()],
+  ["student-watch", "student", lecture],
+  ["student-watch-files", "student", lecture, async (page) => page.locator("details.attachments summary").click()],
   ["student-notifications", "student", "/notifications"],
   ["student-profile", "student", "/profile"],
   ["student-settings", "student", "/profile?tab=settings"],
@@ -44,4 +45,10 @@ const pages = [
   ["super-settings", "super", "/admin/settings"],
   ["super-security", "super", "/admin/security"],
 ];
-module.exports = { pages };
+/** Screens only the new app has. */
+const added = [
+  ["guest-search", null, "/search"],
+  ["guest-privacy", null, "/privacy"],
+  ["student-search", "student", "/search?q=المحاسبة"],
+];
+module.exports = { pages, added };
