@@ -8,6 +8,7 @@
     "start": "node ./src/app.js",
     "test": "node tests/run.js",
     "test:contract": "node tests/contract/run.js",
+    "test:e2e": "node --test --test-timeout=60000 tests/e2e/*.js",
     "build:css": "postcss ./src/public/styles/input.css -o ./src/public/styles/build.css",
     "dev": "concurrently \"npm:build:css:watch\" \"npm:start:dev\"",
     "encode": "node scripts/encode-video.js",
