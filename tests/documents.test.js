@@ -12,7 +12,8 @@ const { setup, start } = require("./helpers/harness.js");
 const { createFakeR2 } = require("./helpers/fakeR2.js");
 const files = require("./helpers/files.js");
 
-const env = setup({ R2_DOCUMENTS_BUCKET: "docs-private", DOCUMENT_MAX_MB: "8" });
+// The admin used here is a super admin: diagnostics and course deletion are theirs alone.
+const env = setup({ R2_DOCUMENTS_BUCKET: "docs-private", DOCUMENT_MAX_MB: "8", SUPER_ADMIN_EMAILS: "admin@example.com" });
 const { models, app } = env;
 const S = (p) => require(path.join(env.src, p));
 

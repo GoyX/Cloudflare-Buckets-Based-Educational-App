@@ -42,6 +42,10 @@ const userSchema = new mongoose.Schema(
       unique: true,
       sparse: true,
     },
+    // Set by a super admin: the account cannot sign in until it is cleared.
+    deactivatedAt: {
+      type: Date,
+    },
     admin: {
       type: Boolean,
       default: false,

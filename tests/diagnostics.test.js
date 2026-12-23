@@ -4,7 +4,8 @@ const bcrypt = require("bcrypt");
 const path = require("path");
 const { setup, start } = require("./helpers/harness.js");
 
-const env = setup();
+// The admin used here is a super admin: diagnostics and course deletion are theirs alone.
+const env = setup({ SUPER_ADMIN_EMAILS: "root@example.com" });
 const { models, app } = env;
 const S = (p) => require(path.join(env.src, p));
 const PASSWORD = "Correct-Horse-Battery-9";
@@ -20,7 +21,7 @@ const makeUser = async (over = {}) =>
   models.User.create({ userName: "alice", email: "alice@example.com", userId: 100001, verified: true, password: await bcrypt.hash(PASSWORD, 4), ...over });
 const login = (c, email = "alice@example.com") => c.post("/login", { form: { email, password: PASSWORD } });
 
-test("diagnostics: admin only; output is escaped and carries no secrets", async () => {
+test("diagnostics: super admin only; output is escaped and carries no secrets", async () => {
   const diag = S("utils/r2Diagnostics.js");
   const original = diag.run;
   diag.run = async () => ({

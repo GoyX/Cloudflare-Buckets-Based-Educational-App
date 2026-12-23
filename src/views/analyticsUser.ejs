@@ -13,9 +13,11 @@
 
     <div class="stack" style="gap:1.25rem">
       <div class="cluster">
+        <% if (user.superAdmin) { %>
         <a class="btn btn-sm" href="/admin/analytics/users/<%= data.account.number %>/export">
           <svg class="i" aria-hidden="true"><use href="#i-download"/></svg>تصدير كل البيانات
         </a>
+        <% } %>
         <a class="btn btn-sm btn-line" href="/admin/manage/<%= data.account.number %>">
           <svg class="i" aria-hidden="true"><use href="#i-sliders"/></svg>إدارة الطالب
         </a>

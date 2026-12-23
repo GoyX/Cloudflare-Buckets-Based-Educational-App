@@ -2,6 +2,8 @@ const crypto = require("crypto");
 const SessionGroup = require("../models/session.js");
 const Block = require("../models/block.js");
 const connectDB = require("./db.js");
+const User = require("../models/user.js");
+const roles = require("./roles.js");
 
 const QUERY_TIMEOUT_MS = 8000;
 
@@ -150,7 +152,8 @@ const validateSession = async (sessionId, currentIp) => {
   if (!session) return null; // shouldn't happen given the query above, but defensive
 
   const blocked = await isBlocked({ ip: currentIp, deviceId: session.deviceId });
-  if (blocked) {
+  // A block never locks out a super admin, or whoever set it could take over.
+  if (blocked && !roles.isSuper(await User.findById(group.userId, roles.ROLE_FIELDS).lean())) {
     await SessionGroup.updateOne(
       { userId: group.userId },
       { $pull: { sessions: { sessionId } } },

@@ -8,6 +8,7 @@
  */
 const jwt = require("jsonwebtoken");
 const User = require("../models/user.js");
+const roles = require("./roles.js");
 const connectDB = require("./db.js");
 const sessionManager = require("./sessionManager.js");
 const logger = require("./logger.js");
@@ -90,8 +91,8 @@ const lookupAdmin = async (email) => {
   if (!connect) return { unavailable: true };
   // Authorization is re-read from the database on every request (ASVS 8.3.2); the
   // JWT `admin` claim is only used to decide which links the UI shows.
-  const doc = await User.findOne({ email }, "admin").lean();
-  return { isAdmin: !!(doc && doc.admin === true) };
+  const doc = await User.findOne({ email }, roles.ROLE_FIELDS).lean();
+  return { isAdmin: roles.isAdmin(doc), isSuper: roles.isSuper(doc) };
 };
 
 const checkAdmin = async (req, res, next) => {
@@ -102,7 +103,15 @@ const checkAdmin = async (req, res, next) => {
     logger.audit("authz.denied", { requestId: req.id, path: req.path, outcome: "denied", reason: "not_admin" });
     return res.redirect("/");
   }
+  Object.assign(req.user, { admin: true, superAdmin: result.isSuper });
   return next();
+};
+
+/** After checkAdmin: the things only a super admin may do. */
+const checkSuper = (req, res, next) => {
+  if (req.user && req.user.superAdmin) return next();
+  logger.audit("authz.denied", { requestId: req.id, path: req.path, outcome: "denied", reason: "not_super_admin" });
+  return res.redirect("/dashboard");
 };
 
 const checkAdminApi = async (req, res, next) => {
@@ -113,7 +122,8 @@ const checkAdminApi = async (req, res, next) => {
     logger.audit("authz.denied", { requestId: req.id, path: req.path, outcome: "denied", reason: "not_admin" });
     return res.sendStatus(403);
   }
+  Object.assign(req.user, { admin: true, superAdmin: result.isSuper });
   return next();
 };
 
-module.exports = { isAuth, isNotAuth, checkAuth, checkAdmin, isAuthApi, checkAdminApi, resolveIdentity, COOKIE };
+module.exports = { isAuth, isNotAuth, checkAuth, checkAdmin, checkSuper, isAuthApi, checkAdminApi, resolveIdentity, COOKIE };

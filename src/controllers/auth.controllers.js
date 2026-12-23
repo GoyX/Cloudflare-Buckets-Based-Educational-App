@@ -10,6 +10,8 @@ const Otp = require("../models/otp.js");
 const sessionManager = require("../utils/sessionManager.js");
 const analytics = require("../utils/analytics.js");
 const notifications = require("../utils/notifications.js");
+const roles = require("../utils/roles.js");
+const { comparePassword } = require("../utils/passwords.js");
 const rateLimit = require("../utils/rateLimit.js");
 const crypto = require("crypto");
 const { randomToken, sha256Hex, randomInt } = require("../utils/tokens.js");
@@ -49,14 +51,6 @@ const issueToken = async (userId) => {
 // so response time does not reveal which e-mails are registered (ASVS 6.3.8).
 let dummyHashPromise = null;
 const dummyHash = () => (dummyHashPromise = dummyHashPromise || bcrypt.hash(randomToken(16), ROUNDS));
-
-// Before v3 passwords were trimmed before hashing (ASVS 6.2.8 forbids altering passwords).
-// New passwords are stored exactly as typed; the trimmed form is still accepted for old accounts.
-const comparePassword = async (password, hash) => {
-  if (await bcrypt.compare(password, hash)) return true;
-  const trimmed = password.trim();
-  return trimmed !== password && bcrypt.compare(trimmed, hash);
-};
 
 const notifyPasswordChanged = (email) =>
   mailer.sendPasswordChangedMail(email).catch((err) => console.error("password-changed mail failed:", err.message));
@@ -362,15 +356,26 @@ const loginPOST = async (req, res) => {
       return renderLogin(res, req, { error: "يجب تأكيد البريد الالكتروني أولاً، تحقق من بريدك الالكتروني" });
     }
     rateLimit.clear(`login-fail|${loginKey}`);
+    // Said only after a correct password, like the verification state above.
+    if (user.deactivatedAt) {
+      return renderLogin(res, req, { error: "هذا الحساب موقوف، تواصل مع الدعم" });
+    }
 
     const clientIp = sessionManager.getClientIp(req);
     const deviceId = sessionManager.getOrCreateDeviceId(req, res);
 
-    const blocked = await sessionManager.isBlocked({ ip: clientIp, deviceId });
+    const superAdmin = roles.isSuper(user);
+    const blocked = !superAdmin && (await sessionManager.isBlocked({ ip: clientIp, deviceId }));
     if (blocked) {
       return renderLogin(res, req, {
         error: "تم حظر هذا الجهاز أو عنوان IP من الدخول، تواصل مع الدعم إذا كنت تعتقد أن هذا خطأ",
       });
+    }
+
+    // A super admin is an admin too: record it, so pages and analytics agree.
+    if (superAdmin && !user.admin) {
+      await User.updateOne({ _id: user._id }, { $set: { admin: true } });
+      user.admin = true;
     }
 
     const sessionId = await sessionManager.createSession({
