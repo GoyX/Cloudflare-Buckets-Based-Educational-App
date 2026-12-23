@@ -244,7 +244,7 @@ test("a seventh download at the same time has to wait; one that ends makes room"
   world.s3.put("files/documents/large.pdf", body);
   const id = idOf("file-large");
   await db.collection("coursedocuments").insertOne({ ...like, _id: id, title: "large", originalName: "large.pdf", objectKey: "documents/large.pdf", size: body.length, checksum: crypto.createHash("sha256").update(body).digest("hex"), sortOrder: 99 });
-  const open = async () => { const stop = new AbortController(); const res = await fetch(`${base}/documents/${id}/content`, { headers: { cookie: [...c.jar].map(([k, v]) => `${k}=${v}`).join("; ") }, signal: stop.signal }); return { status: res.status, stop }; };
+  const open = async () => { const stop = new AbortController(); const res = await fetch(`${base}/documents/${id}/content`, { headers: { cookie: [...c.jar].map(([k, v]) => `${k}=${v}`).join("; ") }, signal: stop.signal }); return { status: res.status, stop, res }; }; // `res` is kept: a forgotten answer would be closed by the garbage collector
   try {
     const six = await Promise.all(Array.from({ length: 6 }, open));
     assert.deepEqual(six.map((d) => d.status), [200, 200, 200, 200, 200, 200]);

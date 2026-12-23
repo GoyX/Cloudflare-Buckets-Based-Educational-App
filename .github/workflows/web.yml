@@ -1,0 +1,41 @@
+name: New app
+on:
+  push: { branches: [main, "claude/**"] }
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  web:
+    name: ${{ matrix.app == 'next' && 'On Node' || 'On Cloudflare Workers' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix: { app: [next, worker] }
+    env:
+      E2E_APP: ${{ matrix.app }}
+      MONGOD: ${{ github.workspace }}/.mongo/bin/mongod
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: "**/package-lock.json" }
+      - name: MongoDB and ffmpeg
+        run: |
+          mkdir .mongo && curl -fsSL https://fastdl.mongodb.org/linux/mongodb-linux-x86_64-ubuntu2404-8.0.4.tgz | tar xz -C .mongo --strip-components=1
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - run: npm ci
+      - run: npm ci --prefix web
+      - run: npm run typecheck --prefix web
+      - name: Dependencies have no known serious holes
+        run: npm audit --omit=dev --audit-level=high --prefix web
+      - run: npm run ${{ matrix.app == 'next' && 'build' || 'build:worker' }} --prefix web
+      - name: Contract, both kinds of host
+        run: npm run test:contract -- ${{ matrix.app }}
+      - name: Search quality and speed
+        run: npm run test:search
+      - name: Browser
+        run: |
+          npx --yes playwright@$(node -p "require('./package.json').devDependencies.playwright") install --with-deps chromium
+          npm run test:e2e
+          npm run test:access

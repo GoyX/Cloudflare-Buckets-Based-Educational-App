@@ -42,13 +42,24 @@ const startMongo = async () => {
     if (!/^mongodb:\/\/(127\.0\.0\.1|localhost)[:/]/.test(process.env.MONGO_URI)) throw new Error("MONGO_URI must be a local address: the test data replaces everything in it");
     return { uri: process.env.MONGO_URI, stop: () => {} };
   }
-  const port = await freePort();
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ohs-mongo-"));
-  const child = spawn(process.env.MONGOD || "mongod", ["--dbpath", dir, "--port", String(port), "--bind_ip", "127.0.0.1", "--wiredTigerCacheSizeGB", "0.25", "--quiet"], { stdio: "ignore" });
-  let failure = null;
-  child.on("error", (error) => (failure = error));
-  await until(() => { if (failure) throw failure; return answers(port); }, "mongod");
-  return { uri: `mongodb://127.0.0.1:${port}/ohs-local`, stop: () => { child.kill(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); } };
+  for (let attempt = 0; ; attempt++) {
+    const port = await freePort();
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ohs-mongo-"));
+    const child = spawn(process.env.MONGOD || "mongod", ["--dbpath", dir, "--port", String(port), "--bind_ip", "127.0.0.1", "--wiredTigerCacheSizeGB", "0.25", "--quiet"], { stdio: "ignore" });
+    const stop = () => { child.kill(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); };
+    let failure = null;
+    child.on("error", (error) => (failure = error));
+    child.on("exit", (code) => (failure ??= new Error(`mongod stopped with ${code}`)));
+    try {
+      await until(() => { if (failure) throw failure; return answers(port); }, "mongod");
+      await new Promise((r) => setTimeout(r, 200)); // another test run may have taken the same port a moment earlier
+      if (failure) throw failure;
+      return { uri: `mongodb://127.0.0.1:${port}/ohs-local`, stop };
+    } catch (error) {
+      stop();
+      if (error.code === "ENOENT" || attempt === 2) throw error;
+    }
+  }
 };
 
 /** Stands in for the language model: texts about the same made-up subject get the same numbers. AI_URL=<world.mail.url>/meaning turns it on. */
