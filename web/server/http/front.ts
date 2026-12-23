@@ -82,6 +82,7 @@ const api: Record<string, (request: Request, ctx: Ctx) => Promise<Response>> = {
     const answer = await ask("searchIndex", ctx, new URL(request.url).searchParams.get("v") ?? "");
     return "value" in answer ? (answer.value === "same" ? empty(204) : json(answer.value)) : failed();
   },
+  "GET /search/meaning": async (request, ctx) => { const answer = await ask("searchMeaning", ctx, (new URL(request.url).searchParams.get("q") ?? "").slice(0, 80)); return json("value" in answer ? answer.value : []); },
   "POST /search/miss": async (request, ctx) => { const q = (await readJson(request, 500))?.q; if (typeof q === "string") await ask("searchMiss", ctx, q); return empty(204); },
   "POST /notifications/subscribe": async (request, ctx) => {
     const answer = await ask("subscribe", ctx, ((await readJson(request, 8000))?.subscription ?? {}) as object);
@@ -117,7 +118,7 @@ const exported = async (number: string, ctx: Ctx): Promise<Response | null> => {
   if (!("value" in answer)) return failed();
   return answer.value && new Response(JSON.stringify(answer.value, null, 2), { headers: { "content-type": "application/json; charset=utf-8", "content-disposition": `attachment; filename="student-${number}.json"`, "cache-control": "no-store" } });
 };
-const PER_MINUTE: Record<string, number> = { "/notifications/unread-count": 120, "/analytics/watch": 60, "/notifications/subscribe": 30, "/notifications/unsubscribe": 30 };
+const PER_MINUTE: Record<string, number> = { "/notifications/unread-count": 120, "/analytics/watch": 60, "/search/meaning": 30, "/notifications/subscribe": 30, "/notifications/unsubscribe": 30 };
 
 const OUR_FILES = /^\/(fonts|icons|images|player)\/|^\/(manifest\.json|robots\.txt|sitemap\.xml)$/;
 

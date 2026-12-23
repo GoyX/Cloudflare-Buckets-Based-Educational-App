@@ -127,6 +127,19 @@ test("search answers as one types, in Arabic, without a request for each letter"
   await page.context().close();
 });
 
+test("a question whose words are in no title still finds what it means, below everything else", async () => {
+  const page = await open("student");
+  await tab(page, "/search");
+  const ask = async (words) => { await page.locator("#q").fill(""); await page.locator("#q").fill(words); };
+  await page.waitForURL(`${base}/search`);
+  await ask("كود");
+  for (let i = 0; i < 10 && !(await page.locator("section[aria-labelledby=close] a").count()); i++) { await page.waitForTimeout(700); if (i) await ask(i % 2 ? "كود " : "كود"); } // the titles are read in the background at the first question
+  await ask("أين كود");
+  await page.locator("section[aria-labelledby=close] a", { hasText: "Python" }).first().waitFor();
+  assert.ok(await page.locator("section[aria-labelledby=close]").innerText().then((text) => text.includes("قد يفيدك أيضاً")));
+  await page.context().close();
+});
+
 test("offline: a clear page instead of the browser's own, and nothing private is kept for others", async () => {
   const page = await open("student");
   await page.evaluate(() => navigator.serviceWorker.ready);

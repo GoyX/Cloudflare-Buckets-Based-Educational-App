@@ -51,6 +51,10 @@ const startMongo = async () => {
   return { uri: `mongodb://127.0.0.1:${port}/ohs-local`, stop: () => { child.kill(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); } };
 };
 
+/** Stands in for the language model: texts about the same made-up subject get the same numbers. AI_URL=<world.mail.url>/meaning turns it on. */
+const SUBJECTS = [/محاسب|نقود|أموال/, /Python|برمج|كود/i, /عظام|هيكل|جسم/];
+const meaningOf = (text) => [...SUBJECTS.map((subject) => (subject.test(text) ? 1 : 0)), SUBJECTS.some((subject) => subject.test(text)) ? 0 : 1];
+
 /** Stands in for the e-mail service: keeps every message instead of sending it. */
 const startMail = () =>
   new Promise((resolve) => {
@@ -58,6 +62,7 @@ const startMail = () =>
     const server = http.createServer(async (req, res) => {
       let body = "";
       for await (const chunk of req) body += chunk;
+      if (req.url === "/meaning") return void res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ result: { data: JSON.parse(body).text.map(meaningOf) } }));
       if (req.method === "POST" && body) messages.push(JSON.parse(body));
       res.writeHead(200, { "content-type": "application/json" }).end('{"id":"local"}');
     });
@@ -79,11 +84,12 @@ const testLecture = () => {
   return { files, keyHex: JSON.parse(fs.readFileSync(path.join(dir, "manifest.json"), "utf8")).keyHex };
 };
 
+const MEANING = "/meaning";
 /** Settings for an app process that should use this world. */
 const envFor = (world, port, extra = {}) => ({
   PATH: process.env.PATH, HOME: process.env.HOME, NODE_ENV: "development", PORT: String(port), BASE_URL: `http://127.0.0.1:${port}`, MONGO_URI: world.mongoUri,
   PRIVATE_KEY: "local-only-local-only-local-only-local-only-0123456789", R2_ACCOUNT_ID: "local", R2_ACCESS_KEY_ID: "local", R2_SECRET_ACCESS_KEY: "local", R2_BUCKET: "files", R2_ENDPOINT: world.s3.url,
-  RESEND_API_KEY: "re_local", RESEND_BASE_URL: world.mail.url, SUPER_ADMIN_EMAILS: "super@example.test", THUMBNAIL_STORAGE: "r2", LOG_LEVEL: "warn", SUPPORT_TELEGRAM_URL: "https://t.me/example_support", ...extra,
+  RESEND_API_KEY: "re_local", RESEND_BASE_URL: world.mail.url, SUPER_ADMIN_EMAILS: "super@example.test", THUMBNAIL_STORAGE: "r2", LOG_LEVEL: "warn", SUPPORT_TELEGRAM_URL: "https://t.me/example_support", AI_URL: world.mail.url + MEANING, ...extra,
 });
 
 const startWorld = async ({ withVideo = true } = {}) => {
