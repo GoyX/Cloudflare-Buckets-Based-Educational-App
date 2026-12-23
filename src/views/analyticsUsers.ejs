@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<%- include("./partials/header.ejs", { pageTitle: 'بيانات الطلاب' }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
+
+  <main id="main" class="wrap">
+    <header class="page-head">
+      <p class="small"><a href="/dashboard" class="link">لوحة التحكم</a></p>
+      <h1>التحليلات</h1>
+    </header>
+    <%- include("./partials/analyticsNav.ejs", { active: 'users' }) %>
+
+    <section class="panel stack" aria-labelledby="st-title">
+      <div class="between">
+        <h2 class="panel-title" id="st-title">الطلاب <span class="faint num">(<%= data.students.length %>)</span></h2>
+        <span class="small faint">آخر 30 يوماً</span>
+      </div>
+      <div class="field">
+        <label for="q" class="sr-only">بحث</label>
+        <input id="q" type="search" class="input" placeholder="ابحث بالاسم أو البريد أو المعرّف" data-filter autocomplete="off">
+      </div>
+      <ul class="rows">
+        <% data.students.forEach(function (s) { %>
+        <li data-filter-row="<%= s.name %> <%= s.email %> <%= s.number %>">
+          <a class="metric-row" href="/admin/analytics/users/<%= s.number %>">
+            <span class="metric-name"><%= s.name %> <span class="faint small num"><%= s.number %></span></span>
+            <span class="small faint"><%= s.courses %> دورة · <%= s.activeDays %> يوم نشاط · <%= fmt.time(s.watchSeconds) %></span>
+            <span class="small faint metric-value"><%= s.lastActive ? fmt.date(s.lastActive) : 'لم يظهر بعد' %></span>
+          </a>
+        </li>
+        <% }) %>
+      </ul>
+      <p class="muted small" data-filter-empty <%= data.students.length ? 'hidden' : '' %>>لا يوجد طالب مطابق.</p>
+    </section>
+  </main>
+
+  <script src="<%= asset('/js/filterList.js') %>"></script>
+</body>
+</html>

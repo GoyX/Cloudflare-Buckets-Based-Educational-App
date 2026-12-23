@@ -5,6 +5,7 @@ const Course = require("../models/course.js");
 const User = require("../models/user.js");
 const documents = require("../utils/documentStore.js");
 const notifications = require("../utils/notifications.js");
+const analytics = require("../utils/analytics.js");
 
 const validateObjectId = (id) => mongoose.isValidObjectId(id);
 
@@ -87,6 +88,8 @@ const courseGET = async (req, res) => {
         user: req.user,
       });
     }
+
+    analytics.courseViewed(req.user, course._id);
 
     const userOwns = userDoc
       ? userDoc.courses.some((id) => id.toString() === courseId)
@@ -312,6 +315,7 @@ const courseManagePOST = async (req, res) => {
     }
 
     notifications.lectureAdded({ courseId, videoId: String(newVideoId), title: String(videoTitle), actorEmail: req.user.data });
+    analytics.adminDid(req.user.data, "lecture_added", { target: videoTitle, courseId });
     res.locals.created = { courseId, chapterId, videoId: String(newVideoId) };
     return res.redirect(`/manage/${courseId}`);
   } catch (error) {
@@ -357,6 +361,7 @@ const addChapterPOST = async (req, res) => {
     await Course.findByIdAndUpdate(courseId, {
       $push: { chapters: { _id: chapterId, chapTitle: chapTitle.trim(), videos: [] } },
     });
+    analytics.adminDid(req.user.data, "chapter_added", { target: chapTitle.trim(), courseId });
     res.locals.created = { courseId, chapterId: String(chapterId) };
 
     return res.redirect(`/manage/${courseId}`);
@@ -402,6 +407,12 @@ const deleteVideoPOST = async (req, res) => {
       { _id: courseId, "chapters._id": chapterId },
       { $pull: { "chapters.$.videos": { _id: videoId } } },
     );
+    // `updated` is the course as it was, so the removed lecture's title is still in it.
+    const removed = updated && updated.chapters.flatMap((c) => c.videos).find((v) => String(v._id) === videoId);
+    if (removed) {
+      analytics.adminDid(req.user.data, "lecture_deleted", { target: removed.title, courseId });
+      analytics.purgeLecture(removed._id);
+    }
     if (updated) {
       // chapterId is part of the filter: a mismatched pair must not remove another lecture's files.
       await documents

@@ -14,6 +14,7 @@ const CourseDocument = require("../models/courseDocument.js");
 const User = require("../models/user.js");
 const sessionManager = require("../utils/sessionManager.js");
 const logger = require("../utils/logger.js");
+const analytics = require("../utils/analytics.js");
 const { sha256Hex } = require("../utils/tokens.js");
 const { evaluate, REASON_TEXT, COURSE_POLICY_FIELDS } = require("../utils/documentPolicy.js");
 const { downloadName, contentDisposition } = require("../utils/documentTypes.js");
@@ -174,6 +175,8 @@ const contentGET = async (req, res) => {
   }
 
   headers();
+  // The first piece of a file is one download; later pieces and resumes are not.
+  if (!range || range.start === 0) analytics.downloaded(req.user, doc);
   const stillAllowed = async () => {
     const session = await sessionManager.validateSession(req.user.sessionId, sessionManager.getClientIp(req));
     return !!session && (await authorize(req, documentId)).status === 200;

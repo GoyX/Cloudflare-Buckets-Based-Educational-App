@@ -4,6 +4,7 @@ const Course = require("../models/course.js");
 const User = require("../models/user.js");
 const documents = require("../utils/documentStore.js");
 const logger = require("../utils/logger.js");
+const analytics = require("../utils/analytics.js");
 const { isTransientError } = require("../utils/videoDelivery.js");
 const { HttpError } = require("../utils/httpError.js");
 
@@ -67,6 +68,7 @@ const completePOST = api(async (req, res) => {
     onWaived: (reason) => audit(req, "admin.document_check_overruled", { documentId: req.params.documentId, reason }),
   });
   audit(req, "admin.document_published", { documentId: document.id });
+  analytics.adminDid(req.user.data, "file_published", { target: document.title, courseId: document.courseId });
   res.json({ document });
 });
 
@@ -74,12 +76,14 @@ const updatePOST = api(async (req, res) => {
   const doc = await documents.updateDocument(req.params.documentId, body(req), actor(req));
   const changed = ["title", "description", "locked", "published"].filter((k) => body(req)[k] !== undefined);
   audit(req, "admin.document_updated", { documentId: String(doc._id), changed, locked: doc.locked, published: doc.published });
+  analytics.adminDid(req.user.data, "file_updated", { target: doc.title, courseId: doc.courseId });
   res.json({ document: documents.adminView(doc) });
 });
 
 const deletePOST = api(async (req, res) => {
   const doc = await documents.remove(req.params.documentId);
   audit(req, "admin.document_deleted", { documentId: String(doc._id), courseId: String(doc.courseId) });
+  analytics.adminDid(req.user.data, "file_deleted", { target: doc.title, courseId: doc.courseId });
   res.json({ ok: true });
 });
 
@@ -93,6 +97,7 @@ const locksPOST = api(async (req, res) => {
   await documents.setLock(body(req), actor(req));
   const { courseId, chapterId, videoId, locked } = body(req);
   audit(req, "admin.document_lock_changed", { courseId, chapterId, videoId, locked });
+  analytics.adminDid(req.user.data, locked ? "files_locked" : "files_unlocked", { courseId });
   res.json({ ok: true });
 });
 

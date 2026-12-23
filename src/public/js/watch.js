@@ -210,6 +210,59 @@
       save(true);
     });
 
+    /* ----- tell the server what was watched (analytics) ----- */
+    // Sends the stretches actually played, not where the scrubber is: skipped parts do not count.
+    var lectureId = root.getAttribute("data-lecture-id") || "";
+    var csrfMeta = document.querySelector('meta[name="csrf-token"]');
+    var played = []; // [from, to] in seconds, not yet sent
+    var lastTime = null;
+    var opened = false; // the first report of this page load counts as one view
+    var heard = 0; // seconds waiting to be sent
+    var sentAt = Date.now();
+    var report = function () {
+      if (!lectureId || !courseId || !played.length) return;
+      var body = { courseId: courseId, lectureId: lectureId, ranges: played, duration: isFinite(media.duration) ? media.duration : 0, start: !opened };
+      opened = true;
+      played = [];
+      heard = 0;
+      sentAt = Date.now();
+      // keepalive lets the last report leave with the page.
+      fetch("/analytics/watch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-csrf-token": csrfMeta ? csrfMeta.getAttribute("content") : "" },
+        body: JSON.stringify(body),
+        keepalive: true,
+      }).catch(function () {});
+    };
+    var track = function () {
+      var t = media.currentTime;
+      var from = lastTime;
+      lastTime = t;
+      // A jump (seek) is not watching; normal playback moves a little at a time.
+      if (media.paused || media.seeking || from === null || t <= from || t - from > 5) return;
+      var last = played[played.length - 1];
+      if (last && Math.abs(last[1] - from) < 0.5) last[1] = t;
+      else played.push([from, t]);
+      heard += t - from;
+      if (heard >= 30 || Date.now() - sentAt >= 30000 || played.length >= 20) report();
+    };
+    media.addEventListener("timeupdate", track);
+    media.addEventListener("seeking", function () {
+      lastTime = null;
+    });
+    media.addEventListener("playing", function () {
+      lastTime = media.currentTime;
+    });
+    // Short pauses are common; only send when there is something worth a request.
+    media.addEventListener("pause", function () {
+      if (heard >= 5) report();
+    });
+    media.addEventListener("ended", report);
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "hidden") report();
+    });
+    window.addEventListener("pagehide", report);
+
     /* ----- auto-advance to the next lesson ----- */
     var autoBox = document.getElementById("autonext");
     var enabled = store.get(autoKey);

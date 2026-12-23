@@ -8,6 +8,7 @@ const connectDB = require("../utils/db.js");
 const User = require("../models/user.js");
 const Otp = require("../models/otp.js");
 const sessionManager = require("../utils/sessionManager.js");
+const analytics = require("../utils/analytics.js");
 const notifications = require("../utils/notifications.js");
 const rateLimit = require("../utils/rateLimit.js");
 const crypto = require("crypto");
@@ -385,6 +386,7 @@ const loginPOST = async (req, res) => {
       process.env.PRIVATE_KEY,
       { algorithm: "HS256", expiresIn: "7d" },
     );
+    analytics.signedIn(user, { ip: clientIp, userAgent: req.headers["user-agent"] });
     logger.audit("auth.login", { requestId: req.id, ip: clientIp, userRef: String(user._id), admin: !!user.admin, outcome: "success" });
 
     res.cookie("toJtkn", token, {

@@ -1,0 +1,11 @@
+<nav class="seg profile-tabs" aria-label="أقسام التحليلات">
+  <a href="/admin/analytics" <%- active === 'overview' ? 'aria-current="page"' : '' %>>
+    <svg class="i i-sm" aria-hidden="true"><use href="#i-chart"/></svg>نظرة عامة
+  </a>
+  <a href="/admin/analytics/users" <%- active === 'users' ? 'aria-current="page"' : '' %>>
+    <svg class="i i-sm" aria-hidden="true"><use href="#i-users"/></svg>الطلاب
+  </a>
+  <a href="/admin/analytics/history" <%- active === 'history' ? 'aria-current="page"' : '' %>>
+    <svg class="i i-sm" aria-hidden="true"><use href="#i-clock"/></svg>سجل المشرفين
+  </a>
+</nav>

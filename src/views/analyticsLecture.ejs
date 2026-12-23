@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<%- include("./partials/header.ejs", { pageTitle: 'تحليلات: ' + data.lecture.title }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
+
+  <main id="main" class="wrap">
+    <header class="page-head">
+      <p class="small"><a href="/admin/analytics" class="link">التحليلات</a> · <a href="/admin/analytics/courses/<%= data.course.id %>" class="link"><%= data.course.title %></a></p>
+      <h1><%= data.lecture.title %></h1>
+      <p class="muted small"><%= data.lecture.chapter %> · <span class="num"><%= fmt.clock(data.lecture.duration) %></span></p>
+    </header>
+
+    <div class="stack" style="gap:1.25rem">
+      <section class="stats" aria-label="ملخّص المحاضرة">
+        <% [['المشاهدون', data.viewers], ['مرات الفتح', data.views], ['متوسط المشاهدة', data.avgPercent + '%'], ['أكملوها', data.completed], ['وقت المشاهدة', fmt.time(data.watchSeconds)]].forEach(function (s) { %>
+          <div class="stat"><p class="stat-label"><%= s[0] %></p><p class="stat-value"><%= s[1] %></p></div>
+        <% }) %>
+      </section>
+
+      <% if (!data.viewers) { %>
+        <div class="panel"><p class="muted">لم يشاهد أحد هذه المحاضرة بعد.</p></div>
+      <% } else { %>
+        <% if (data.dropAt !== null || data.rewatchAt !== null) { %>
+        <section class="panel stack" aria-labelledby="hard-title">
+          <h2 class="panel-title" id="hard-title">أين يتعثّر الطلاب</h2>
+          <ul class="rows">
+            <% if (data.dropAt !== null) { %>
+            <li><span>أكبر مغادرة عند <b class="num"><%= fmt.clock(data.dropAt) %></b></span><span class="small faint">غادر <span class="num"><%= data.drop %>%</span> هنا</span></li>
+            <% } %>
+            <% if (data.rewatchAt !== null) { %>
+            <li><span>أكثر جزء أُعيد تشغيله يبدأ عند <b class="num"><%= fmt.clock(data.rewatchAt) %></b></span><span class="small faint">قد يكون صعباً أو مهماً</span></li>
+            <% } %>
+          </ul>
+        </section>
+        <% } %>
+
+        <section class="panel stack" aria-labelledby="ret-title">
+          <h2 class="panel-title" id="ret-title">كم بقي منهم</h2>
+          <p class="small faint">نسبة المشاهدين الذين شاهدوا كل موضع من المحاضرة.</p>
+          <div class="chart" data-chart="lecture" data-series="retention" data-unit="%" data-title="نسبة من شاهد الموضع"></div>
+        </section>
+
+        <section class="panel stack" aria-labelledby="plays-title">
+          <h2 class="panel-title" id="plays-title">إعادة التشغيل</h2>
+          <p class="small faint">متوسط عدد مرات تشغيل كل موضع عند من شاهده. ما فوق 1 يعني أنه أُعيد.</p>
+          <div class="chart" data-chart="lecture" data-series="plays" data-unit="×" data-title="مرات التشغيل"></div>
+        </section>
+      <% } %>
+    </div>
+  </main>
+
+  <script type="application/json" id="analytics-data"><%- embed(data) %></script>
+  <script src="<%= asset('/js/charts.js') %>"></script>
+</body>
+</html>

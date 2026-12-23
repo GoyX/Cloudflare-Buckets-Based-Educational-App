@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<%- include("./partials/header.ejs", { pageTitle: 'سجل المشرفين' }) %>
+<body>
+  <%- include("./partials/navbar.ejs") %>
+
+  <%
+    const LABELS = {
+      course_created: 'أنشأ دورة', course_deleted: 'حذف دورة', chapter_added: 'أضاف فصلاً', lecture_added: 'أضاف محاضرة', lecture_deleted: 'حذف محاضرة',
+      file_published: 'نشر ملفاً', file_updated: 'عدّل ملفاً', file_deleted: 'حذف ملفاً', files_locked: 'قفل الملفات', files_unlocked: 'فتح قفل الملفات',
+      enrolled: 'فعّل دورة لطالب', unenrolled: 'أزال دورة من طالب', device_limit_off: 'سمح لطالب بأكثر من جهاز', device_limit_on: 'أعاد قيد الجهاز الواحد', session_ended: 'أنهى جلسة طالب',
+      status_published: 'نشر حالة التطبيق', status_cleared: 'أخفى حالة التطبيق', blocked: 'حظر', unblocked: 'رفع الحظر',
+      ticket_resolved: 'أغلق رسالة دعم', ticket_reopened: 'أعاد فتح رسالة دعم', ticket_deleted: 'حذف رسالة دعم',
+    };
+  %>
+  <main id="main" class="wrap">
+    <header class="page-head">
+      <p class="small"><a href="/dashboard" class="link">لوحة التحكم</a></p>
+      <h1>التحليلات</h1>
+    </header>
+    <%- include("./partials/analyticsNav.ejs", { active: 'history' }) %>
+
+    <section class="panel stack" aria-labelledby="h-title">
+      <h2 class="panel-title" id="h-title">من فعل ماذا</h2>
+      <div class="field">
+        <label for="q" class="sr-only">بحث</label>
+        <input id="q" type="search" class="input" placeholder="ابحث باسم المشرف أو العنوان" data-filter autocomplete="off">
+      </div>
+      <ul class="rows">
+        <% data.actions.forEach(function (a) { const label = LABELS[a.action] || a.action; %>
+        <li data-filter-row="<%= a.admin %> <%= label %> <%= a.target %> <%= a.course %>">
+          <div class="grow" style="min-width:0">
+            <p><b><%= a.admin %></b> <%= label %><% if (a.target) { %>: <span class="metric-name"><%= a.target %></span><% } %></p>
+            <p class="small faint"><%= fmt.when(a.at) %><% if (a.course && a.course !== a.target) { %> · <%= a.course %><% } %></p>
+          </div>
+        </li>
+        <% }) %>
+      </ul>
+      <p class="muted small" data-filter-empty <%= data.actions.length ? 'hidden' : '' %>>لا توجد عمليات مطابقة.</p>
+      <p class="small faint">يبدأ السجل من يوم تشغيل التحليلات ويعرض آخر 200 عملية. من رفع الملفات الأقدم يظهر في صفحة تحليلات الدورة.</p>
+    </section>
+  </main>
+
+  <script src="<%= asset('/js/filterList.js') %>"></script>
+</body>
+</html>

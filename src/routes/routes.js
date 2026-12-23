@@ -17,6 +17,7 @@ const SecurityControllers = wrapController(require("../controllers/security.cont
 const DiagnosticsControllers = wrapController(require("../controllers/diagnostics.controllers.js"));
 const DocumentAdminControllers = wrapController(require("../controllers/documentAdmin.controllers.js"));
 const NotificationControllers = wrapController(require("../controllers/notification.controllers.js"));
+const AnalyticsControllers = wrapController(require("../controllers/analytics.controllers.js"));
 const documentDownloads = require("../controllers/documentDownload.controllers.js");
 const DocumentDownloadControllers = wrapController({
   metaGET: documentDownloads.metaGET,
@@ -266,6 +267,16 @@ router.post(
   ...adminGuard,
   SecurityControllers.unblockPOST,
 );
+
+// Analytics: the player's report (students), then the admin pages.
+router.post("/analytics/watch", protectRoute.isAuthApi, notificationLimit("analytics-watch", 30), AnalyticsControllers.watchPOST);
+router.get("/admin/analytics", ...adminGuard, AnalyticsControllers.overviewGET);
+router.get("/admin/analytics/courses/:courseId", ...adminGuard, AnalyticsControllers.courseGET);
+router.get("/admin/analytics/courses/:courseId/lectures/:lectureId", ...adminGuard, AnalyticsControllers.lectureGET);
+router.get("/admin/analytics/users", ...adminGuard, AnalyticsControllers.studentsGET);
+router.get("/admin/analytics/users/:userNumber", ...adminGuard, AnalyticsControllers.studentGET);
+router.get("/admin/analytics/users/:userNumber/export", ...adminGuard, AnalyticsControllers.studentExportGET);
+router.get("/admin/analytics/history", ...adminGuard, AnalyticsControllers.historyGET);
 
 router.get("/offline", MainControllers.offlineGET);
 

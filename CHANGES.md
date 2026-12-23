@@ -1,3 +1,28 @@
+# Analytics
+
+Admin only, under Dashboard → التحليلات (`/admin/analytics`).
+
+- **Overview:** active students, watch time, lecture and course-page views, downloads and signups over 7, 30 or 90
+  days, compared with the period before, with a chart for each, and the standing of every course.
+- **Course:** how many enrolled students started, reached half way and finished; each lecture's viewers and average
+  share watched; each file's downloads and who uploaded it.
+- **Lecture:** how much of the audience watched each part, where most leave, and which part is replayed most.
+- **Students:** a searchable list and, for each, everything held about them (account, progress per lecture,
+  downloads, devices, sign-ins, support messages, notifications), with a JSON export.
+- **Admin history:** who created, uploaded, changed, locked, deleted or enrolled what. Starts on the day this is
+  deployed.
+
+**What is recorded:** sums per student, day and course; one progress record per student and lecture (the stretches
+actually played, so skipped parts do not count); downloads; sign-ins with IP and device; admin changes. No clicks,
+keystrokes or screen recording. Admins' own browsing is not recorded. Watch progress comes from the student's player,
+so a determined student could inflate their own figures.
+
+**Kept:** daily sums 13 months, sign-ins 6 months, the rest until the course is deleted. New collections
+`activitydays`, `lectureprogresses`, `filedownloads`, `signins`, `adminactions`; no migration, no new settings, no
+new dependency. The privacy notice for students is not part of this change.
+
+---
+
 # Notification center and push; course cover uploads off
 
 - **Center** (`/notifications`, bell in the top bar with an unread count): new and replaced files, new lectures, the

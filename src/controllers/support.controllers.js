@@ -3,6 +3,7 @@ const connectDB = require("../utils/db.js");
 const User = require("../models/user.js");
 const SupportTicket = require("../models/supportTicket.js");
 const notifications = require("../utils/notifications.js");
+const analytics = require("../utils/analytics.js");
 const rateLimit = require("../utils/rateLimit.js");
 const serverLog = require("../utils/serverLog.js");
 const supportMail = require("../utils/supportMail.js");
@@ -303,7 +304,10 @@ const adminSupportStatusPOST = async (req, res) => {
       resolve ? { $set: { status: "resolved", resolvedAt: new Date() } } : { $set: { status: "open" }, $unset: { resolvedAt: 1 } },
     );
     // Only a real change is news (the button can be pressed twice).
-    if (before && (before.status === "resolved") !== resolve) notifications.ticketUpdated({ ticket: before, resolved: resolve });
+    if (before && (before.status === "resolved") !== resolve) {
+      notifications.ticketUpdated({ ticket: before, resolved: resolve });
+      analytics.adminDid(req.user.data, resolve ? "ticket_resolved" : "ticket_reopened", { target: before.issueLabel });
+    }
     return res.redirect(`/admin/support/${req.params.ticketId}`);
   } catch (error) {
     console.error("adminSupportStatusPOST error:", error);
@@ -315,7 +319,9 @@ const adminSupportDeletePOST = async (req, res) => {
   try {
     const connect = await connectDB();
     if (connect && mongoose.isValidObjectId(req.params.ticketId)) {
+      const gone = await SupportTicket.findOne({ _id: req.params.ticketId }, "issueLabel").lean();
       await SupportTicket.deleteOne({ _id: req.params.ticketId });
+      if (gone) analytics.adminDid(req.user.data, "ticket_deleted", { target: gone.issueLabel });
     }
   } catch (error) {
     console.error("adminSupportDeletePOST error:", error);
