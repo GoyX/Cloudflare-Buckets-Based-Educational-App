@@ -20,3 +20,6 @@ Thumbs.db
 
 # encoder output
 encoded/
+
+# database backups (personal data, never commit)
+backups/
