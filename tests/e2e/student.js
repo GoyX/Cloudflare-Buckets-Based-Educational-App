@@ -170,4 +170,26 @@ test("signing out leaves nothing of the student on the device", async () => {
   await page.context().close();
 });
 
+test("pages stay small: scripts, everything together, and the next page", async () => {
+  const page = await open("student");
+  const seen = { js: 0, all: 0, requests: 0 };
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Network.enable");
+  await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
+  const script = new Set();
+  const pieces = new Map();
+  cdp.on("Network.responseReceived", (e) => { if (e.type === "Script") script.add(e.requestId); });
+  cdp.on("Network.dataReceived", (e) => pieces.set(e.requestId, (pieces.get(e.requestId) ?? 0) + e.encodedDataLength));
+  cdp.on("Network.loadingFinished", (e) => { const size = Math.max(e.encodedDataLength, pieces.get(e.requestId) ?? 0); seen.all += size; seen.requests++; if (script.has(e.requestId)) seen.js += size; });
+  const during = async (what) => { Object.assign(seen, { js: 0, all: 0, requests: 0 }); await what(); await page.waitForTimeout(1200); return { js: Math.round(seen.js / 1024), all: Math.round(seen.all / 1024), requests: seen.requests }; };
+  const first = await during(() => page.goto(`${base}/`));
+  await cdp.send("Network.setCacheDisabled", { cacheDisabled: false });
+  const next = await during(async () => { await tab(page, "/notifications"); await page.waitForURL(`${base}/notifications`); });
+  console.log(`# first visit: ${first.all} KB, scripts ${first.js} KB; the next page: ${next.all} KB in ${next.requests} requests`);
+  assert.ok(first.js <= 170, `${first.js} KB of scripts`);
+  assert.ok(first.all <= 365, `${first.all} KB`);
+  assert.ok(next.all <= 40, `${next.all} KB`);
+  await page.context().close();
+});
+
 test("no page reported an error of its own", () => assert.deepEqual(problems, []));
