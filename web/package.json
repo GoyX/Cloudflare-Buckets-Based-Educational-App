@@ -1,5 +1,6 @@
 {
   "name": "ohs-academy-web",
+  "version": "4.0.0",
   "private": true,
   "type": "module",
   "engines": {

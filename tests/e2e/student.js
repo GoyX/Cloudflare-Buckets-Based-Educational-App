@@ -24,6 +24,7 @@ const open = async (who, options = {}) => {
   context.setDefaultTimeout(12_000);
   const page = await context.newPage();
   page.on("pageerror", (error) => problems.push(`${page.url()}: ${error.message}`));
+  page.on("console", (message) => { if (/Content Security Policy/i.test(message.text())) problems.push(`${page.url()}: ${message.text().slice(0, 200)}`); });
   if (who) {
     await page.goto(`${base}/login`);
     await page.fill('[name="email"]', USERS[who].email);
@@ -46,15 +47,27 @@ test("the tabs change the page without loading the app again, and back returns t
     await page.waitForURL(`${base}${href}`);
     assert.equal(await page.evaluate(() => window.alive), true, href);
   }
+  // On a slow phone and line, where the loading outline is seen before the content.
+  const slow = await page.context().newCDPSession(page);
+  await slow.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+  await page.route(/_rsc=/, async (route) => { await new Promise((r) => setTimeout(r, 400)); await route.continue(); });
+  const shown = () => page.locator('main a[href^="/course/"]').nth(1).waitFor();
+  const atPlace = async (why) => { await shown(); await page.waitForTimeout(500); assert.equal(await page.evaluate(() => scrollY), 600, why); };
   await tab(page, "/courses");
-  await page.waitForURL(`${base}/courses`);
+  await shown();
   await page.evaluate(() => scrollTo(0, 600));
-  const top = await page.evaluate(() => scrollY);
-  await page.locator('main a[href^="/course/"]').nth(1).click();
+  await page.waitForTimeout(100);
+  // One that is in view: for any other, Playwright scrolls first, and 600 is no longer the place that was left.
+  await page.locator('main a[href^="/course/"]').nth(3).click();
   await page.waitForURL(/\/course\//);
   await page.goBack();
   await page.waitForURL(`${base}/courses`);
-  await page.waitForFunction((y) => Math.abs(scrollY - y) < 40, top);
+  await atPlace("after going back");
+  await tab(page, "/search");
+  await page.waitForURL(`${base}/search`);
+  await tab(page, "/courses");
+  await page.waitForURL(`${base}/courses`);
+  await atPlace("after another tab");
   await page.context().close();
 });
 
