@@ -20,73 +20,8 @@ const mongoose = require("mongoose");
 mongoose.set("autoIndex", false);
 mongoose.set("autoCreate", false);
 
-const nameOf = (model) => require(`../src/models/${model}.js`).collection.name;
-const C = Object.fromEntries(
-  ["user", "otp", "session", "signIn", "activityDay", "lectureProgress", "fileDownload", "notification", "pushSubscription", "supportTicket", "adminAction"]
-    .map((model) => [model, nameOf(model)]),
-);
+const { C, LEFTOVERS, plan, stillDeletable } = require("../src/utils/cleanupUnverified.js");
 const { EJSON } = mongoose.mongo.BSON;
-
-const GRACE_MS = 24 * 60 * 60 * 1000;
-// Admin history written before it stored `targetId` names the student instead.
-const NAMED_ACTIONS = ["enrolled", "unenrolled", "device_limit_on", "device_limit_off", "session_ended"];
-
-/** Removed together with an account. */
-const LEFTOVERS = [[C.otp, "otpUser"], [C.notification, "userId"], [C.pushSubscription, "userId"]];
-
-/** Checked again by the delete itself, so an account that changes meanwhile survives. */
-const stillDeletable = (_id) => ({ _id, verified: false, admin: { $ne: true }, "courses.0": { $exists: false }, deactivatedAt: null });
-
-const lower = (value) => String(value || "").trim().toLowerCase();
-const idSet = async (db, collection, field, filter = {}) =>
-  new Set((await db.collection(collection).find(filter, { projection: { [field]: 1 } }).toArray()).map((d) => String(d[field])));
-
-const plan = async (db) => {
-  const supers = new Set(String(process.env.SUPER_ADMIN_EMAILS || "").split(",").map(lower).filter(Boolean));
-  const users = db.collection(C.user);
-  const [total, verified, others] = await Promise.all([
-    users.countDocuments(),
-    users.countDocuments({ verified: true }),
-    users.find({ verified: { $ne: true } }, { projection: { password: 0 } }).toArray(),
-  ]);
-  if (!verified) throw new Error("No verified account found. This is probably the wrong database, so nothing was done.");
-
-  const signedIn = await idSet(db, C.signIn, "userId");
-  const sessions = await idSet(db, C.session, "userId", { "sessions.0": { $exists: true } });
-  const studied = new Set();
-  for (const collection of [C.activityDay, C.lectureProgress, C.fileDownload]) {
-    for (const id of await idSet(db, collection, "userId")) studied.add(id);
-  }
-  const history = await db.collection(C.adminAction).find({}, { projection: { targetId: 1, target: 1, action: 1 } }).toArray();
-  const actedOn = new Set(history.map((a) => String(a.targetId)));
-  const actedOnByName = new Set(history.filter((a) => !a.targetId && NAMED_ACTIONS.includes(a.action)).map((a) => a.target));
-  const tickets = await db.collection(C.supportTicket).find({}, { projection: { sender: 1, email: 1, guestContact: 1 } }).toArray();
-  const senders = new Set(tickets.map((t) => String(t.sender)));
-  const contacts = tickets.flatMap((t) => [lower(t.email), lower(t.guestContact)]).filter(Boolean);
-
-  const reasonToKeep = (u) => {
-    const id = String(u._id);
-    const email = lower(u.email);
-    if (u.verified !== false) return "no verification status recorded";
-    if (u.admin === true || supers.has(email)) return "admin";
-    if (u.courses && u.courses.length) return "enrolled in a course";
-    if (u.deactivatedAt) return "deactivated by an admin";
-    if (Date.now() - new Date(u.createdAt || u._id.getTimestamp()) < GRACE_MS) return "signed up in the last 24 hours";
-    if (signedIn.has(id) || sessions.has(id) || studied.has(id)) return "has signed in or used the app";
-    if (actedOn.has(id) || actedOnByName.has(u.userName)) return "appears in the admin history";
-    if (senders.has(id) || (email && contacts.some((c) => c.includes(email)))) return "contacted support";
-    return null;
-  };
-
-  const remove = [];
-  const keep = [];
-  for (const u of others) {
-    const reason = reasonToKeep(u);
-    if (reason) keep.push({ user: u, reason });
-    else remove.push(u);
-  }
-  return { total, verified, remove, keep };
-};
 
 /** One document per line, in Extended JSON so ids, dates and numbers keep their types. */
 const writeDocs = async (file, docs) => {

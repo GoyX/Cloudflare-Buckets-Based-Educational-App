@@ -342,6 +342,8 @@ const start = () => {
       counter.start && counter.start();
       require("./utils/documentStore.js").startCleanup();
       require("./utils/notifications.js").announcePending();
+      // One-off removal of never-verified accounts: does nothing unless CLEANUP_UNVERIFIED is set.
+      require("./utils/cleanupUnverified.js").runFromEnv(connectDB);
       // Deploys and restarts send SIGTERM: finish what's in flight, save the
       // pending view count, then exit.
       let shuttingDown = false;
