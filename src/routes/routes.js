@@ -26,6 +26,8 @@ const DocumentDownloadControllers = wrapController({
 
 const AccountControllers = wrapController(require("../controllers/accounts.controllers.js"));
 
+const SettingsControllers = wrapController(require("../controllers/settings.controllers.js"));
+
 const validator = require("../utils/validator.js");
 const rawProtect = require("../utils/jwt.js");
 const scriptedForm = require("../middleware/scriptedForm.js");
@@ -265,6 +267,9 @@ router.post("/admin/admins/:userId/remove", ...superGuard, AccountControllers.ad
 router.post("/admin/manage/:userId/deactivate", ...superGuard, AccountControllers.deactivatePOST);
 router.post("/admin/manage/:userId/reactivate", ...superGuard, AccountControllers.reactivatePOST);
 router.post("/admin/manage/:userId/erase", ...superGuard, AccountControllers.erasePOST);
+
+router.get("/admin/settings", ...superGuard, SettingsControllers.settingsGET);
+router.post("/admin/settings", ...superGuard, SettingsControllers.settingsPOST);
 
 router.get("/admin/support", ...adminGuard, SupportControllers.adminSupportListGET);
 router.get("/admin/support/:ticketId", ...adminGuard, SupportControllers.adminSupportDetailGET);

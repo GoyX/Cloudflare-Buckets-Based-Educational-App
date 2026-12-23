@@ -5,7 +5,7 @@
  * (html, svg, scripts, installers). ZIP is deliberately absent: the admin pages
  * unpack it in the browser, so each file inside is checked like any other.
  */
-const { getConfig } = require("../config");
+const settings = require("./settings.js");
 
 // A product rule, enforced by numbered slots and a unique database index.
 const MAX_PER_LECTURE = 10;
@@ -30,7 +30,7 @@ const TYPES = Object.freeze({
 });
 
 const isEnabled = (ext) =>
-  Object.prototype.hasOwnProperty.call(TYPES, ext) && !getConfig().documents.disabledTypes.includes(ext);
+  Object.prototype.hasOwnProperty.call(TYPES, ext) && !settings.current().disabledFileTypes.includes(ext);
 
 const enabledExtensions = () => Object.keys(TYPES).filter(isEnabled);
 

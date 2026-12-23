@@ -17,6 +17,7 @@ Skill: prd-securability-enhancement. No PRD existed, so requirements were derive
 | Pages | CSP, HSTS, nosniff, frame-ancestors, referrer (3.4.x); no third-party script (3.6.1) | `security.js`, vendor script | security: headers; unit: vendor manifests ✅ |
 | Video | owner-only playlists/segments/key; ids validated (8.2.x) | `stream.controllers.js` | security: stream ✅ |
 | Admin | authz per request (8.3.2); audited (16.3.x); CSRF | `jwt.js`, `logger.audit` | security/features: admin ✅ |
+| Super admin | named only in server config; checked per request; password again before removing access or data; history cannot be deleted | `roles.js`, `confirmPassword.js`, `adminAction.js` | roles, accounts, settings, history tests ✅ |
 | Support center | typed/limited input; escaped output; admin-only; rate limited (1.2.x, 2.4.1) | author's controller | features: support ×4 ✅ |
 | App status | admin-only, allow-listed level, escaped | `appStatus.js` | features ✅ |
 | Uploads | content verified, bounded, metadata stripped (5.2.2, 5.2.6, 14.2.8) | `storageEngine.js` | upload ×7 ✅ |

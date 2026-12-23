@@ -1,3 +1,33 @@
+# Super admins and settings
+
+**Set `SUPER_ADMIN_EMAILS` on the server** (the e-mail of your verified account; comma separated for more than one),
+or nobody can do the super admin things below. That person signs in again afterwards.
+
+| Super admins only | All admins |
+|---|---|
+| Add and remove admins | Add and edit courses and files |
+| Deactivate and erase students | Give or remove a student's course |
+| Application settings | Answer support messages |
+| Delete courses | View analytics |
+| Block devices and IP addresses | Manage a student's devices and sessions |
+| Download a student's full data | Post the home page announcement |
+| R2 diagnostics | |
+
+- Admins can look at super admin and other admin accounts but not change them. A block never locks out a super admin.
+- Super admins are named only on the server: nothing in the app can create or remove one.
+  Taking an e-mail off the list leaves that person an ordinary admin, whom another super admin can remove.
+- Removing an admin signs them out at once; their account stays as a student account.
+- **Deactivate** stops sign-in and keeps everything. **Erase** (only after deactivating) removes the account, progress,
+  downloads, sign-ins, devices, notifications and support messages, and blanks the name in the admin history. It cannot
+  be undone. Both, and removing an admin, ask for your password again.
+- Super admin actions are written in the admin history, which the app cannot delete from.
+- **Settings** (`/admin/settings`): open or close sign-ups, the one-device limit, the support Telegram link, upload size
+  and file types, and the login lockout. Until saved, the server's environment values apply. No secrets there.
+
+New collection `settings`, one new field each on users and admin actions; no migration, no new dependency.
+
+---
+
 # Analytics
 
 Admin only, under Dashboard → التحليلات (`/admin/analytics`).

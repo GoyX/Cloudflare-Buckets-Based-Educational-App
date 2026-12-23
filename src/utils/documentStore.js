@@ -16,6 +16,7 @@ const Course = require("../models/course.js");
 const CourseDocument = require("../models/courseDocument.js");
 const r2 = require("./videoDelivery.js");
 const scanner = require("./documentScanner.js");
+const settings = require("./settings.js");
 const logger = require("./logger.js");
 const notifications = require("./notifications.js");
 const { inspectFile } = require("./documentInspector.js");
@@ -59,15 +60,18 @@ const uploadsDisabledReason = () => {
 };
 
 /** Upload rules as the admin pages need them. */
+const maxBytes = () => settings.current().maxUploadMb * 1024 * 1024;
+
 const limits = () => {
   const extensions = types.enabledExtensions();
+  const zip = !settings.current().disabledFileTypes.includes("zip");
   return {
     extensions,
     // A ZIP is never uploaded: the page unpacks it and uploads the files inside.
-    zip: !config().disabledTypes.includes("zip"),
-    accept: [...extensions, ...(config().disabledTypes.includes("zip") ? [] : ["zip"])].map((ext) => `.${ext}`).join(","),
-    maxBytes: config().maxBytes,
-    maxLabel: types.formatBytes(config().maxBytes),
+    zip,
+    accept: [...extensions, ...(zip ? ["zip"] : [])].map((ext) => `.${ext}`).join(","),
+    maxBytes: maxBytes(),
+    maxLabel: types.formatBytes(maxBytes()),
     maxPerLecture: types.MAX_PER_LECTURE,
     disabledReason: uploadsDisabledReason(),
   };
@@ -233,8 +237,8 @@ const reserveUpload = async (input, userId) => {
   if (!type) throw new HttpError(400, "نوع الملف غير مدعوم");
   const { size } = input;
   if (!Number.isSafeInteger(size) || size <= 0) throw new HttpError(400, "الملف فارغ أو حجمه غير صالح");
-  if (size > config().maxBytes) {
-    throw new HttpError(413, `الحد الأقصى لحجم الملف \u2066${types.formatBytes(config().maxBytes)}\u2069`);
+  if (size > maxBytes()) {
+    throw new HttpError(413, `الحد الأقصى لحجم الملف \u2066${types.formatBytes(maxBytes())}\u2069`);
   }
 
   const course = await loadCourse(courseId);

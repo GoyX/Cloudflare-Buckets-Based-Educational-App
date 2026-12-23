@@ -31,6 +31,7 @@ const mongoose = require("mongoose");
 const cookieParser = require("cookie-parser");
 const connectDB = require("./utils/db.js");
 const counter = require("./utils/viewsCounter.js");
+const settings = require("./utils/settings.js");
 const routes = require("./routes/routes.js");
 const protectRoute = require("./utils/jwt.js");
 const { securityHeaders } = require("./middleware/security.js");
@@ -59,6 +60,8 @@ app.locals.coverSrc = require("./utils/storageEngine.js").coverSrc;
 app.locals.documentIcon = require("./utils/documentTypes.js").iconFor;
 app.locals.documentLimits = () => require("./utils/documentStore.js").limits();
 app.locals.csrfToken = ""; // overridden per request by the CSRF middleware
+app.locals.telegramUrl = process.env.TELEGRAM_URL || "https://t.me/";
+app.locals.oneDeviceLimit = true;
 // Web Push: the public signing key, and a marker that changes with every sign-in so the
 // browser knows to register its subscription again.
 app.locals.pushPublicKey = () => require("./utils/webPush.js").publicKey();
@@ -104,10 +107,6 @@ app.locals.formatDuration = (seconds) => {
   const mm = h ? String(m).padStart(2, "0") : String(m);
   return `${h ? `${h}:` : ""}${mm}:${String(s).padStart(2, "0")}`;
 };
-
-// Where students contact us to pay / get help. Set TELEGRAM_URL on the server
-// (for example https://t.me/your_username).
-app.locals.telegramUrl = process.env.TELEGRAM_URL || "https://t.me/";
 
 // Lets the shared navbar highlight the page the student is on.
 app.use((req, res, next) => {
@@ -260,6 +259,16 @@ app.post("/csp-report", beaconLimit, express.json({ type: ["application/csp-repo
 app.use((req, res, next) => {
   if (!req.path.startsWith("/stream/") && !res.getHeader("Cache-Control")) res.setHeader("Cache-Control", "private, no-cache");
   next();
+});
+
+// What a super admin set on the settings page, for this request's code and templates.
+// The support link: the one saved there, else TELEGRAM_URL (e.g. https://t.me/your_username).
+app.use(async (req, res, next) => {
+  if (isMedia(req)) return next();
+  const values = await settings.load();
+  res.locals.telegramUrl = values.supportTelegramUrl;
+  res.locals.oneDeviceLimit = values.oneDeviceLimit;
+  return next();
 });
 
 app.use(counter.count);

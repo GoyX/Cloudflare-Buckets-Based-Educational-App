@@ -26,6 +26,9 @@
         <div class="notice notice-ok" role="status"><svg class="i" aria-hidden="true"><use href="#i-check-circle"/></svg><span><%= note %></span></div>
       <% } %>
 
+      <% if (closed) { %>
+        <div class="notice" role="status"><svg class="i" aria-hidden="true"><use href="#i-info"/></svg><span>التسجيل مغلق حالياً. تواصل مع <a href="/support" class="link">الدعم</a> للمساعدة.</span></div>
+      <% } else { %>
       <form method="POST" data-submit-once action="/signup" class="form">
 <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <div class="field">
@@ -53,6 +56,7 @@
 
         <button type="submit" class="btn btn-block">إنشاء الحساب</button>
       </form>
+      <% } %>
 
       <p class="auth-foot">لديك حساب بالفعل؟ <a href="/login" class="link">تسجيل الدخول</a></p>
     </div>
