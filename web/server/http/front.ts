@@ -3,7 +3,9 @@
  * beacons, push) and passes pages on to Next.js with a fresh nonce. Pages and actions still check access themselves.
  */
 import { randomBytes } from "node:crypto";
+import { adminText } from "@/text/admin";
 import { ask } from "../ask";
+import type { Answer } from "../core";
 import { log } from "../core/log";
 import { pushPublicKey } from "../core/push";
 import { COOKIE, WEEK } from "../core/tokens";
@@ -92,6 +94,29 @@ const api: Record<string, (request: Request, ctx: Ctx) => Promise<Response>> = {
     return "value" in answer ? json({ ok: true }) : failed();
   },
 };
+/** The admin area's own endpoints: the file manager, the addresses videos are uploaded to, and a student's data as a file. */
+const admin = async (request: Request, path: string, ctx: Ctx): Promise<Response | null> => {
+  const answered = <T>(answer: Answer<T>, then: (value: T) => Response) => ("value" in answer ? then(answer.value) : "refused" in answer ? (answer.refused === "student" || answer.refused === "super" ? json({ error: "forbidden" }, 403) : signedOut(ctx, answer.refused === "revoked" ? "revoked" : "anonymous")) : failed());
+  const send = request.method === "POST" ? await readJson(request, 200_000) : {};
+  if (!send) return empty(400);
+  if (request.method === "POST" && path === "/admin/videos/upload-urls") {
+    return answered(await ask("videoUploadUrls", ctx, send), (value) => ("problem" in value ? json({ error: adminText(ctx.lang).video[value.problem], code: value.problem }, 400) : json(value)));
+  }
+  const [, , , first = "", second = ""] = path.split("/");
+  const call = async (what: string, id: string) => answered(await ask("adminFiles", ctx, what, id, send), ({ status, body }) => json(body, status));
+  if (request.method === "GET") return first === "course" && second ? call("list", second) : null;
+  if (request.method !== "POST") return null;
+  if (["uploads", "reorder", "locks"].includes(first) && !second) return call(first, "");
+  return ["complete", "update", "delete"].includes(second) ? call(second, first) : null;
+};
+const EXPORT = /^\/admin\/analytics\/users\/(\d{1,9})\/export$/;
+const exported = async (number: string, ctx: Ctx): Promise<Response | null> => {
+  const answer = await ask("exportStudent", ctx, number);
+  // A page someone opened by its address: turned away the same way as from any other page.
+  if ("refused" in answer) return new Response(null, { status: 302, headers: { location: { signin: "/login", revoked: "/login", student: "/", super: "/dashboard" }[answer.refused], "cache-control": "no-store" } });
+  if (!("value" in answer)) return failed();
+  return answer.value && new Response(JSON.stringify(answer.value, null, 2), { headers: { "content-type": "application/json; charset=utf-8", "content-disposition": `attachment; filename="student-${number}.json"`, "cache-control": "no-store" } });
+};
 const PER_MINUTE: Record<string, number> = { "/notifications/unread-count": 120, "/analytics/watch": 60, "/notifications/subscribe": 30, "/notifications/unsubscribe": 30 };
 
 const OUR_FILES = /^\/(fonts|icons|images|player)\/|^\/(manifest\.json|robots\.txt|sitemap\.xml)$/;
@@ -115,6 +140,12 @@ const answer = async (request: Request, path: string, ctx: Ctx): Promise<Respons
   }
   const wait = flooded("all", ctx.ip, 600);
   if (wait) return json({ error: "too_many_requests" }, 429, { "retry-after": String(wait) });
+  const file = EXPORT.exec(path);
+  if (file && read) return exported(file[1]!, ctx);
+  if (path === "/admin/videos/upload-urls" || path.startsWith("/admin/documents/")) {
+    const busy = flooded("admin", ctx.token ?? ctx.ip, 600);
+    return busy ? json({ error: "too_many_requests" }, 429, { "retry-after": String(busy) }) : ((await admin(request, path, ctx)) ?? json({ error: "not_found" }, 404));
+  }
   const endpoint = Object.hasOwn(api, `${request.method} ${path}`) ? api[`${request.method} ${path}`] : undefined;
   // "/wp-login.php", "/.env": scanners ask for files all day. They get a bare "no", not a drawn page.
   if (!endpoint) return read && /\.[a-z0-9]{2,5}$/i.test(path) && !OUR_FILES.test(path) ? empty(404) : null;

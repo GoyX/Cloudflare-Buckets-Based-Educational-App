@@ -3,6 +3,15 @@
  * on Workers they run in one Durable Object next to the database. So: plain values in, plain values out.
  */
 import * as account from "./account";
+import * as adminCourses from "./admin/courses";
+import * as desk from "./admin/desk";
+import { adminDoor } from "./admin/door";
+import { adminFiles } from "./admin/files";
+import { health } from "./admin/health";
+import * as reports from "./admin/reports";
+import * as students from "./admin/students";
+import * as team from "./admin/team";
+import * as tickets from "./admin/tickets";
 import * as courses from "./courses";
 import { fileAccess } from "./files";
 import { log } from "./log";
@@ -20,6 +29,12 @@ export const core = {
   notifications: notify.list, openNotification: notify.open, readAll: notify.readAll, subscribe: notify.subscribe, unsubscribe: notify.unsubscribe, preferences: preferences.preferences, savePreferences: preferences.savePreferences,
   mustBeSignedIn: async (ctx: Parameters<typeof must>[0]) => { await must(ctx); return true; },
   supportPage: support.supportPage, report: support.report, playable, fileAccess, pulse, searchIndex, searchMiss,
+  adminDoor, desk: desk.desk, findStudents: desk.findStudents, setStatus: desk.setStatus, payments: desk.payments, answerPayment: desk.answerPayment,
+  student: students.student, setCourse: students.setCourse, setExempt: students.setExempt, endSession: students.endSession, stopStudent: students.stopStudent, reviveStudent: students.reviveStudent, eraseStudent: students.eraseStudent,
+  adminCourses: adminCourses.adminCourses, fileRules: adminCourses.fileRules, manageCourse: adminCourses.manageCourse, createCourse: adminCourses.createCourse, editCourse: adminCourses.editCourse, deleteCourse: adminCourses.deleteCourse, addChapter: adminCourses.addChapter, addLecture: adminCourses.addLecture, renamePart: adminCourses.renamePart, deleteLecture: adminCourses.deleteLecture, videoUploadUrls: adminCourses.videoUploadUrls, adminFiles,
+  team: team.team, addAdmin: team.addAdmin, removeAdmin: team.removeAdmin, blocks: team.blocks, block: team.block, unblock: team.unblock, settingsPage: team.settingsPage, changeSettings: team.changeSettings, twoStep: team.twoStep, twoStepOn: team.twoStepOn, twoStepOff: team.twoStepOff,
+  tickets: tickets.tickets, ticket: tickets.ticket, setTicket: tickets.setTicket, deleteTicket: tickets.deleteTicket, searchWords: tickets.searchWords, saveWords: tickets.saveWords, deleteWords: tickets.deleteWords, deleteMiss: tickets.deleteMiss,
+  overview: reports.overview, courseReport: reports.courseReport, lectureReport: reports.lectureReport, studentList: reports.studentList, studentRecord: reports.studentRecord, exportStudent: reports.exportStudent, history: reports.history, health,
 };
 export type Core = typeof core;
 export type Name = keyof Core;

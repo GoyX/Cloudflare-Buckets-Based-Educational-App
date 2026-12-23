@@ -53,7 +53,7 @@ const ensureIndexes = async (database: Db) => {
       database.collection("ratelimits").createIndex({ until: 1 }, { expireAfterSeconds: 0 }),
       database.collection("paymentrequests").createIndexes([{ key: { status: 1, at: 1 } }, { key: { userId: 1, courseId: 1 }, unique: true }]),
       database.collection("lectureprogresses").createIndex({ userId: 1, lastAt: -1 }),
-      database.collection("searchmisses").createIndex({ at: 1 }, { expireAfterSeconds: 90 * 86_400 }),
+      database.collection("searchmisses").createIndex({ lastAt: 1 }, { expireAfterSeconds: 90 * 86_400 }),
     ]);
   } catch (err) {
     log.warn("db.indexes_failed", { err });
