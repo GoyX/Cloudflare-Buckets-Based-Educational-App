@@ -24,10 +24,10 @@ const createClient = (base) => {
   const client = {
     jar, request, csrf: "",
     get: (url, headers) => request("GET", url, { headers }),
-    /** Opens `page`, fills in the form that has a field called `field`, and sends it with everything the page put in it. */
+    /** Opens `page`, fills in the form that has a field called `field` (or whose HTML matches it), and sends it with everything the page put in it. */
     submit: async (page, field, values) => {
       const { text } = await client.get(page);
-      const form = [...text.matchAll(/<form\b[^>]*>[\s\S]*?<\/form>/gi)].map(([html]) => html).find((html) => new RegExp(`name="${field}"`).test(html));
+      const form = [...text.matchAll(/<form\b[^>]*>[\s\S]*?<\/form>/gi)].map(([html]) => html).find((html) => (field instanceof RegExp ? field : new RegExp(`name="${field}"`)).test(html));
       if (!form) throw new Error(`${page}: no form with a field called ${field}`);
       const start = attributes(form.match(/<form\b[^>]*>/i)[0]);
       const fields = {};
@@ -38,7 +38,7 @@ const createClient = (base) => {
       const data = { ...fields, ...values };
       const multipart = /multipart/i.test(start.enctype || start.enctype || "");
       const body = multipart ? new FormData() : new URLSearchParams();
-      for (const [name, value] of Object.entries(data)) body.append(name, value);
+      for (const [name, value] of Object.entries(data)) for (const one of [value].flat()) body.append(name, one);
       return request("POST", start.action || page, { body, headers: { origin: base, "sec-fetch-site": "same-origin" } });
     },
     signIn: (who, password = PASSWORD) => client.submit("/login", "password", { email: USERS[who]?.email ?? who, password }),
