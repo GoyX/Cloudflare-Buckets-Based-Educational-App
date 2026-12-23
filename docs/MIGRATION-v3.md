@@ -8,7 +8,7 @@ No routes were removed except `/smtp-test`. Data stays compatible; **no database
 | `PRIVATE_KEY` | **≥ 32 random chars or production refuses to start.** Changing it signs everyone out. |
 | `BASE_URL` | **must be `https://…` in production** |
 | `MONGO_URI`, `RESEND_API_KEY`, `R2_*` | now validated at boot in production (missing ⇒ refuses to start) |
-| `TRUST_PROXY` | new, default `1` (hops in front of the app; wrong value breaks per-IP limits/blocks) |
+| `TRUST_PROXY` | default `auto` (skips Cloudflare and internal proxies; `1` is wrong on Render and breaks per-IP limits/blocks) |
 | `CSP_REPORT_ONLY`, `HSTS_INCLUDE_SUBDOMAINS`, `UPLOAD_DIR`, `LOG_LEVEL`, `MAIL_TIMEOUT_MS` | new, optional (see `.env.example`) |
 | `MAIL_USER`/`MAIL_PASS`/SMTP | not used (SMTP route removed) |
 | `TELEGRAM_URL`, `SUPPORT_NOTIFY_EMAIL`, `APP_STATUS_CACHE_MS`, `SESSION_CACHE_TTL_MS`, `UV_THREADPOOL_SIZE` | unchanged |
