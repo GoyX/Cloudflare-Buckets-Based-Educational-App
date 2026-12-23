@@ -51,5 +51,37 @@
       "fresh super admin": "302 /course/fb76fc988d098c59b17b4d27",
       "student": "404 text/html"
     }
+  },
+  "/manage missing": {
+    "why": "A page that does not exist now says so with its status, instead of 200 with an error page.",
+    "now": {
+      "guest": "302 /login",
+      "fresh student": "302 /",
+      "admin super": "404 text/html"
+    }
+  },
+  "/admin/manage missing": {
+    "why": "A page that does not exist now says so with its status, instead of 200 with an error page.",
+    "now": {
+      "guest": "302 /login",
+      "fresh student": "302 /",
+      "admin super": "404 text/html"
+    }
+  },
+  "/admin/support missing": {
+    "why": "A page that does not exist now says so with its status, instead of 200 with an error page.",
+    "now": {
+      "guest": "302 /login",
+      "fresh student": "302 /",
+      "admin super": "404 text/html"
+    }
+  },
+  "/admin/documents": {
+    "why": "A call that expects JSON is refused in JSON.",
+    "now": {
+      "guest": "401 application/json",
+      "fresh student": "403 application/json",
+      "super admin": "200 application/json"
+    }
   }
 }
