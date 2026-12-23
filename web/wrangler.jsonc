@@ -2,6 +2,9 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "ohs-academy",
   "main": "host/worker.ts",
+  // The test address, until two weeks after the move (docs/deploy.md). No public address for each version.
+  "workers_dev": true,
+  "preview_urls": false,
   "compatibility_date": "2026-12-17",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public", "enable_request_signal"],
   // Files in public/ and the app's own scripts are served without starting the Worker: free and not counted.
