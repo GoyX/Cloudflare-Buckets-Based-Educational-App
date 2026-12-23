@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ohs-academy",
+  "main": "host/worker.ts",
+  "compatibility_date": "2026-12-17",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // Files in public/ and the app's own scripts are served without starting the Worker: free and not counted.
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  // Close to the database. A page asks it several things, a visitor is asked only once.
+  "placement": { "region": "aws:eu-central-1" },
+  "durable_objects": { "bindings": [{ "name": "CORE", "class_name": "Core" }, { "name": "PASSWORDS", "class_name": "Passwords" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Core", "Passwords"] }],
+  "observability": { "enabled": true },
+  // Settings are not kept here: this repository is public. They are saved as secrets of the Worker (docs/deploy.md).
+  "keep_vars": true
+}

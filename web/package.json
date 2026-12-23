@@ -11,7 +11,8 @@
     "build:host": "esbuild host/node.ts --bundle --platform=node --format=esm --target=node22 --external:next --external:mongodb --outfile=dist/node.mjs --log-level=warning",
     "build": "npm run assets && NEXT_TELEMETRY_DISABLED=1 next build && npm run build:host",
     "start": "node dist/node.mjs",
-    "build:worker": "npm run assets && opennextjs-cloudflare build",
+    "build:worker": "npm run assets && NEXT_TELEMETRY_DISABLED=1 opennextjs-cloudflare build",
+    "deploy": "npm run build:worker && wrangler deploy",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

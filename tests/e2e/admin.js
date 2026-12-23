@@ -18,7 +18,7 @@ let world, base, db, browser, folder;
 const problems = [];
 before(async () => {
   world = await startWorld();
-  [base, browser] = await Promise.all([world.startNext(), chromium.launch()]);
+  [base, browser] = await Promise.all([world.start(process.env.E2E_APP || "next"), chromium.launch()]);
   db = (await mongoose.createConnection(world.mongoUri).asPromise()).db;
   // The encoder's own output under a new video id, as an admin would have it on disk.
   folder = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "ohs-e2e-")), "lecture");
@@ -221,6 +221,7 @@ test("two-step sign-in: turned on with a first code, asked at the next sign-in, 
   await page.locator("section.panel .notice-error").waitFor();
   await page.fill("#code", totp(key));
   await page.locator("section.panel form button").click();
+  await page.locator(".codes li").first().waitFor();
   const codes = await page.locator(".codes li").allInnerTexts();
   assert.ok(codes.length >= 8);
   const kept = JSON.stringify((await db.collection("users").findOne({ _id: idOf("user-super") })).mfa);
