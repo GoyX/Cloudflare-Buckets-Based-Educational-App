@@ -66,19 +66,29 @@ const startMongo = async () => {
 const SUBJECTS = [/محاسب|نقود|أموال/, /Python|برمج|كود/i, /عظام|هيكل|جسم/];
 const meaningOf = (text) => [...SUBJECTS.map((subject) => (subject.test(text) ? 1 : 0)), SUBJECTS.some((subject) => subject.test(text)) ? 0 : 1];
 
-/** Stands in for the e-mail service: keeps every message instead of sending it. TURNSTILE_URL=<world.mail.url>/human lets only "a-person" pass. */
+/** Stands in for the e-mail service: keeps every message instead of sending it, and can be asked what became of one (`fate` decides; `down` makes it fail). TURNSTILE_URL=<world.mail.url>/human lets only "a-person" pass. */
 const startMail = () =>
   new Promise((resolve) => {
-    const messages = [];
+    const messages = [], batches = [];
+    const mail = { messages, batches, down: false, fate: () => ({ last_event: "delivered" }) };
+    let n = 0;
+    const keep = (message) => { const id = `local-${++n}`; messages.push({ ...message, id, at: new Date().toISOString() }); return { id }; };
+    const known = [];
+    const shown = ({ id, to, subject, at }) => ({ object: "email", id, to, subject, created_at: at, ...mail.fate(to[0]) });
     const server = http.createServer(async (req, res) => {
       let body = "";
       for await (const chunk of req) body += chunk;
       if (req.url === "/meaning") return void res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ result: { data: JSON.parse(body).text.map(meaningOf) } }));
       if (req.url === "/human") return void res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(JSON.parse(body).response === "a-person" ? { success: true } : { success: false, "error-codes": ["invalid-input-response"] }));
-      if (req.method === "POST" && body) messages.push(JSON.parse(body));
-      res.writeHead(200, { "content-type": "application/json" }).end('{"id":"local"}');
+      const answer = (status, value) => void res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(value));
+      if (mail.down) return answer(500, { name: "application_error", message: "down for a test" });
+      if (req.method === "GET" && req.url.startsWith("/emails?")) return answer(200, { object: "list", has_more: false, data: known.map(shown).reverse() });
+      if (req.method === "GET") { const one = known.find((m) => req.url === `/emails/${m.id}`); return one ? answer(200, shown(one)) : answer(404, { name: "not_found" }); }
+      if (req.url === "/emails/batch") { const all = JSON.parse(body); batches.push({ key: req.headers["idempotency-key"], mode: req.headers["x-batch-validation"], size: all.length }); const data = all.map(keep); known.push(...messages.slice(-all.length)); return answer(200, { data }); }
+      if (req.method === "POST" && body) { const made = keep(JSON.parse(body)); known.push(messages.at(-1)); return answer(200, made); }
+      answer(200, {});
     });
-    server.listen(0, "127.0.0.1", () => resolve({ server, messages, url: `http://127.0.0.1:${server.address().port}` }));
+    server.listen(0, "127.0.0.1", () => resolve(Object.assign(mail, { server, known, url: `http://127.0.0.1:${server.address().port}` })));
   });
 
 /** A 20-second lecture made by the project's own encoder, so it is stored exactly like a real one. */

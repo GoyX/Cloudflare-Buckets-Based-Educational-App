@@ -25,7 +25,7 @@ export const policy = (nonce: string | null, development = false) =>
   ].join("; ");
 
 /** Pages whose address contains a secret must never leak it to another site. */
-const SECRET_PAGE = /^\/(verify|reset-password)\//;
+const SECRET_PAGE = /^\/(verify|reset-password|unsubscribe)\//;
 export const securityHeaders = (path: string, nonce: string | null, development = false): Record<string, string> => ({
   "content-security-policy": policy(nonce, development),
   "permissions-policy": PERMISSIONS,

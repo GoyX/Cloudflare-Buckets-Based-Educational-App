@@ -22,7 +22,7 @@ export function Human({ siteKey, lang }: { siteKey: string; lang: string }) {
   useEffect(() => {
     if (!siteKey) return;
     let gone = false;
-    load().then((api) => { if (!gone) widget.current = { api, id: api.render(place.current!, { sitekey: siteKey, language: lang, appearance: "interaction-only", "response-field-name": "human", size: "flexible" }) }; }).catch(() => {});
+    load().then((api) => { if (!gone) widget.current = { api, id: api.render(place.current!, { sitekey: siteKey, language: lang, theme: { ward: "light", theatre: "dark" }[document.documentElement.dataset.mode ?? ""] ?? "auto", appearance: "interaction-only", "response-field-name": "human", size: "flexible" }) }; }).catch(() => {});
     return () => { gone = true; const it = widget.current; widget.current = null; it?.api.remove(it.id); };
   }, [siteKey, lang]);
   // An answer is good for one sending only.

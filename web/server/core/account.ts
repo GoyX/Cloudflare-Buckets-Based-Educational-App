@@ -31,6 +31,12 @@ const readEmail = (value = ""): { email: string; problem?: Say } => {
   if (typed.length > 254 || !isEmail(typed)) return { email: "", problem: "emailWrong" };
   return { email: normalizeEmail(typed) || typed.toLowerCase() };
 };
+/** Slips that have bounced here before. Nobody has a mailbox there, and every bounce makes the others less welcome. */
+const SLIPS = new Set([
+  ..."gamil gmial gmai gmal gmali gmeil gmaill gmaiil gnail gmil gmailc hotmial hotmal hotmil yaho yahooo outlok outloo iclod icoud".split(" ").map((name) => `${name}.com`),
+  ...["gmail", "hotmail", "yahoo", "outlook", "icloud"].flatMap((name) => ["con", "cm", "om", "comm", "vom"].map((end) => `${name}.${end}`)), "gmail.co",
+]);
+const isSlip = (email: string) => SLIPS.has(email.split("@").at(-1)!);
 const problems = (...found: (Say | null | undefined)[]) => found.filter((p): p is Say => !!p);
 
 /** One link per account at a time, stored only as a hash, valid for ten minutes (the collection's own expiry) and used once. A link that a person passes on by hand gets `minutesMore`. */
@@ -49,7 +55,7 @@ export const signup = async (ctx: Ctx, fields: Fields): Promise<Told> => {
   const userName = (fields.userName ?? "").trim();
   const { email, problem } = readEmail(fields.email);
   const password = fields.password ?? "";
-  const wrong = problems(!userName ? "nameMissing" : userName.length < 3 ? "nameShort" : userName.length > 30 ? "nameLong" : null, problem ?? (email.length > 100 ? "emailWrong" : null), passwordProblem(password, { email, userName }));
+  const wrong = problems(!userName ? "nameMissing" : userName.length < 3 ? "nameShort" : userName.length > 30 ? "nameLong" : null, problem ?? (email.length > 100 ? "emailWrong" : isSlip(email) ? "emailSlip" : null), passwordProblem(password, { email, userName }));
   if (wrong.length) return { problems: wrong };
   if (await throttle("signup-ip", ctx.ip, 60, 60 * 60_000)) return { problem: "signupBusy" };
   if (!(await isHuman(fields.human, ctx.ip))) return { problem: "notHuman" };
@@ -175,7 +181,7 @@ export const forgot = async (ctx: Ctx, fields: Fields): Promise<Told> => {
     if (user) {
       const token = await issueLink(user._id);
       log.info("auth.reset_requested", { user: String(user._id) });
-      background("resetMail", () => resetMail(ctx.lang, user.email, token));
+      background("resetMail", () => resetMail(ctx.lang, user.email, user._id, token));
     }
   }
   return { note: "resetSent" };
@@ -203,7 +209,7 @@ export const reset = async (ctx: Ctx, address: string, token: string, fields: Fi
   await (await c("users")).updateOne({ _id: user._id }, { $set: { password: hash, updatedAt: new Date() } });
   await revokeAll(user._id);
   log.info("auth.password_reset", { user: String(user._id) });
-  background("changedMail", () => passwordChangedMail(ctx.lang, user.email));
+  background("changedMail", () => passwordChangedMail(ctx.lang, user.email, user._id));
   return { note: "resetDone", done: true };
 };
 
@@ -223,7 +229,7 @@ export const changePassword = async (ctx: Ctx, fields: Fields): Promise<Told & {
   await users.updateOne({ _id: me._id }, { $set: { password: hash, updatedAt: new Date() } });
   await revokeAll(me._id, me.sessionId);
   log.info("auth.password_changed", { user: me.id });
-  background("changedMail", () => passwordChangedMail(ctx.lang, me.email));
+  background("changedMail", () => passwordChangedMail(ctx.lang, me.email, me._id));
   return { note: "passwordChanged", done: true };
 };
 

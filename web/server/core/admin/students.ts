@@ -146,6 +146,8 @@ export const eraseStudent = async (ctx: Ctx, number: string, password: string): 
   await Promise.all([
     ...["sessiongroups", "notifications", "pushsubscriptions", "signins", "activitydays", "lectureprogresses", "filedownloads", "paymentrequests"].map(async (name) => (await c(name)).deleteMany({ userId: user._id })),
     c("otps").then((o) => o.deleteMany({ otpUser: user._id })),
+    c("mails").then((m) => m.deleteMany({ $or: [{ userId: user._id }, { to: user.email }] })),
+    c("mailcampaigns").then((m) => m.updateMany({ "audience.people.number": user.userId }, { $pull: { "audience.people": { number: user.userId } } } as never)),
     c("supporttickets").then((t) => t.deleteMany({ $or: [{ sender: user._id }, { email: user.email }, { guestContact: user.email }] })),
   ]);
   await blankHistory(user);

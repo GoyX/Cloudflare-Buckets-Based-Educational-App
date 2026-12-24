@@ -209,6 +209,24 @@ test("offline: a clear page instead of the browser's own, and nothing private is
   await page.context().close();
 });
 
+test("light, dark, or as the device: chosen in the settings, kept on the next page, with the app's own colours", async () => {
+  const page = await open("student", { colorScheme: "light" });
+  const back = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const light = await back();
+  await page.emulateMedia({ colorScheme: "dark" });
+  const dark = await back();
+  assert.notEqual(dark, light);
+  const choose = async (theme) => { await page.goto(`${base}/profile?tab=settings`); await page.locator(`[name="theme"][value="${theme}"]`).click(); await page.locator(`[name="theme"][value="${theme}"][aria-pressed="true"]`).waitFor(); await page.goto(`${base}/courses`); };
+  await choose("light");
+  assert.equal(await back(), light);
+  await page.emulateMedia({ colorScheme: "light" });
+  await choose("dark");
+  assert.equal(await back(), dark);
+  assert.equal(await page.locator('meta[name="theme-color"]').count(), 1);
+  await choose("device");
+  assert.equal(await back(), light);
+  await page.context().close();
+});
 test("signing out leaves nothing of the student on the device", async () => {
   const page = await open("student");
   await tab(page, "/search");

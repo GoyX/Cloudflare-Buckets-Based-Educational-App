@@ -38,6 +38,11 @@ export const keepSession = async (token: string, device: string) => {
 export const dropSession = async () => { (await cookies()).delete(COOKIE); };
 export const keepLanguage = async (lang: "ar" | "en") => { (await cookies()).set("lang", lang, { ...base, secure: env().production, maxAge: 400 * 86_400 }); };
 
+/** The light or dark colours someone chose for this device; without a choice the app follows the device. */
+export type Look = "light" | "dark" | "device";
+export const look = cache(async (): Promise<Look> => { const kept = (await cookies()).get("theme")?.value; return kept === "light" || kept === "dark" ? kept : "device"; });
+export const keepTheme = async (theme: Look) => { const jar = await cookies(); if (theme === "device") jar.delete("theme"); else jar.set("theme", theme, { ...base, secure: env().production, maxAge: 400 * 86_400 }); };
+
 /**
  * For the layout above a `loading.tsx`. A page opened by its address must answer with the right code ("404", or a
  * redirect to sign-in), which has to be known before the first byte. Moving inside the app shows the skeleton

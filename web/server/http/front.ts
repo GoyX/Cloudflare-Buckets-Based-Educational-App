@@ -7,6 +7,8 @@ import { adminText } from "@/text/admin";
 import { ask } from "../ask";
 import type { Answer } from "../core";
 import { log } from "../core/log";
+import { mailType } from "../core/campaigns";
+import { MAIL_FILE } from "../core/mail-design";
 import { NEWS_FILE, newsType } from "../core/news";
 import { pushPublicKey } from "../core/push";
 import { COOKIE, WEEK } from "../core/tokens";
@@ -44,12 +46,33 @@ const newsMedia = async (request: Request, name: string) => {
   }
 };
 
+/** A picture in a message to many. Mail programs show it inside their own pages, so other sites may load it. */
+const mailPicture = async (request: Request, name: string) => {
+  try {
+    const file = await openObject(`mail/${name}`, { signal: request.signal });
+    const size = file.headers.get("content-length");
+    return new Response(file.body, { headers: { ...(size ? { "content-length": size } : {}), "content-type": mailType(name), "cache-control": "public, max-age=31536000, immutable", "cross-origin-resource-policy": "cross-origin" } });
+  } catch (error) {
+    return error instanceof StorageError && error.status === 404 ? empty(404) : empty(502, { "retry-after": "2" });
+  }
+};
+/** What Resend reports about mail it sent for us. The signature is over the exact bytes, so they are passed on as they came. */
+const mailNews = async (request: Request, ctx: Ctx) => {
+  const body = await request.text();
+  if (body.length > 200_000) return empty(413);
+  const head = (name: string) => (request.headers.get(`svix-${name}`) ?? request.headers.get(`webhook-${name}`) ?? "").slice(0, 1000);
+  const answer = await ask("mailHook", ctx, head("id"), head("timestamp"), head("signature"), body);
+  return empty("value" in answer ? answer.value : 503); // "503" makes Resend try again later
+};
+/** The "unsubscribe" button that mail programs draw themselves (RFC 8058). People who follow the link get a page instead. */
+const LEAVE = /^\/mail\/unsubscribe\/([0-9a-f]{24})\/([A-Za-z0-9_-]{43})$/;
+
 const METRICS: Record<string, number> = { LCP: 60_000, FCP: 60_000, TTFB: 60_000, INP: 60_000, NAV: 60_000, VIDEO: 120_000, CLS: 10 };
 /** An address without anything that could point to a person or open something. */
 export const metricPath = (path: unknown) => {
   if (typeof path !== "string" || !/^\/[A-Za-z0-9/_.:-]{0,100}$/.test(path)) return "other";
   const parts = path.split("/");
-  if (/^(reset-password|verify)$/.test(parts[1] ?? "") && parts.length > 2) return `/${parts[1]}/:token`;
+  if (/^(reset-password|verify|unsubscribe)$/.test(parts[1] ?? "") && parts.length > 2) return `/${parts[1]}/:token`;
   return parts.map((p) => (/^[0-9a-f]{24}$/i.test(p) || /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(p) ? ":id" : /^\d+$/.test(p) ? ":n" : /^[A-Za-z0-9_-]{32,}$/.test(p) ? ":token" : p)).join("/");
 };
 const readJson = async (request: Request, max: number): Promise<Record<string, unknown> | null> => {
@@ -161,6 +184,13 @@ const answer = async (request: Request, path: string, ctx: Ctx): Promise<Respons
   }
   const wait = flooded("all", ctx.ip, 600);
   if (wait) return json({ error: "too_many_requests" }, 429, { "retry-after": String(wait) });
+  if (path.startsWith("/mail/")) {
+    const leave = LEAVE.exec(path);
+    if (leave && request.method === "POST") { const done = await ask("setMailChoice", ctx, leave[1]!, leave[2]!, true); return empty("value" in done ? (done.value ? 200 : 404) : 503); }
+    if (leave && read) return new Response(null, { status: 302, headers: { location: path.slice("/mail".length), "cache-control": "no-store" } });
+    return read && MAIL_FILE.test(path.slice(6)) ? mailPicture(request, path.slice(6)) : empty(404);
+  }
+  if (path === "/webhooks/resend") return request.method === "POST" ? mailNews(request, ctx) : empty(405);
   const file = EXPORT.exec(path);
   if (file && read) return exported(file[1]!, ctx);
   if (path === "/admin/videos/upload-urls" || path.startsWith("/admin/documents/")) {

@@ -8,14 +8,17 @@ import * as desk from "./admin/desk";
 import { adminDoor } from "./admin/door";
 import { adminFiles } from "./admin/files";
 import { health } from "./admin/health";
+import * as mails from "./admin/mails";
 import * as reports from "./admin/reports";
 import * as students from "./admin/students";
 import * as team from "./admin/team";
 import * as tickets from "./admin/tickets";
+import * as campaigns from "./campaigns";
 import * as courses from "./courses";
 import { fileAccess } from "./files";
 import { log } from "./log";
 import { searchMeaning } from "./meaning";
+import { mailHook } from "./mail-watch";
 import * as news from "./news";
 import * as notify from "./notify";
 import * as preferences from "./preferences";
@@ -36,6 +39,8 @@ export const core = {
   student: students.student, setCourse: students.setCourse, setExempt: students.setExempt, endSession: students.endSession, stopStudent: students.stopStudent, reviveStudent: students.reviveStudent, verifyStudent: students.verifyStudent, makeResetLink: students.makeResetLink, eraseStudent: students.eraseStudent,
   adminCourses: adminCourses.adminCourses, fileRules: adminCourses.fileRules, manageCourse: adminCourses.manageCourse, createCourse: adminCourses.createCourse, editCourse: adminCourses.editCourse, deleteCourse: adminCourses.deleteCourse, coverUpload: adminCourses.coverUpload, setCover: adminCourses.setCover, addChapter: adminCourses.addChapter, addLecture: adminCourses.addLecture, renamePart: adminCourses.renamePart, deleteLecture: adminCourses.deleteLecture, videoUploadUrls: adminCourses.videoUploadUrls, adminFiles,
   team: team.team, addAdmin: team.addAdmin, removeAdmin: team.removeAdmin, blocks: team.blocks, block: team.block, unblock: team.unblock, settingsPage: team.settingsPage, changeSettings: team.changeSettings, changePrivacy: team.changePrivacy, twoStep: team.twoStep, twoStepOn: team.twoStepOn, twoStepOff: team.twoStepOff,
+  mailHook, mailsPage: mails.mailsPage, mailAgain: mails.mailAgain, importMails: mails.importMails, mailChoice: campaigns.mailChoice, setMailChoice: campaigns.setMailChoice,
+  campaigns: campaigns.campaigns, campaign: campaigns.campaign, saveCampaign: campaigns.saveCampaign, copyCampaign: campaigns.copyCampaign, deleteCampaign: campaigns.deleteCampaign, testCampaign: campaigns.testCampaign, startCampaign: campaigns.startCampaign, steerCampaign: campaigns.steerCampaign, countAudience: campaigns.countAudience, mailUpload: campaigns.mailUpload, setMailPace: campaigns.setMailPace,
   tickets: tickets.tickets, ticket: tickets.ticket, setTicket: tickets.setTicket, deleteTicket: tickets.deleteTicket, searchWords: tickets.searchWords, saveWords: tickets.saveWords, addMedicalWords: tickets.addMedicalWords, deleteWords: tickets.deleteWords, deleteMiss: tickets.deleteMiss,
   overview: reports.overview, courseReport: reports.courseReport, lectureReport: reports.lectureReport, studentList: reports.studentList, studentRecord: reports.studentRecord, exportStudent: reports.exportStudent, history: reports.history, health,
 };

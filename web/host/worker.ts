@@ -23,7 +23,7 @@ import { forgetDb } from "../server/core/db";
 import { housekeeping } from "../server/core/housekeeping";
 import { log, onBackgroundWork } from "../server/core/log";
 import { useEmbedder } from "../server/core/meaning";
-import { onSoon } from "../server/core/notify";
+import { onSoon } from "../server/core/later";
 import { useHasher } from "../server/core/passwords";
 import { type PushJob, sendBatch, useDelivery } from "../server/core/push";
 import { front } from "../server/http/front";

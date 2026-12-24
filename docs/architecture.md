@@ -28,6 +28,7 @@ browser ─► host/worker.ts or host/node.ts ─► server/http/front.ts ─►
 | Search is a sheet over the page; `/search` remains as an address | a page of its own | Reached from anywhere without losing one's place | `web/ui/finder.tsx` |
 | Windows and lists are the browser's own `<dialog>` and `popover` | a component library | Focus, Escape and layers come for free, nothing to download | `web/ui/dialog.tsx`, `web/ui/menu.tsx` |
 | A check that a person signs up (Cloudflare Turnstile, free) | limits by address only | Programs used strangers' addresses; Gmail then refused all our mail | Remove `TURNSTILE_SECRET` |
+| What became of each message is kept (`mails`, 180 days), and messages to many (`mailcampaigns`) | Resend's own pages | The app never learned that mail was turned away. Resend's broadcasts would need every student's address copied there | Unset `RESEND_WEBHOOK_SECRET`; leave the pages unused |
 | Nightly copy to R2 | – | The free database plan keeps no backups | `BACKUPS_ENABLED=false` |
 | One switch of the domain | moving page by page | The owner allows 30 minutes; two apps behind one address is the riskier way | `docs/deploy.md`, Going back |
 
@@ -38,6 +39,7 @@ browser ─► host/worker.ts or host/node.ts ─► server/http/front.ts ─►
 | Scripts, styles, fonts, player (name contains a hash or version) | everyone, one year |
 | Course covers | everyone, one year; a new cover gets a new name |
 | Pictures and films of "What's new" (`/news/<random name>`) | everyone, one year; the text only for those who are signed in |
+| Pictures in messages to many (`/mail/<random name>`) | everyone, one year; other sites may show them, because mail programs do |
 | Icons, built-in pictures | everyone, one week |
 | Pages and their data | nobody |
 | Playlists, video keys, files, search index, answers to actions | nobody (`no-store`) |

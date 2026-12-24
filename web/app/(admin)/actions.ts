@@ -42,6 +42,18 @@ export async function coverUpload(id: string, type: string, sizes: number[]): Pr
 export async function setCover(id: string, name: string, pass: string) { return tell(await get("setCover", String(id), String(name), String(pass))); }
 export async function newsUpload(type: string, size: number, still: { type: string; size: number } | null): Promise<Outcome & { files?: (Place & { name: string })[] }> { const { files, ...did } = await get("newsUpload", String(type), size, still); return files ? { files } : tell(did); }
 export async function saveNews(action: "publish" | "save" | "stop", wanted: Record<string, unknown>) { return tell(await get("saveNews", String(action), wanted)); }
+export async function mailAgain(_: Outcome, form: FormData) { return tell(await get("mailAgain", field(form, "id", 40))); }
+export async function importMails(_: Outcome) { return tell(await get("importMails")); }
+export async function saveCampaign(id: string, design: unknown, audience: unknown): Promise<Outcome & { id?: string }> { const { id: made, ...did } = await get("saveCampaign", String(id), design, audience); return made ? { id: made } : tell(did); }
+export async function testCampaign(design: unknown): Promise<Outcome> { return tell(await get("testCampaign", design)); }
+export async function startCampaign(id: string): Promise<Outcome> { return tell(await get("startCampaign", String(id))); }
+export async function steerCampaign(_: Outcome, form: FormData) { return tell(await get("steerCampaign", field(form, "id", 40), field(form, "action", 10))); }
+export async function copyCampaign(_: Outcome, form: FormData) { return tell(await get("copyCampaign", field(form, "id", 40))); }
+export async function deleteCampaign(_: Outcome, form: FormData) { return tell(await get("deleteCampaign", field(form, "id", 40))); }
+export async function setMailPace(_: Outcome, form: FormData) { return tell(await get("setMailPace", field(form, "perDay", 10))); }
+export async function countAudience(audience: unknown) { return get("countAudience", audience); }
+export async function findPeople(typed: string) { return (await get("findStudents", String(typed).slice(0, 80))).flatMap((p) => (p.number === null ? [] : [{ number: p.number, name: p.name, email: p.email }])); }
+export async function mailUpload(type: string, size: number): Promise<Outcome & { file?: Place & { name: string } }> { const { file, ...did } = await get("mailUpload", String(type), size); return file ? { file } : tell(did); }
 export async function verifyStudent(_: Outcome, form: FormData) { return tell(await get("verifyStudent", field(form, "number", 12))); }
 export async function makeResetLink(_: Outcome, form: FormData): Promise<Outcome> { const { link, ...did } = await get("makeResetLink", field(form, "number", 12), field(form, "password", 200)); return link ? { step: link } : tell(did); }
 export async function twoStepOn(_: Outcome, form: FormData): Promise<Outcome> {

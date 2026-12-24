@@ -1,7 +1,7 @@
 import { Name } from "@/ui/name";
 import type { Metadata } from "next";
-import { language, logout, savePush } from "@/app/actions";
-import { get, words } from "@/server/page";
+import { language, logout, savePush, theme } from "@/app/actions";
+import { get, look, words } from "@/server/page";
 import { fill } from "@/text/fill";
 import { CopyId } from "@/ui/copy";
 import { Send } from "@/ui/form";
@@ -19,7 +19,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
   const [me, { t, lang }, { tab, failed }] = await Promise.all([get("profile"), words(), searchParams]);
   const a = t.account;
   const settings = tab === "settings";
-  const quiet = settings ? await get("preferences") : null;
+  const [quiet, chosen] = await Promise.all([settings ? get("preferences") : null, look()]);
   return (
     <main id="main" className="wrap-narrow">
       <header className="profile-head">
@@ -35,6 +35,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
         <div className="stack">
           <PushPanel t={t.push} />
           <PushKinds t={t.push} quiet={quiet!} action={savePush} />
+          <section className="panel stack" aria-labelledby="theme">
+            <div><h2 className="panel-title" id="theme">{a.theme}</h2><p className="muted small">{a.themeBody}</p></div>
+            <form action={theme} className="cluster">
+              {(["device", "light", "dark"] as const).map((x) => <button key={x} type="submit" name="theme" value={x} className={x === chosen ? "btn btn-sm btn-quiet" : "btn btn-sm btn-line"} aria-pressed={x === chosen}>{x === chosen && <Icon name="check" />}{a.themes[x]}</button>)}
+            </form>
+          </section>
           <section className="panel stack" aria-labelledby="language">
             <div><h2 className="panel-title" id="language">{a.language}</h2><p className="muted small">{a.languageBody}</p></div>
             <form action={language} className="cluster">

@@ -8,7 +8,7 @@ import { closeDb, db } from "../server/core/db";
 import { env } from "../server/core/env";
 import { housekeeping } from "../server/core/housekeeping";
 import { log, settled } from "../server/core/log";
-import { onSoon } from "../server/core/notify";
+import { onSoon } from "../server/core/later";
 import { front } from "../server/http/front";
 import { clientIp } from "./client-ip";
 
@@ -30,7 +30,7 @@ const asRequest = (req: IncomingMessage, res: ServerResponse) => {
   // The body is handed over only if one of our own endpoints reads it; Next.js reads the original.
   return { headers, signal: gone.signal };
 };
-const OWN_BODY = /^\/(api\/vitals|csp-report|analytics\/watch|search\/miss|news\/seen|notifications\/(un)?subscribe|admin\/videos\/upload-urls|admin\/documents\/)/;
+const OWN_BODY = /^\/(api\/vitals|csp-report|analytics\/watch|search\/miss|news\/seen|webhooks\/resend|mail\/unsubscribe\/|notifications\/(un)?subscribe|admin\/videos\/upload-urls|admin\/documents\/)/;
 const reply = async (response: Response, res: ServerResponse) => {
   res.statusCode = response.status;
   response.headers.forEach((value, name) => { if (name !== "set-cookie") res.setHeader(name, value); });
@@ -68,8 +68,9 @@ if (dev) server.on("upgrade", app.getUpgradeHandler());
 
 // Announcements a few seconds after the last change; everything else once an hour.
 let next1: NodeJS.Timeout | undefined;
-const keepHouse = () => void housekeeping().then((again) => { if (again) soon(20_000); }).catch((err) => log.warn("housekeeping.failed", { err }));
-const soon = (ms: number) => { clearTimeout(next1); next1 = setTimeout(keepHouse, ms); next1.unref(); };
+let due = Infinity;
+const keepHouse = () => { due = Infinity; void housekeeping().then((again) => { if (again) soon(20_000); }).catch((err) => log.warn("housekeeping.failed", { err })); };
+const soon = (ms: number) => { if (due <= Date.now() + ms) return; due = Date.now() + ms; clearTimeout(next1); next1 = setTimeout(keepHouse, ms); next1.unref(); };
 onSoon(soon);
 setInterval(keepHouse, 60 * 60_000).unref();
 soon(5000);
