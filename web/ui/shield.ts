@@ -19,7 +19,7 @@ export const shield = (): boolean => {
   if (!clean) {
     const frame = document.createElement("iframe");
     frame.hidden = true;
-    frame.setAttribute("sandbox", "allow-same-origin"); // without "allow-scripts" extensions cannot get in before us (e2e: video)
+    frame.setAttribute("sandbox", "allow-same-origin"); // without "allow-scripts" extensions cannot get in before us (e2e: protection)
     frame.setAttribute("aria-hidden", "true");
     document.documentElement.append(frame); // stays: functions of a frame that is gone stop working
     clean = frame.contentWindow as Realm | null;

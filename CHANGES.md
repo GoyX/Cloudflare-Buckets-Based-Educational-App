@@ -1,3 +1,13 @@
+# The number stays on the picture in full screen; scrollbars in the app's colours
+
+- iPhones opened full screen in Apple's own player, where the student's number cannot be shown. Now it is always our player: where a browser does not
+  let a page fill the screen, the player fills the window. A gesture that opens the system's player leads back to ours.
+- On a phone held upright the number could stand on the black area above or below the picture. It is always on the picture now, also after turning.
+- No picture-in-picture while the number is switched on: that small window shows the video without it.
+- Slim scrollbars in the design's colours on computers. Phones draw their own; Android takes the colour where it can, iPhones do not allow it.
+
+---
+
 # Video straight from storage: far fewer requests, fewer interruptions, harder to copy
 
 **Before the release:** add the CORS rule for `GET` to the video bucket (`docs/deploy.md`). Without it lectures play as before, without the saving.
