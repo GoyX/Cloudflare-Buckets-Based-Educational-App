@@ -11,7 +11,10 @@ browser ─► host/worker.ts or host/node.ts ─► server/http/front.ts ─►
 - `server/core` holds all rules: who may do what, and what they get to see. Pages and routes only ask it by name.
 - On Node it is called directly. On Workers a request cannot keep a database connection, so **one Durable Object, "Core"**,
   keeps it, runs `server/core`, and draws the pages. Eight small **"Helper"** objects hash passwords and send push messages.
-- Videos and files stay in R2. The app checks permission and passes the bytes through; it never stores them.
+- Videos and files stay in R2. For files the app checks permission and passes the bytes through; it never stores them.
+- Videos are encrypted, and the player reads the encrypted pieces **straight from R2**, by addresses signed for six hours. The app gives out
+  only the lists and the key (`core/video.ts`). If a network does not let R2 through, or R2 does not answer within five seconds, the same
+  piece comes through the app, and after some minutes the direct way is tried again (`web/ui/video-source.ts`).
 - `core/housekeeping.ts` runs every hour, and shortly after a file is published. Timer on Node, alarm on Workers.
 
 ## Decisions
@@ -29,6 +32,9 @@ browser ─► host/worker.ts or host/node.ts ─► server/http/front.ts ─►
 | Windows and lists are the browser's own `<dialog>` and `popover` | a component library | Focus, Escape and layers come for free, nothing to download | `web/ui/dialog.tsx`, `web/ui/menu.tsx` |
 | A check that a person signs up (Cloudflare Turnstile, free) | limits by address only | Programs used strangers' addresses; Gmail then refused all our mail | Remove `TURNSTILE_SECRET` |
 | What became of each message is kept (`mails`, 180 days), and messages to many (`mailcampaigns`) | Resend's own pages | The app never learned that mail was turned away. Resend's broadcasts would need every student's address copied there | Unset `RESEND_WEBHOOK_SECRET`; leave the pages unused |
+| Pieces of video straight from R2 | through the app | One request to the app for every six seconds of video was 70% of all requests (14,400 of 20,500 on 24 December 2026). R2 allows ten million reads a month and does not charge for traffic. The pieces are encrypted, so a signed address alone is worthless | `VIDEO_DIRECT=off` |
+| The key travels locked for one player (ECDH P-256, AES-GCM) | plain, for whoever has the cookie | Download programs and browser extensions copy the list and the key; now they get a key they cannot open. Only iPhones before iOS 17.1, which play by themselves, get it plain | `videoKey` in `core/video.ts` |
+| The student's number moves over the picture | nothing | No browser can stop a screen recorder; a copy now says whose it is | `VIDEO_MARK=off` |
 | Nightly copy to R2 | – | The free database plan keeps no backups | `BACKUPS_ENABLED=false` |
 | One switch of the domain | moving page by page | The owner allows 30 minutes; two apps behind one address is the riskier way | `docs/deploy.md`, Going back |
 
@@ -43,6 +49,7 @@ browser ─► host/worker.ts or host/node.ts ─► server/http/front.ts ─►
 | Icons, built-in pictures | everyone, one week |
 | Pages and their data | nobody |
 | Playlists, video keys, files, search index, answers to actions | nobody (`no-store`) |
+| Encrypted pieces of video from R2 | at most the student's own browser, for a while; without the key they are noise |
 | Catalogue and settings | the server's memory, for seconds; the same for every visitor |
 | Service worker | only offline: one page without personal content |
 
@@ -56,11 +63,12 @@ the database after 14 days, files of earlier "What's new" windows after a day.
 ## Limits worth knowing (Cloudflare Free)
 | | Allowed | Our use |
 |---|---|---|
-| Requests a day | 100,000 | About 48 for a student's tour of the app; each 6 seconds of video is one |
+| Requests a day | 100,000 | About 48 for a student's tour of the app; a lecture is about 3, and one more for every two minutes watched |
+| Reads from R2 a month | 10,000,000 | each 6 seconds of video is one: 420,000 to 800,000 |
 | Object time a day | 13,000 GB-s | about 11,060 if someone is there all 24 hours |
 | Outside addresses in one call | 50 | push in batches of 40 |
 | Search by meaning | 10,000 neurons a day | one short question each; search by words goes on without it |
 
-Real traffic fits: in December 2026 the app sent 4 to 8 GB a day, which is roughly 4,000 to 8,000 pieces of video (an estimate from
-bytes; Render does not keep the number of requests). If it ever grows more than tenfold, Cloudflare answers with an error until
-midnight UTC. The paid plan (5 dollars a month) has 10 million requests a month and more object time.
+Measured on 24 December 2026, before video went straight from R2: 20,500 requests by 14:15 UTC, of them 14,400 pieces of video, 2,400 reports of what was
+watched, 1,400 pages, 900 times the number of unread messages. 33 students watched 24 hours of video. Without the pieces, and with a report every two
+minutes, the same day is about 3,500 to 4,500 requests (an estimate: measure again after the release). If the limit is ever reached, Cloudflare answers with an error until midnight UTC. The paid plan (5 dollars a month) has 10 million requests a month and more object time.

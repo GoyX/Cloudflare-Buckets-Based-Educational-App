@@ -10,12 +10,14 @@ import { PLAYER_CSS, PLAYER_JS } from "./generated";
 import { Go, playWanted } from "./go";
 import { Icon } from "./icon";
 import { store } from "./store";
+import { type VideoElement, videoSource } from "./video-source";
+import { videoMark } from "./video-mark";
 import { measure } from "./vitals";
 import { watching } from "./watching";
 
-declare module "react" { namespace JSX { interface IntrinsicElements { "video-player": React.HTMLAttributes<HTMLElement> & React.Attributes; "video-skin": React.HTMLAttributes<HTMLElement>; "hlsjs-video": React.HTMLAttributes<HTMLElement> & { src: string; playsInline?: boolean; ref?: React.Ref<HTMLVideoElement> } } } }
+declare module "react" { namespace JSX { interface IntrinsicElements { "video-player": React.HTMLAttributes<HTMLElement> & React.Attributes; "video-skin": React.HTMLAttributes<HTMLElement>; "hlsjs-video": React.HTMLAttributes<HTMLElement> & { src?: string; playsInline?: boolean; ref?: React.Ref<HTMLVideoElement> } } } }
 type Neighbour = { id: string; title: string } | null;
-interface Lecture { id: string; courseId: string; videoId: string; title: string; course: string; position: number; positionAt: number; previous: Neighbour; next: Neighbour }
+interface Lecture { id: string; courseId: string; videoId: string; title: string; course: string; position: number; positionAt: number; previous: Neighbour; next: Neighbour; mark: string | null }
 export type Words = Pick<Text["watch"], "resumed" | "restart" | "nextLecture" | "startsIn" | "playNow" | "cancel" | "autoNext" | "signedOutTitle" | "signedOutBody" | "failedTitle" | "failedBody" | "retry"> & { login: string };
 
 const AUTO = "ohs:v1:autonext";
@@ -23,7 +25,12 @@ const AUTO = "ohs:v1:autonext";
 export const PLACES = "ohs:v2:places";
 type Places = Record<string, { t: number; at: number }>;
 const DONE_AT = 0.92;
-const RETRIES = [1000, 3000, 8000];
+const RETRIES = [1000, 3000, 8000, 20_000];
+/** How often the app hears what was watched. The place is written down on this device far more often, which costs nothing. */
+const TELL_SECONDS = 120;
+const NOTE_MS = 10_000;
+/** A short pause is not told; one that lasts is, so that another device finds the place. */
+const PAUSE_MS = 15_000;
 
 export function Player({ lecture: given, t, children }: { lecture: Lecture; t: Words; children: ReactNode }) {
   const [lecture] = useState(given); // the page may be drawn again around it; that must never touch a running video
@@ -66,23 +73,34 @@ export function Player({ lecture: given, t, children }: { lecture: Lecture; t: W
       if (wanted) void video.play()?.catch(() => {}); // a browser may still want a tap: then the play button waits
     };
     on("loadedmetadata durationchange canplay", resume);
-    void loading.then(() => customElements.whenDefined("hlsjs-video")).then(() => { if (!off.signal.aborted) { fit(); resume(); } });
+    void loading.then(() => customElements.whenDefined("hlsjs-video")).then(() => { if (off.signal.aborted) return; (video as VideoElement).source = videoSource(video as VideoElement, lecture.videoId); fit(); resume(); });
     on("playing", () => { measure.VIDEO ??= performance.now() - opened; tries.current = 0; setTrouble(null); });
 
-    /* ---------- what was watched: told every half minute, at a pause, at the end and when leaving ---------- */
+    /* ---------- what was watched: told every two minutes, at a longer pause, at the end and when leaving ---------- */
     let ranges: [number, number][] = [];
     let before: number | null = null;
     let heard = 0;
     let toldAt = Date.now();
     let first = attempt === 0;
+    let notedAt = Date.now();
+    let pausing: ReturnType<typeof setTimeout> | undefined;
+    const note = (t: number) => { notedAt = Date.now(); store.set(PLACES, Object.fromEntries([...Object.entries(store.get<Places>(PLACES) ?? {}).filter(([id]) => id !== lecture.id).slice(-50), [lecture.id, { t, at: notedAt }]])); };
     const tell = (ended = false) => {
       const at = Date.now();
       if (!length() || (!ranges.length && !ended)) return;
       const position = ended ? 0 : place.current.t;
-      store.set(PLACES, Object.fromEntries([...Object.entries(store.get<Places>(PLACES) ?? {}).filter(([id]) => id !== lecture.id).slice(-50), [lecture.id, { t: position, at }]]));
+      note(position);
+      clearTimeout(pausing);
+      const told = { ranges, start: first, heard };
       const body = JSON.stringify({ courseId: lecture.courseId, lectureId: lecture.id, ranges, duration: length(), start: first, position, at, ended });
       first = false; ranges = []; heard = 0; toldAt = at;
-      fetch("/analytics/watch", { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true }).then((r) => { if (r.status === 401) setTrouble("signedOut"); }, () => {});
+      const keep = () => { if (off.signal.aborted || told.heard > TELL_SECONDS) return; ranges = [...told.ranges, ...ranges].slice(0, 50); heard += told.heard; first ||= told.start; }; // told again with the next report
+      fetch("/analytics/watch", { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true }).then((r) => {
+        if (off.signal.aborted) return;
+        // The pieces come from the storage, which knows nobody: here it is noticed that this device was signed out or the course taken away.
+        if (r.status === 401 || r.status === 403) { video.pause(); setTrouble(r.status === 401 ? "signedOut" : "failed"); }
+        else if (r.status >= 500) keep();
+      }, keep);
     };
     on("timeupdate", () => {
       const now = video.currentTime;
@@ -94,12 +112,13 @@ export function Player({ lecture: given, t, children }: { lecture: Lecture; t: W
       const last = ranges.at(-1);
       if (last && Math.abs(last[1] - from) < 0.5) last[1] = now; else ranges.push([from, now]);
       heard += now - from;
-      if (heard >= 30 || Date.now() - toldAt >= 30_000 || ranges.length >= 20) tell();
+      if (heard >= TELL_SECONDS || Date.now() - toldAt >= TELL_SECONDS * 1000 || ranges.length >= 20) tell();
+      else if (Date.now() - notedAt >= NOTE_MS) note(now);
     });
     on("seeking", () => { before = null; setLeft(null); });
-    on("play", () => { place.current.wasPlaying = true; setLeft(null); });
+    on("play", () => { clearTimeout(pausing); place.current.wasPlaying = true; setLeft(null); });
     on("playing", () => { before = video.currentTime; });
-    on("pause", () => { place.current.wasPlaying = false; if (heard >= 5) tell(); });
+    on("pause", () => { place.current.wasPlaying = false; if (heard >= 5) { note(place.current.t); clearTimeout(pausing); pausing = setTimeout(tell, PAUSE_MS); } });
     on("ended", () => { watching.share(lecture.id, 100); tell(true); if (lecture.next && autoNow.current && !busy()) setLeft(5); });
     on("visibilitychange", () => { if (document.visibilityState === "hidden") tell(); }, document);
     on("pagehide", () => tell(), window);
@@ -137,12 +156,15 @@ export function Player({ lecture: given, t, children }: { lecture: Lecture; t: W
     }
     return () => {
       tell();
+      clearTimeout(pausing);
       off.abort();
       mayDim();
       video.pause?.(); // nothing goes on playing behind another page
       if (session) session.metadata = null;
     };
   }, [attempt, lecture, router]);
+
+  useEffect(() => { const skin = media.current?.parentElement; if (lecture.mark && skin) return videoMark(skin, lecture.mark); }, [attempt, lecture]);
 
   useEffect(() => {
     if (left === null) return;
@@ -157,7 +179,7 @@ export function Player({ lecture: given, t, children }: { lecture: Lecture; t: W
     <>
       <link rel="stylesheet" href={PLAYER_CSS} precedence="default" />
       <div className="player" ref={box}>
-        <video-player key={attempt} suppressHydrationWarning><video-skin suppressHydrationWarning><hlsjs-video ref={media} src={`/stream/${lecture.videoId}/master.m3u8`} playsInline suppressHydrationWarning /></video-skin></video-player>
+        <video-player key={attempt} suppressHydrationWarning><video-skin suppressHydrationWarning><hlsjs-video ref={media} playsInline suppressHydrationWarning /></video-skin></video-player>
         {resumedAt !== null && !trouble && <div className="resume-toast" role="status"><span>{fill(t.resumed, { time: clock(resumedAt) })}</span><button type="button" onClick={() => { media.current!.currentTime = 0; setResumedAt(null); }}>{t.restart}</button></div>}
         {left !== null && next && !trouble && (
           <div className="player-overlay" role="alert">

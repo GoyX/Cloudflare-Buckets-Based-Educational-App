@@ -29,7 +29,11 @@ access: a key that may only send cannot ask, and then every message stays "on th
 `MAIL_BULK_FROM` is the sender of messages to many. An address on its own subdomain, verified in Resend, keeps their reputation apart
 from the mail with links. Without it `MAIL_FROM` is used.
 
-Optional: `TELEGRAM_URL`, `SUPPORT_NOTIFY_EMAIL`, `R2_DOCUMENTS_BUCKET`, `R2_PUBLIC_BASE_URL`, `VAPID_*`, `BACKUPS_ENABLED=false`, `LOG_LEVEL`,
+**The storage must let our site read** (once): Cloudflare → R2 → the video bucket → Settings → CORS policy, next to the rule for `PUT`:
+`{ "AllowedOrigins": ["https://ohsacademy.click"], "AllowedMethods": ["GET"], "MaxAgeSeconds": 86400 }`. Without it lectures still play, but
+through the app, and every six seconds of video count as a request. Dashboard → Connection check shows whether it works.
+
+Optional: `VIDEO_DIRECT=off`, `VIDEO_MARK=off`, `VIDEO_PER_HOUR` (40), `VIDEO_PER_DAY` (150), `TELEGRAM_URL`, `SUPPORT_NOTIFY_EMAIL`, `R2_DOCUMENTS_BUCKET`, `R2_PUBLIC_BASE_URL`, `VAPID_*`, `BACKUPS_ENABLED=false`, `LOG_LEVEL`,
 `SW_PUSH_ONLY=1` (switches the offline page and preloading off in every browser; notifications go on),
 `PAGES_IN=worker` (paid plan with many visitors), `CORE_NAME` (see "Pages are slow" in `runbooks.md`).
 

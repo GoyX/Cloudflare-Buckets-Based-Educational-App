@@ -51,8 +51,10 @@ export function Shell({ signedIn, admin, t, search, words }: { signedIn: boolean
   useEffect(() => {
     if (!signedIn) return;
     let gone = false;
+    let askedAt = 0;
     const ask = async () => {
       if (document.visibilityState === "hidden") return;
+      askedAt = Date.now();
       const answer = await fetch("/notifications/unread-count").catch(() => null);
       if (gone || !answer) return;
       if (answer.status === 401) { window.dispatchEvent(new Event("ohs:signed-out")); return void router.refresh(); }
@@ -63,10 +65,12 @@ export function Shell({ signedIn, admin, t, search, words }: { signedIn: boolean
       void (count ? navigator.setAppBadge?.(count) : navigator.clearAppBadge?.())?.catch(() => {});
     };
     void ask();
-    const timer = setInterval(ask, 120_000);
-    document.addEventListener("visibilitychange", ask);
+    // A push message brings the number at once ("ohs:notices"); this is for those without, and need not be often.
+    const timer = setInterval(ask, 5 * 60_000);
+    const back = () => { if (Date.now() - askedAt > 60_000) void ask(); };
+    document.addEventListener("visibilitychange", back);
     window.addEventListener("ohs:notices", ask);
-    return () => { gone = true; clearInterval(timer); document.removeEventListener("visibilitychange", ask); window.removeEventListener("ohs:notices", ask); };
+    return () => { gone = true; clearInterval(timer); document.removeEventListener("visibilitychange", back); window.removeEventListener("ohs:notices", ask); };
   }, [signedIn, router]);
   const noticesLabel = unread ? fill(t.unreadCount, { n: unread }) : t.notifications;
   const badge = unread > 99 ? "99+" : unread;

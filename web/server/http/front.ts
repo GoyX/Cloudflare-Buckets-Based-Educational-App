@@ -171,7 +171,7 @@ const answer = async (request: Request, path: string, ctx: Ctx): Promise<Respons
     const [r2, database] = await Promise.all([storageAnswers(), ask("signupState", ctx).then((a) => "value" in a)]);
     return json({ success: database ? "true" : "false", r2: r2 ? "ok" : "unreachable" }, database ? 200 : 503);
   }
-  if (path === "/sw.js" && read) return new Response(serviceWorker(), { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" } });
+  if (path === "/sw.js" && read) return new Response(serviceWorker(), { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=3600" } });
   const image = COVER.exec(path);
   if (image && read) return cover(image[1]!);
   if (path.startsWith("/uploads/")) return empty(404);

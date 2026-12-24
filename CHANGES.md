@@ -1,3 +1,22 @@
+# Video straight from storage: far fewer requests, fewer interruptions, harder to copy
+
+**Before the release:** add the CORS rule for `GET` to the video bucket (`docs/deploy.md`). Without it lectures play as before, without the saving.
+
+**Why 20,000 requests a day:** every six seconds of video were one request to the app, and every half minute of watching another. Together 82%.
+
+- The player reads the encrypted pieces from R2 itself. If that fails, the same piece comes through the app without the student noticing.
+- What was watched is told every two minutes instead of every thirty seconds; the place is kept on the device every ten seconds, and a report that did
+  not arrive is told again. The number of unread messages is asked every five minutes (push messages still change it at once). Scrolling over a list
+  of lectures no longer fetches them.
+- Storage: a slow answer is overtaken by a second request after 1.5 seconds; failures are repeated with growing pauses. While the database does not
+  answer, whoever is watching goes on. During a release, questions and pages are asked again instead of showing an error.
+- The video key arrives locked for the page that asks. Very many different lectures in a short time are refused. The student's number moves over
+  the picture.
+
+New settings, all optional: `VIDEO_DIRECT`, `VIDEO_MARK`, `VIDEO_PER_HOUR`, `VIDEO_PER_DAY`. No migration, no new dependency.
+
+---
+
 # Mail that arrives, messages to many, light and dark
 
 **Why mail did not arrive:** programs signed up with strangers' addresses, which ruined the domain's reputation; Gmail turns its mail away.

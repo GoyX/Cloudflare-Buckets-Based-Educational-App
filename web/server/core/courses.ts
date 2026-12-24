@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { type Course, type FileRecord, type Progress, c, isId, oid, same } from "./db";
 import * as activity from "./activity";
 import { evaluate } from "./files-policy";
+import { env } from "./env";
 import { background } from "./log";
 import { type Ctx, type Me, identify, must } from "./session";
 import { covers, notice, privacy, remembered, settings } from "./site";
@@ -160,7 +161,7 @@ export const lecture = async (ctx: Ctx, id: string, lectureId?: string) => {
   ]);
   const link = (i: number) => { const x = all[i]?.v; return x ? { id: String(x._id), title: x.title } : null; };
   return {
-    empty: false as const, courseId: id, ...lectureItem(now.v), videoId: now.v.videoId, chapter: now.ch.chapTitle, course: found.title, number: at + 1, total: all.length,
+    empty: false as const, courseId: id, ...lectureItem(now.v), videoId: now.v.videoId, mark: env().video.mark ? String(me.userId ?? me.id.slice(-6)) : null, chapter: now.ch.chapTitle, course: found.title, number: at + 1, total: all.length,
     previous: at > 0 ? link(at - 1) : null, next: link(at + 1), position: isDone(row ?? undefined) && !row?.position ? 0 : (row?.position ?? 0), positionAt: row?.positionAt?.getTime() ?? 0,
     files: { lecture: files.filter((f) => f.file.videoId).map((f) => f.item), chapter: files.filter((f) => f.file.chapterId && !f.file.videoId).map((f) => f.item), course: files.filter((f) => !f.file.chapterId).map((f) => f.item) },
   };

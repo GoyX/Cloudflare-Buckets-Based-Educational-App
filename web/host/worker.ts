@@ -36,6 +36,19 @@ const HOUR = 3_600_000;
 /** Set while a page is drawn inside Core, where the core is called directly. */
 const inside = new AsyncLocalStorage<true>();
 const core = () => env.CORE.getByName(env.CORE_NAME || "core");
+/**
+ * An object is stopped for a moment at each release, and now and then moved by Cloudflare. Whoever asked just then would see
+ * an error, so a question that only reads is asked again. What may have been carried out already is never repeated.
+ */
+const READS = new Set(["playable", "videoList", "videoKey", "fileAccess", "pulse", "news", "searchIndex", "signupState"]);
+const again = async <T>(may: boolean, work: () => Promise<T>): Promise<T> => {
+  for (let attempt = 1; ; attempt++) {
+    try { return await work(); } catch (err) {
+      if (!may || attempt === 3 || (err as { overloaded?: boolean }).overloaded) throw err; // an overloaded object gets no more work
+      await new Promise((resolve) => setTimeout(resolve, 150 * attempt + Math.random() * 100));
+    }
+  }
+};
 
 const draw = async (request: Request, page: Page, settings: unknown, ctx: unknown): Promise<Response> => {
   const headers = new Headers(request.headers);
@@ -84,7 +97,7 @@ export class Helper extends DurableObject {
 }
 
 onBackgroundWork((work) => waitUntil(work));
-globalThis.__ohsRun = (name, args) => (inside.getStore() ? run(name, args) : core().run(name, args));
+globalThis.__ohsRun = (name, args) => (inside.getStore() ? run(name, args) : again(READS.has(name), () => core().run(name, args)));
 
 export default {
   async fetch(request: Request, settings: unknown, ctx: unknown): Promise<Response> {
@@ -97,7 +110,7 @@ export default {
       if ("response" in outcome) return outcome.response;
       if (env.PAGES_IN === "worker") return await draw(new Request(request, { headers }), outcome.page, settings, ctx);
       headers.set("x-ohs-page", JSON.stringify(outcome.page));
-      const drawn = await core().fetch(new Request(request, { headers }));
+      const drawn = await again(request.method === "GET" || request.method === "HEAD", () => core().fetch(new Request(request, { headers })));
       // In one piece: a page is ready within milliseconds, but on the way from the object to a far visitor every further piece costs a round trip.
       return new Response(drawn.body && await drawn.arrayBuffer(), drawn);
     } catch (err) {

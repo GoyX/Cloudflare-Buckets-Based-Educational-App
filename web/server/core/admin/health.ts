@@ -1,6 +1,6 @@
 /** Is the way from this server to the storage and the database in order? Measured from here, because it is this server that serves the videos. */
 import { randomUUID } from "node:crypto";
-import { StorageError, send } from "../../http/storage";
+import { StorageError, browserMayRead, send } from "../../http/storage";
 import { db } from "../db";
 import { env } from "../env";
 import { throttle } from "../limits";
@@ -23,6 +23,10 @@ export const health = async (ctx: Ctx) => {
   if (env().r2.publicUrl) {
     let allowed = false;
     const result = await timed(async () => { const response = await fetch(`${env().r2.publicUrl}/hls/__diagnostic__/probe.ts`, { headers: { origin: new URL(env().baseUrl).origin }, signal: AbortSignal.timeout(8000) }); await response.body?.cancel(); allowed = !!response.headers.get("access-control-allow-origin"); });
+    direct = { ...result, allowed };
+  } else if (env().video.direct) {
+    let allowed = false;
+    const result = await timed(async () => { allowed = await browserMayRead(); });
     direct = { ...result, allowed };
   }
   return { at: new Date().toISOString(), storage, database, direct };

@@ -34,6 +34,14 @@ const read = () => {
     turnstile: { siteKey: text("TURNSTILE_SITE_KEY"), secret: text("TURNSTILE_SECRET"), url: text("TURNSTILE_URL", "https://challenges.cloudflare.com/turnstile/v0/siteverify") },
     // The endpoint may end with the bucket's name. Stored files depend on it: do not "tidy" it.
     r2: { endpoint: endpoint.replace(/\/+$/, ""), bucket, documentsBucket: text("R2_DOCUMENTS_BUCKET", bucket), keyId: text("R2_ACCESS_KEY_ID"), secret: text("R2_SECRET_ACCESS_KEY"), publicUrl: text("R2_PUBLIC_BASE_URL").replace(/\/+$/, "") },
+    video: {
+      /** The player reads the encrypted pieces straight from R2, by addresses signed for a few hours. "off" sends every piece through the app again. */
+      direct: text("VIDEO_DIRECT").toLowerCase() !== "off",
+      /** The student's number, faint and moving, over the picture. */
+      mark: text("VIDEO_MARK").toLowerCase() !== "off",
+      /** Different lectures one student may open: a person never gets there, a copying program does at once. */
+      perHour: int("VIDEO_PER_HOUR", 40), perDay: int("VIDEO_PER_DAY", 150),
+    },
     documents: {
       maxMb: Math.max(1, int("DOCUMENT_MAX_MB", 100)), disabledTypes: list("DOCUMENT_DISABLED_TYPES"), uploadSeconds: int("DOCUMENT_UPLOAD_URL_TTL_SECONDS", 900), pendingMinutes: Math.max(10, int("DOCUMENT_PENDING_TTL_MINUTES", 360)),
       // A public address for the videos exposes their whole bucket, and files are not encrypted: they must never share it.

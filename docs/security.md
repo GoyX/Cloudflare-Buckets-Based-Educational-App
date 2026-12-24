@@ -8,7 +8,8 @@ against both. This page says what we protect against, how, and what is still ope
 | A student opens what they did not buy: course, file, video key | Every function in `server/core` asks the database who this is and what they own, on every request. One policy decides about files | contract: access table for every address and five kinds of visitor; "search knows only what its owner may see" |
 | A locked or hidden file is found out | Locked files are named without an identifier; hidden ones are not named; others see no files at all | contract |
 | An account is shared | One device for a student; a new sign-in ends the old one. Up to 90 days while in use | contract |
-| Videos are copied | AES-128, key only for owners, not kept by caches. **This is not DRM**: somebody who may watch can record | contract: stream |
+| Videos are copied by a program | AES-128. The key is given only to owners, and locked for the one page that asks, so download programs and extensions cannot use it. More than 40 different lectures an hour or 150 a day by one student are refused and logged (`video.too_many`) | contract: video; `video.test.mjs` |
+| Videos are recorded from the screen | Cannot be prevented without DRM. The student's number moves over the picture, also in full screen, so a copy shows whose it is | e2e: student |
 | An admin account is taken over | Second step with an app; password again for whatever deletes or removes; roles read on each request; super admins only from the server's settings; history nobody can delete | contract: admin |
 | A harmful file is uploaded | Only super admins and admins; type, size and contents checked; opened as a download in a sandbox without scripts | contract, `inspection.test.js` |
 | Guessing passwords | Slow hash (bcrypt 12); counted by account and by address, in the database, so also over several servers. Limits by address are wide, because many students share one | contract |
@@ -36,7 +37,11 @@ Code security → "Dependabot alerts" and "Secret scanning" send the message; th
 
 ## Open
 - **For a lawyer:** the words of the privacy page, which country's law applies, and how long payment-related data must be kept.
-- Encrypted videos are not protected against recording by somebody who may watch them. Only paid DRM does that.
+- **Videos: what remains possible.** Recording the screen (only paid DRM such as Widevine and FairPlay hinders that; there is no free service for it, and
+  the free "Clear Key" of browsers hides nothing). A skilled person can take the key out of their own browser's memory, or pretend to be an old iPhone;
+  number and limit then still apply. iPhones play full screen in Apple's own player, where the number is not shown.
+- Addresses of encrypted pieces work for six hours and contain the storage's access key *id* (not its secret), as every signed address does.
+  After a course is taken away, a player that is already open stops at its next report, within about two minutes; a new one does not start.
 - MongoDB accepts connections from everywhere, because Workers have no fixed address. Its password is the protection: long, random, used nowhere else.
 - No virus scan on Workers. On Node, `CLAMAV_HOST` adds one. Contents are checked on both.
 - `style-src` allows inline styles, as today. Scripts do not.

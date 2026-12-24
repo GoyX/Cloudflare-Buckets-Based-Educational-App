@@ -121,7 +121,7 @@ test("the player: plays, remembers the place, goes on where it stopped, and fall
 test("a lost connection during playback is survived without losing the place", async () => {
   const page = await open("student");
   let broken = false;
-  await page.route(/\/stream\/.*\.ts/, (route) => (broken ? route.abort("internetdisconnected") : route.continue()));
+  await page.route(/\/seg_\d+\.ts/, (route) => (broken ? route.abort("internetdisconnected") : route.continue()));
   await page.goto(`${base}${lecture(1, 1)}`);
   await page.locator("video").waitFor({ state: "attached" });
   await page.evaluate(() => { const v = document.querySelector("hlsjs-video"); v.muted = true; return v.play(); });

@@ -16,8 +16,12 @@ If it began right after a release, go back first and search afterwards: `deploy.
 1. Admin → Diagnostics (super admins) checks the storage and names what fails.
 2. All lectures: the R2 access key expired or was deleted. Make a new one in Cloudflare → R2 → API tokens, and save `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`.
    Do not change `R2_ENDPOINT`.
-3. One lecture: its stored files are missing or were never finished. Upload it again as a new lecture.
-4. One student: the support message contains the player's diary.
+3. They play, but the number of requests a day is high again: Dashboard → Connection check → "Video straight from storage". If it says that the storage
+   does not allow our site, the bucket's CORS rule for `GET` is missing (`docs/deploy.md`). To send all video through the app: `VIDEO_DIRECT=off`.
+4. One student, "could not play" after opening very many lectures: the limit against copying programs (`video.too_many` in the logs). It ends by itself
+   within the hour; `VIDEO_PER_HOUR` and `VIDEO_PER_DAY` change it.
+5. One lecture: its stored files are missing or were never finished. Upload it again as a new lecture.
+6. One student: the support message contains the player's diary.
 
 ## The database is gone
 1. MongoDB Atlas → cluster `ohs`. A free cluster pauses after long disuse and has limits for connections and size.
