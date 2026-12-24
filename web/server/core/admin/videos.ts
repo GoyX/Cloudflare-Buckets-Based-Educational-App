@@ -13,11 +13,11 @@ import { env } from "../env";
 import { soon } from "../later";
 import { log } from "../log";
 import { type Ctx, type Me, mustAdmin } from "../session";
-import { videoRules } from "../site";
+import { settings, videoRules } from "../site";
 import { cleanTitle, showLecture } from "./courses";
 
 export interface VideoUpload { _id: string; owner: ObjectId; state: "open" | "done" | "dropped"; keyHex?: string; courseId: ObjectId; chapterId: ObjectId; title: string; batch: string; place: number; file: { name: string; size: number; print: string }; rules: VideoRules; plan?: Plan; at: Date; touchedAt: Date }
-export type VideoFault = "badRequest" | "missing" | "tooBig" | "tooTall" | "tooMany" | "titleBad" | "chapterMissing" | "incomplete";
+export type VideoFault = "badRequest" | "missing" | "tooBig" | "tooTall" | "tooMany" | "titleBad" | "chapterMissing" | "incomplete" | "uploadsOff";
 export interface Reply { status: number; body: Record<string, unknown> }
 class Fault extends Error { constructor(public status: number, public code: VideoFault, public more: Record<string, unknown> = {}) { super(code); } }
 const bad = () => new Fault(400, "badRequest");
@@ -25,7 +25,8 @@ const bad = () => new Fault(400, "badRequest");
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const LABEL = /^(original|\d{3,4}p)$/;
 const HOUR = 3_600_000;
-const URL_SECONDS = 2 * 3600;
+/** Long enough to begin sending, short enough that no address outlives its lecture for long. New ones cost one question. */
+const URL_SECONDS = 15 * 60;
 const MAX_OPEN = 300;
 const MAX_PIECE = 512 * 1024 ** 2;
 const ABANDONED_DAYS = 14;
@@ -61,13 +62,15 @@ const start = async (me: Me, input: Record<string, unknown>) => {
   if (!isId(courseId) || !isId(chapterId) || typeof batch !== "string" || !/^[\w-]{1,40}$/.test(batch) || !whole(place, 0, 100_000)) throw bad();
   if (typeof file.name !== "string" || !file.name || !whole(file.size, 1, Number.MAX_SAFE_INTEGER) || typeof file.print !== "string" || !/^[0-9a-f]{64}$/.test(file.print)) throw bad();
   if (!title) throw new Fault(400, "titleBad");
+  const all = await uploads();
+  // The same file for the same chapter goes on where it stopped, also when its first answer was lost on the way. This comes
+  // before every rule: what was allowed when it began is finished, whatever the super admin has changed since.
+  const before = await all.findOne({ owner: oid(me.id), state: "open", chapterId: oid(chapterId), "file.print": file.print, "file.size": file.size });
+  if (before) return resume(me, before._id);
+  if (!(await settings()).uploadsOpen) throw new Fault(409, "uploadsOff");
   const rules = await videoRules();
   if (file.size > rules.maxGb * GB) throw new Fault(400, "tooBig", { max: rules.maxGb });
   if (!(await (await c("courses")).findOne({ _id: oid(courseId), "chapters._id": oid(chapterId) }, { projection: { _id: 1 } }))) throw new Fault(404, "chapterMissing");
-  const all = await uploads();
-  // The same file for the same chapter goes on where it stopped, also when its first answer was lost on the way.
-  const before = await all.findOne({ owner: oid(me.id), state: "open", chapterId: oid(chapterId), "file.print": file.print });
-  if (before) return resume(me, before._id);
   if ((await all.countDocuments({ owner: oid(me.id), state: "open" }, { limit: MAX_OPEN })) >= MAX_OPEN) throw new Fault(409, "tooMany");
   const now = new Date();
   const made: VideoUpload = { _id: randomUUID(), owner: oid(me.id), state: "open", keyHex: randomBytes(16).toString("hex"), courseId: oid(courseId), chapterId: oid(chapterId), title, batch, place, file: { name: file.name.slice(0, 300), size: file.size, print: file.print }, rules, at: now, touchedAt: now };
@@ -174,6 +177,8 @@ export const adminVideos = async (ctx: Ctx, what: string, input: Record<string, 
     throw error;
   }
 };
+/** Lectures somebody has worked on within the hour. Their course stays until they are finished or removed. */
+export const videosComing = async (courseId: ObjectId) => (await uploads()).countDocuments({ courseId, state: "open", touchedAt: { $gt: new Date(Date.now() - HOUR) } });
 /**
  * What may be put under an id from outside, by the folder of the encoding script. Under the id of an upload that began here:
  * nothing. Under that of a lecture: only what is missing, so the same folder can serve two courses and never write over one.

@@ -4,7 +4,7 @@ import { env } from "./env";
 import { type VideoRules, rulesOf } from "@/encoder/rules";
 import { type Look, lookOf } from "@/mark/look";
 
-export interface Settings { signupsOpen: boolean; oneDeviceLimit: boolean; supportTelegramUrl: string; maxUploadMb: number; disabledFileTypes: string[]; loginMaxFailures: number; loginLockMinutes: number; coversOn: boolean; creditText: string; creditUrl: string }
+export interface Settings { signupsOpen: boolean; /** new courses may be made */ coursesOpen: boolean; /** new lectures and files may be added; what was begun is always finished */ uploadsOpen: boolean; oneDeviceLimit: boolean; supportTelegramUrl: string; maxUploadMb: number; disabledFileTypes: string[]; loginMaxFailures: number; loginLockMinutes: number; coversOn: boolean; creditText: string; creditUrl: string }
 export const LEVELS = ["info", "warning", "maintenance"] as const;
 export interface AppStatus { active: boolean; level: (typeof LEVELS)[number]; message: string; updatedAt: string | null }
 
@@ -21,7 +21,7 @@ export const remembered = <T>(ms: number, load: () => Promise<T>) => {
   return Object.assign(read, { forget: () => { until = 0; } });
 };
 
-const defaults = (): Settings => ({ signupsOpen: true, oneDeviceLimit: true, supportTelegramUrl: env().telegramUrl, maxUploadMb: env().documents.maxMb, disabledFileTypes: env().documents.disabledTypes, loginMaxFailures: 10, loginLockMinutes: 15, coversOn: false, creditText: "westkern.github.io", creditUrl: "https://westkern.github.io" });
+const defaults = (): Settings => ({ signupsOpen: true, coursesOpen: true, uploadsOpen: true, oneDeviceLimit: true, supportTelegramUrl: env().telegramUrl, maxUploadMb: env().documents.maxMb, disabledFileTypes: env().documents.disabledTypes, loginMaxFailures: 10, loginLockMinutes: 15, coversOn: false, creditText: "westkern.github.io", creditUrl: "https://westkern.github.io" });
 export const settings = remembered(15_000, async (): Promise<Settings> => {
   const base = defaults();
   const row = await (await c("settings")).findOne({ key: "main" });

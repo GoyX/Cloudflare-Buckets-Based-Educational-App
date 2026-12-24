@@ -32,7 +32,8 @@ The line under its progress bar says why. What was uploaded is kept, so "Try aga
 2. "The storage refuses the upload": the CORS rule for `PUT` of the video bucket must allow our site (`node scripts/set-r2-cors.js`). If only R2 is
    blocked, pieces go through the app by themselves.
 3. The browser cannot read the file: save it as MP4 (H.264, AAC), or use Chrome or Edge on Windows or a Mac.
-4. As a way out: `node scripts/encode-video.js lecture.mp4`, then "Add from an encoded folder" on the course's page.
+4. "Adding lectures and files is turned off": Dashboard → App settings → Adding content.
+5. As a way out: `node scripts/encode-video.js lecture.mp4`, then "Add from an encoded folder" on the course's page.
 
 ## The database is gone
 1. MongoDB Atlas → cluster `ohs`. A free cluster pauses after long disuse and has limits for connections and size.

@@ -49,7 +49,7 @@ function Line({ x, t }: { x: Row; t: T }) {
     fill(t.uploading, { n: shown(news.sent) }),
     ...(news.secondsLeft && !news.offline ? [fill(t.left, { time: `\u2066${clock(news.secondsLeft)}\u2069` })] : []),
   ];
-  const line = state === "failed" && news?.trouble ? fill(t.troubles[news.trouble], { max: news.max ?? "" })
+  const line = state === "failed" && news?.trouble ? `${fill(t.troubles[news.trouble], { max: news.max ?? "" })}${x.soon ? ` ${t.bySelf}` : ""}`
     : state === "open" ? `${t.states.open}. ${x.remembered ? t.openHint : fill(t.chooseHint, { name: x.name })}`
       : working ? parts.join(" · ") : t.states[state as Exclude<Row["state"], "working">];
   const chooseAgain = async () => { const [picked] = await chooseFiles(false); if (!picked) return; if (state === "open") videos.goOnWith(x.id, picked.file); else videos.again(x.id, picked.file); };
@@ -61,14 +61,14 @@ function Line({ x, t }: { x: Row; t: T }) {
       <div className="dl-top">
         <p className="dl-name" title={x.name}><Name>{x.title}</Name></p>
         <div className="dl-actions">
-          {state === "failed" && news?.trouble === "signedOut" && <a className="dl-act is-text" href="/login" target="_blank" rel="noopener">{t.signIn}</a>}
+          {(news?.signedOut || (state === "failed" && news?.trouble === "signedOut")) && <a className="dl-act is-text" href="/login" target="_blank" rel="noopener">{t.signIn}</a>}
           {state === "failed" && news?.again && (wrongFile ? <Act label={t.chooseAgain} run={() => void chooseAgain()} /> : <Act label={t.again} run={() => videos.again(x.id)} />)}
           {state === "open" && (x.remembered ? <Act label={t.goOn} run={() => void videos.goOn(x.id)} /> : <Act label={t.chooseAgain} run={() => void chooseAgain()} />)}
           {state !== "elsewhere" && <button type="button" className="dl-act" aria-label={`${done ? t.hide : t.remove}: ${x.title}`} title={done ? t.hide : t.remove} onClick={() => void remove()}><Icon name="x" /></button>}
         </div>
       </div>
       <div className="dl-bar" role="progressbar" aria-label={x.title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={busy ? undefined : percent(share)} data-indeterminate={busy ? "" : undefined} hidden={state === "open" || state === "elsewhere"}><span style={{ width: busy ? undefined : `${percent(share)}%` }} /></div>
-      <p className="dl-status"><span>{line}</span>{news?.offline && state !== "failed" && <> <span>{t.offline}</span></>}</p>
+      <p className="dl-status"><span>{line}</span>{news?.offline && state !== "failed" && <> <span>{news.signedOut ? t.signedOut : t.offline}</span></>}</p>
     </li>
   );
 }

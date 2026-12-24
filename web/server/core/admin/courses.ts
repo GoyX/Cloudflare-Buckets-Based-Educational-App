@@ -11,7 +11,7 @@ import { covers, settings } from "../site";
 import { randomHex, safeEqual, sign } from "../tokens";
 import { type Did, type Said, again, no } from "./common";
 import { type Rules, purgeFiles, rules } from "./files";
-import { mayPut } from "./videos";
+import { mayPut, videosComing } from "./videos";
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const line = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max + 1) : "");
@@ -28,6 +28,8 @@ export const adminCourses = async (ctx: Ctx) => {
   const cover = await covers();
   return rows.map((r) => ({ id: String(r._id), title: r.title as string, price: r.price as number, cover: cover(r.thumbnail), students: (r.students ?? 0) as number, lectures: r.lectures as number }));
 };
+/** What the super admin allows to be added at the moment. The pages ask to show it; every way of adding asks again. */
+export const adding = async (ctx: Ctx) => { await mustAdmin(ctx); const { coursesOpen, uploadsOpen } = await settings(); return { courses: coursesOpen, uploads: uploadsOpen }; };
 export const fileRules = async (ctx: Ctx): Promise<Rules> => { await mustAdmin(ctx); return rules(ctx.lang); };
 export const manageCourse = async (ctx: Ctx, id: string) => {
   const me = await mustAdmin(ctx);
@@ -72,6 +74,8 @@ const readCourse = (input: CourseFields) => {
 export interface Made { courseId: string; chapters: { id: string; lectures: string[] }[] }
 export const createCourse = async (ctx: Ctx, input: CourseFields & { chapters?: { title?: unknown; lectures?: NewLecture[] }[] }): Promise<Did & { made?: Made }> => {
   const me = await mustAdmin(ctx);
+  const open = await settings();
+  if (!open.coursesOpen) return no("coursesOff");
   const { problems, values } = readCourse(input);
   const chapters: Chapter[] = [];
   const given = Array.isArray(input.chapters) ? input.chapters.slice(0, 200) : [];
@@ -86,6 +90,7 @@ export const createCourse = async (ctx: Ctx, input: CourseFields & { chapters?: 
     }
     chapters.push({ _id: new ObjectId(), chapTitle, videos, documentsLocked: false });
   }
+  if (!open.uploadsOpen && chapters.some((ch) => ch.videos.length)) problems.push(["uploadsOff"]);
   if (problems.length) return { problems: problems.filter(([key], i) => problems.findIndex(([k]) => k === key) === i) };
   const now = new Date();
   const course: Course = { _id: new ObjectId(), ...values, students: 0, lecturesNumber: chapters.reduce((n, ch) => n + ch.videos.length, 0), chapters, documentsLocked: false, createdAt: now, updatedAt: now, __v: 0 };
@@ -147,6 +152,9 @@ export const deleteCourse = async (ctx: Ctx, id: string, password: string): Prom
   if (!course) return no("courseMissing");
   const wrong = await again(ctx, me, password);
   if (wrong) return wrong;
+  // Somebody's computer may be at work for this course: their hours are not thrown away.
+  const coming = await videosComing(course._id);
+  if (coming) return no("courseBusy", { n: coming });
   await (await c("courses")).deleteOne({ _id: course._id });
   courseChanged(course._id);
   await (await c("users")).updateMany({ courses: course._id }, { $pull: { courses: course._id } });
@@ -187,6 +195,7 @@ export const showLecture = async (me: Me, id: string, chapterId: string, lecture
 /** A lecture whose folder was made by the encoding script and is uploaded already. */
 export const addLecture = async (ctx: Ctx, id: string, chapterId: string, input: NewLecture): Promise<Did & { made?: Made }> => {
   const me = await mustAdmin(ctx);
+  if (!(await settings()).uploadsOpen) return no("uploadsOff");
   const { lecture, problem } = readLecture(input);
   if (!lecture) return { problems: [problem!] };
   const outcome = await showLecture(me, id, chapterId, lecture);
@@ -226,8 +235,9 @@ const videoPath = (path: unknown) => {
   return !clean.startsWith("/") && !clean.includes("..") && /^[a-zA-Z0-9_\-./]+$/.test(clean) && /\.(m3u8|ts|jpg|jpeg|png)$/i.test(clean) ? clean : null;
 };
 /** Addresses the browser uploads the pieces of one encoded video to. It asks for a few at a time, just before it needs them. */
-export const videoUploadUrls = async (ctx: Ctx, input: Record<string, unknown>): Promise<{ urls: Record<string, string>; videoId: string } | { problem: "badVideoId" | "badFiles" | "taken" }> => {
+export const videoUploadUrls = async (ctx: Ctx, input: Record<string, unknown>): Promise<{ urls: Record<string, string>; videoId: string } | { problem: "badVideoId" | "badFiles" | "taken" | "uploadsOff" }> => {
   await mustAdmin(ctx);
+  if (!(await settings()).uploadsOpen) return { problem: "uploadsOff" };
   const { videoId, files } = input;
   if (typeof videoId !== "string" || !UUID.test(videoId)) return { problem: "badVideoId" };
   if (!Array.isArray(files) || !files.length || files.length > 500) return { problem: "badFiles" };

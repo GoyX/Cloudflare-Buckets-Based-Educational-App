@@ -20,7 +20,7 @@ import { addChapter, addLecture, deleteCourse, deleteLecture, editCourse, rename
 export const generateMetadata = async (): Promise<Metadata> => ({ title: adminText((await words()).lang).courses.manage });
 export default async function Page({ params }: { params: Promise<{ courseId: string }> }) {
   const [{ lang }, { courseId }] = await Promise.all([words(), params]);
-  const [course, rules, videoRules] = await Promise.all([get("manageCourse", courseId), get("fileRules"), get("videoRules")]);
+  const [course, open, rules, videoRules] = await Promise.all([get("manageCourse", courseId), get("adding"), get("fileRules"), get("videoRules")]);
   if (!course) notFound();
   const all = adminText(lang);
   const t = all.manage;
@@ -47,7 +47,7 @@ export default async function Page({ params }: { params: Promise<{ courseId: str
           <div className="admin-cols">
             <div className="stack">
               <Panel id="ch" title={t.addChapter}><AddChapter courseId={id} action={addChapter} rules={rules} t={t} /></Panel>
-              <Panel id="vid" title={all.newVideos.title}>{chapters.length === 0 ? <p className="muted small">{t.chapterFirst}</p> : <>
+              <Panel id="vid" title={all.newVideos.title}>{!open.uploads ? <p className="muted small">{all.newVideos.troubles.uploadsOff}</p> : chapters.length === 0 ? <p className="muted small">{t.chapterFirst}</p> : <>
                 <AddVideos courseId={id} chapters={chapters.map((ch) => ({ id: ch.id, title: ch.title }))} chapterWord={t.chapter} rules={videoRules} t={all.newVideos} />
                 <Fold label={all.video.byFolder} icon="upload"><AddLecture courseId={id} chapters={chapters.map((ch) => ({ id: ch.id, title: ch.title }))} action={addLecture} rules={rules} t={t} video={all.video} /></Fold>
               </>}</Panel>

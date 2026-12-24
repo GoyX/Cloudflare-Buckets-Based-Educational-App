@@ -58,7 +58,10 @@ browser ─► host/worker.ts or host/node.ts ─► server/http/front.ts ─►
 | The network does not let R2 through | Pieces up to 32 MB go through the app |
 | The graphics card fails, hangs for 30 seconds or draws a wrong picture (the first picture is compared) | The stretch is made again, then on the processor, then the slowest and safest way |
 | The encoder's thread dies | A new one goes on; after three times the lecture is stopped and the others continue |
-| Signed out | Stops with a link to sign in; "Try again" goes on |
+| Signed out | Waits. Signing in again, in any tab, is enough |
+| The server or the storage refuses for a while | Tries again by itself after 15 seconds, 30, 60 and so on, up to every quarter of an hour |
+| Uploads are switched off, or the limits changed, meanwhile | What has begun is finished by the rules it began with. Every chosen lecture has begun, also one that still waits for its turn |
+| Somebody deletes the course | Refused while a lecture for it was worked on within the last hour |
 | The same upload in two tabs | Only one of them works on it |
 | An answer is lost | Every question may be asked twice; a lecture is never shown twice |
 | Given up | Cleared away after 14 days, or two minutes after "Remove" |
@@ -80,7 +83,7 @@ browser ─► host/worker.ts or host/node.ts ─► server/http/front.ts ─►
 
 ## Data the new app adds
 Collections `videouploads`, `ratelimits`, `paymentrequests`, `searchmisses`, `searchvectors`; new optional fields on users, lecture progress and
-courses; settings `privacy`, `mark`, `video` and `news`, and under `main` `coversOn`, `creditText`, `creditUrl`. Nothing is renamed or removed, so the Express app runs on the same database.
+courses; settings `privacy`, `mark`, `video` and `news`, and under `main` `coversOn`, `coursesOpen`, `uploadsOpen`, `creditText`, `creditUrl`. Nothing is renamed or removed, so the Express app runs on the same database.
 
 `housekeeping` deletes: closed support tickets after 180 days, unfinished uploads (of videos after 14 days, with their pieces), unread search phrases after 90 days, copies of
 the database after 14 days, files of earlier "What's new" windows after a day.

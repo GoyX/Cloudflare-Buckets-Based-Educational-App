@@ -91,4 +91,4 @@ const inspect = (video, label) => {
 /** How alike a stored version and its file are, 1 being the same. */
 const likeness = (seen, file) => { const { width, height } = seen.picture; const { stderr } = spawnSync("ffmpeg", ["-allowed_extensions", "ALL", "-i", "list.m3u8", "-i", file, "-lavfi", `[0:v]scale=in_range=auto:out_range=tv,format=yuv420p,settb=1/25,setpts=N[a];[1:v]scale=${width}:${height}:out_range=tv,format=yuv420p,settb=1/25,setpts=N[b];[a][b]ssim`, "-f", "null", "-"], { cwd: seen.folder, encoding: "utf8" }); return Number(/All:([\d.]+)/.exec(stderr)?.[1]); };
 
-module.exports = { at, problems, films, film, COURSE, enter, tab, choose, send, row, step, lectures, lecture, uploads, pieces, eventually, inspect, likeness };
+module.exports = { at, problems, films, film, COURSE, enter, signIn, tab, choose, send, row, step, lectures, lecture, uploads, pieces, eventually, inspect, likeness };

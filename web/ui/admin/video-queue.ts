@@ -3,14 +3,14 @@
  * pages, so everything goes on while the admin moves around in the app. After a closed tab the server still knows what was
  * begun, and the browser remembers where the file lies.
  */
-import type { News, Order, ToWorker } from "@/encoder/talk";
+import type { News, Order, ToWorker, Trouble } from "@/encoder/talk";
 import { ENCODER_JS } from "@/ui/generated";
 
 type Handle = FileSystemFileHandle & { queryPermission?: (o: object) => Promise<PermissionState>; requestPermission?: (o: object) => Promise<PermissionState> };
 export interface Picked { file: File; handle?: Handle }
 export interface Waiting { videoId: string; courseId: string; chapterId: string; title: string; batch: string; place: number; file: { name: string; size: number; print: string } }
 /** `open`: begun earlier and not running here. `elsewhere`: another tab is working on it. */
-export interface Row { id: string; title: string; name: string; news: News | null; state: News["step"] | "open" | "elsewhere"; remembered?: boolean; courseId: string }
+export interface Row { id: string; title: string; name: string; news: News | null; state: News["step"] | "open" | "elsewhere"; remembered?: boolean; courseId: string; /** stopped, and tries again by itself */ soon?: boolean }
 
 let rows: Row[] = [];
 const orders = new Map<string, Order>();
@@ -21,16 +21,17 @@ const ended = new Set<() => void>();
 const NOTHING: Row[] = [];
 const RUNNING = ["waiting", "preparing", "working", "publishing"];
 const running = (row: Row) => RUNNING.includes(row.state);
+const busy = (row: Row) => running(row) || !!row.soon;
 const warn = (event: BeforeUnloadEvent) => event.preventDefault();
 let awake: WakeLockSentinel | null = null;
 let asleep = true;
 /** A computer that goes to sleep stops everything, so it is asked to stay awake while something runs. */
 const stayAwake = async () => {
-  const wanted = rows.some(running);
+  const wanted = rows.some(busy);
   if (wanted && !awake && asleep && document.visibilityState === "visible") { asleep = false; try { awake = await navigator.wakeLock.request("screen"); awake.addEventListener("release", () => { awake = null; }); } catch { /* not offered: it goes on without */ } asleep = true; }
-  if (!rows.some(running) && awake) void awake.release();
+  if (!rows.some(busy) && awake) void awake.release();
 };
-const change = (next: Row[]) => { rows = next; window[rows.some(running) ? "addEventListener" : "removeEventListener"]("beforeunload", warn); void stayAwake(); for (const listener of listeners) listener(); };
+const change = (next: Row[]) => { rows = next; window[rows.some(busy) ? "addEventListener" : "removeEventListener"]("beforeunload", warn); void stayAwake(); for (const listener of listeners) listener(); };
 const set = (id: string, values: Partial<Row>) => change(rows.map((row) => (row.id === id ? { ...row, ...values } : row)));
 
 /** Where the files lie, kept by the browser itself. Losing it only means that the file has to be chosen again. */
@@ -41,6 +42,22 @@ const memory = async <T,>(mode: IDBTransactionMode, work: (store: IDBObjectStore
   } catch { return undefined; }
 };
 const forget = (videoId?: string) => { if (videoId) void memory("readwrite", (s) => s.delete(videoId)); };
+
+// ---------------------------------------------------------------- trying again
+/** Trouble that passes: nobody has to sit beside it. After 15 seconds, 30, 60 and so on, up to every quarter of an hour. */
+const PASSES: Trouble[] = ["server", "storage", "encode"];
+const tries = new Map<string, { n: number; sent: number; timer?: ReturnType<typeof setTimeout> }>();
+const calm = (id: string) => { clearTimeout(tries.get(id)?.timer); };
+const later = (news: News): boolean => {
+  const before = tries.get(news.id);
+  // Something was sent since the last time: it is getting on, so the count begins anew.
+  const n = before && news.sent <= before.sent ? before.n + 1 : 1;
+  if (!news.again || !PASSES.includes(news.trouble!) || (news.trouble === "encode" && n > 3)) { tries.delete(news.id); return false; }
+  clearTimeout(before?.timer);
+  tries.set(news.id, { n, sent: news.sent, timer: setTimeout(() => retry(news.id), Math.min(900, 15 * 2 ** (n - 1)) * 1000) });
+  return true;
+};
+const retry = (id: string) => { calm(id); const order = orders.get(id); if (!order || !rows.some((r) => r.id === id && r.soon)) return; set(id, { state: "waiting", soon: false }); post({ do: "add", order }); };
 
 // ---------------------------------------------------------------- the worker
 let worker: Worker | null = null;
@@ -84,8 +101,8 @@ const heard = (news: News) => {
     // The server knew this upload already: then its row "begun earlier" is this one.
     rows = rows.filter((r) => r.id === news.id || r.id !== news.videoId);
   }
-  set(news.id, { news, state: news.step });
-  if (news.step === "done") { forget(news.videoId); orders.delete(news.id); handles.delete(news.id); for (const listener of ended) listener(); }
+  set(news.id, { news, state: news.step, soon: news.step === "failed" && later(news) });
+  if (news.step === "done") { calm(news.id); tries.delete(news.id); forget(news.videoId); orders.delete(news.id); handles.delete(news.id); for (const listener of ended) listener(); }
 };
 
 // ---------------------------------------------------------------- what the pages use
@@ -93,6 +110,8 @@ export const canEncode = () => typeof VideoEncoder !== "undefined" && typeof Vid
 export const VIDEO_TYPES = "video/*,.mp4,.m4v,.mov,.mkv,.webm,.ts";
 const newId = () => crypto.randomUUID();
 export const titleOf = (name: string) => name.replace(/\.[^.]{1,5}$/, "").replace(/[_\s]+/g, " ").trim().slice(0, 256);
+/** Asks the browser not to clear what it remembers when the disk fills up. Chrome and Edge decide without a question. */
+const keep = () => { if (canRemember()) void navigator.storage?.persist?.().catch(() => {}); };
 const begin = (order: Order, name: string, handle?: Handle) => {
   orders.set(order.id, order);
   if (handle) handles.set(order.id, handle);
@@ -101,6 +120,7 @@ const begin = (order: Order, name: string, handle?: Handle) => {
 };
 export const addVideos = (courseId: string, chapterId: string, videos: (Picked & { title: string })[]) => {
   const batch = newId();
+  keep();
   for (const [place, { file, handle, title }] of videos.entries()) begin({ id: newId(), file, title, courseId, chapterId, batch, place }, file.name, handle);
 };
 /** Browsers with this window remember the file, so that a closed tab needs one press to go on. */
@@ -150,18 +170,20 @@ export const videos = {
   },
   goOn: async (id: string) => { if (await goOn(id, true)) return; if (rows.some((r) => r.id === id)) set(id, { remembered: false }); },
   goOnWith: (id: string, file: File) => { const w = waiting.get(id); if (w) follow(w, file); },
-  again: (id: string, file?: File) => { crashes.delete(id); const order = orders.get(id); if (!order) return; if (file) order.file = file; set(id, { state: "waiting" }); post({ do: "add", order }); },
+  again: (id: string, file?: File) => { crashes.delete(id); const order = orders.get(id); if (!order) return; if (file) order.file = file; calm(id); set(id, { state: "waiting", soon: false }); post({ do: "add", order }); },
   remove: (id: string) => {
     const videoId = orders.get(id)?.videoId ?? (waiting.has(id) ? id : undefined);
     const over = rows.find((r) => r.id === id)?.state === "done";
     if (orders.has(id)) post({ do: "drop", id });
     if (videoId && !over) void fetch("/admin/videos/drop", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ videoId }) }).catch(() => {});
     if (!over) forget(videoId);
-    orders.delete(id); handles.delete(id); waiting.delete(id); crashes.delete(id);
+    orders.delete(id); handles.delete(id); waiting.delete(id); crashes.delete(id); calm(id); tries.delete(id);
     change(rows.filter((r) => r.id !== id));
   },
 };
 if (typeof window !== "undefined") {
-  addEventListener("online", () => { if (worker) post({ do: "online" }); });
-  document.addEventListener("visibilitychange", () => void stayAwake());
+  // The network is back, or the admin is (having signed in in another tab, perhaps): nobody waits any longer.
+  const go = () => { if (worker) post({ do: "online" }); };
+  addEventListener("online", () => { go(); for (const row of rows) if (row.soon) retry(row.id); });
+  document.addEventListener("visibilitychange", () => { void stayAwake(); if (document.visibilityState === "visible") go(); });
 }

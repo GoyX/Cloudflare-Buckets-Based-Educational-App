@@ -6,7 +6,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { at, problems, films, film, COURSE, enter, tab, send, row, step, lectures, lecture, uploads, pieces, eventually, inspect, likeness } = require("../local/making.js");
+const { at, problems, films, film, COURSE, enter, signIn, tab, send, row, step, lectures, lecture, uploads, pieces, eventually, inspect, likeness } = require("../local/making.js");
 
 test("a closed tab: the next one goes on with what is missing, and never sends a piece twice", async () => {
   const page = await enter("admin");
@@ -140,6 +140,50 @@ test("what is not a video, is damaged or was taken away is explained, and the ot
   await page.locator(".window-ask button[value=yes]").click();
   assert.ok(await eventually(async () => (await uploads().findOne({ _id: id }))?.state === "dropped"));
   await page.context().close();
+});
+
+test("signed out on the way: it waits, and goes on by itself once the admin has signed in anywhere", async () => {
+  const page = await enter();
+  let slow = true;
+  await page.context().route(/seg_\d+\.ts/, async (route) => { while (slow) await new Promise((r) => setTimeout(r, 100)); await route.continue().catch(() => {}); });
+  await send(page, film("Session", 30));
+  const draft = await eventually(() => uploads().findOne({ title: "Session", plan: { $exists: true } }));
+  await page.context().clearCookies();
+  slow = false;
+  await row(page, "Session").locator(".dl-status", { hasText: "انتهت الجلسة" }).waitFor();
+  await row(page, "Session").getByRole("link", { name: "تسجيل الدخول" }).waitFor();
+  assert.equal((await uploads().findOne({ _id: draft._id })).state, "open");
+  const other = await tab(page.context());
+  await signIn(other, "admin");
+  await step(page, "Session", "done");
+  assert.equal((await lecture("Session")).videoId, draft._id);
+  await page.context().close();
+});
+
+test("a storage that refuses for a while: it stops, says so, and tries again without anybody pressing anything", async () => {
+  const page = await enter();
+  let refuse = true;
+  await page.context().route(/seg_\d+\.ts/, (route) => (refuse && route.request().method() === "PUT" ? route.fulfill({ status: 403, headers: { "access-control-allow-origin": "*" } }) : route.continue()));
+  await send(page, film("Patient", 12));
+  await row(page, "Patient").locator(".dl-status", { hasText: "ستُعاد المحاولة تلقائياً" }).waitFor({ timeout: 45_000 });
+  assert.equal(await row(page, "Patient").getAttribute("data-step"), "failed");
+  refuse = false;
+  await step(page, "Patient", "done");
+  assert.ok(await lecture("Patient"));
+  await page.context().close();
+});
+
+test("a closed tab forgets no chosen lecture, also not one that was still waiting", async () => {
+  const page = await enter();
+  await page.context().route(/seg_\d+\.ts/, () => new Promise(() => {}));
+  await send(page, film("First", 30), film("Second", 8), film("Third", 9));
+  await eventually(async () => (await uploads().countDocuments({ title: { $in: ["First", "Second", "Third"] } })) === 3);
+  await page.close();
+  const next = await tab(page.context());
+  await next.goto(`${at.base}/dashboard`);
+  for (const title of ["First", "Second", "Third"]) await step(next, title, "open");
+  await uploads().updateMany({ title: { $in: ["First", "Second", "Third"] } }, { $set: { state: "dropped" } });
+  await next.context().close();
 });
 
 test("nothing went wrong unseen", () => assert.deepEqual(problems, []));
