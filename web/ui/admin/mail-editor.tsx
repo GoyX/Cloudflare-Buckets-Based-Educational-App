@@ -203,6 +203,7 @@ function Rules({ who, aim, courses, t }: { who: Audience; aim: (values: Partial<
   const day = (name: "joinedFrom" | "joinedTo") => <div className="field"><label htmlFor={`${id}${name}`}>{t[name]}</label><input type="date" id={`${id}${name}`} className="input" value={who[name]} onChange={(e) => aim({ [name]: e.target.value })} /></div>;
   return (
     <>
+      <Choose label={t.role} value={who.role} set={(role) => aim({ role })} options={[["any", t.any], ["students", t.students], ["admins", t.admins]]} />
       <Choose label={t.enrolment} value={who.enrolment} set={(enrolment) => aim({ enrolment })} options={[["any", t.any], ["in", t.in], ["out", t.out], ["none", t.noCourse]]} />
       {(who.enrolment === "in" || who.enrolment === "out") && <fieldset className="field plain"><legend className="label">{t.which}</legend>{courses.map((x) => <label className="check" key={x.id}><input type="checkbox" checked={who.courses.includes(x.id)} onChange={(e) => aim({ courses: e.target.checked ? [...who.courses, x.id] : who.courses.filter((y) => y !== x.id) })} /><Name>{x.title}</Name></label>)}</fieldset>}
       <Choose label={t.audienceLang} value={who.lang} set={(lang) => aim({ lang })} options={[["any", t.any], ["ar", t.arabic], ["en", t.english]]} />

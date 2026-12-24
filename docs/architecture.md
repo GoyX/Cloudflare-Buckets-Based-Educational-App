@@ -83,7 +83,8 @@ browser ─► host/worker.ts or host/node.ts ─► server/http/front.ts ─►
 
 ## Data the new app adds
 Collections `videouploads`, `ratelimits`, `paymentrequests`, `searchmisses`, `searchvectors`; new optional fields on users, lecture progress and
-courses; settings `privacy`, `mark`, `video` and `news`, and under `main` `coversOn`, `coursesOpen`, `uploadsOpen`, `creditText`, `creditUrl`. Nothing is renamed or removed, so the Express app runs on the same database.
+courses; settings `privacy`, `mark`, `video` and `news`, and under `main` `coversOn`, `coursesOpen`, `uploadsOpen`, `creditText`, `creditUrl`. "What's new" keeps in `news.to` who sees the window and
+whether it also comes as a notification and an e-mail, and in `news.sent` what has gone out, so nothing goes twice; its e-mails are messages to many. Nothing is renamed or removed, so the Express app runs on the same database.
 
 `housekeeping` deletes: closed support tickets after 180 days, unfinished uploads (of videos after 14 days, with their pieces), unread search phrases after 90 days, copies of
 the database after 14 days, files of earlier "What's new" windows after a day.

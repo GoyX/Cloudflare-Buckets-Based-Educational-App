@@ -1,3 +1,16 @@
+# "What's new" for students, for admins, or both
+
+- **Dashboard → What's new** (super admins): for students and for admins separately, whether they see the window, and whether it also comes as a
+  notification and as an e-mail. News published before shows to everyone, as it did, without either.
+- The notification follows each person's own choice about announcements and quiet hours; opening it shows the window again. The e-mail leaves as a
+  "message to many": in small groups, within the daily limit, never to those who unsubscribed.
+- Saving a change sends only what has not been sent. Switching something off, or stopping the news, takes notifications back and keeps e-mails that have not left.
+- Messages to many can be limited to students or to admins too.
+
+No new environment setting and no migration.
+
+---
+
 # New lectures are encoded by the browser
 
 - **Choose the videos, and that is all.** On a course's page, or while making a course: one or more files, a title for each. The admin's computer

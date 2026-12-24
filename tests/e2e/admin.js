@@ -272,6 +272,66 @@ test("the window about what is new: published with a picture, shown once, and cl
   await page.context().close();
 });
 
+test("what is new reaches only those it is for, as a window, a notification and an e-mail, each of them once", async () => {
+  const page = await open("super");
+  await at(page, "/");
+  const go = () => page.goto(`${base}/admin/news`, { waitUntil: "networkidle" });
+  const way = async (name, on) => { const it = page.locator(`#news-to [name=${name}]`); await it.waitFor(); await it.setChecked(on, { force: true }); }; // the switch is drawn by its label
+  const press = async (ask = true) => { await page.locator('main form button[type="submit"]').click(); if (ask) await page.locator(".window-ask button[value=yes]").click(); };
+  const saved = (match) => eventually(() => db.collection("settings").findOne({ key: "news", ...match }));
+  const lines = (who) => db.collection("notifications").countDocuments({ kind: "news", userId: idOf(`user-${who}`) });
+  const mails = () => world.mail.messages.filter((m) => m.subject === "للمشرفين فقط").map((m) => String(m.to));
+  await go();
+  await page.fill("#titleAr", "للمشرفين فقط");
+  await page.fill("#bodyAr", "أضفنا:\n- خيار جديد");
+  await way("studentsOn", false);
+  await way("adminsOn", false);
+  assert.ok(await page.locator("#news-to [name=adminsMail]").isDisabled());
+  await press(false);
+  await page.locator("main #told", { hasText: "اختر الطلاب" }).waitFor();
+  for (const name of ["adminsOn", "adminsNotify", "adminsMail"]) await way(name, true);
+  await press();
+  const now = await saved({ titleAr: "للمشرفين فقط", on: true, sent: { $all: ["admins.notify", "admins.mail"] } });
+  assert.deepEqual(now.to, { students: { on: false, notify: false, mail: false }, admins: { on: true, notify: true, mail: true } });
+  assert.ok(await eventually(() => mails().length === 2, 40_000), "both admins");
+  assert.deepEqual(mails().sort(), ["admin@example.test", "super@example.test"]);
+  assert.deepEqual([await lines("admin"), await lines("student"), await lines("super")], [1, 0, 0]);
+
+  const student = await open("student");
+  const admin = await open("admin");
+  await Promise.all([at(student, "/"), at(admin, "/")]);
+  const shown = admin.locator(".window-news[open]", { hasText: "للمشرفين فقط" });
+  await shown.waitFor({ timeout: 25_000 });
+  await admin.keyboard.press("Escape");
+  await shown.waitFor({ state: "hidden" });
+  assert.deepEqual(await student.evaluate(async () => [(await fetch("/news")).status === 200, (await (await fetch("/notifications/unread-count")).json()).news ?? null]), [false, null]);
+  // Closed once, and still there for whoever opens the notification.
+  await admin.goto(`${base}/notifications`);
+  await admin.locator(".notif", { hasText: "للمشرفين فقط" }).click();
+  await shown.waitFor();
+  assert.equal(new URL(admin.url()).search, "");
+
+  // A change of the text sends nothing again; students added later are told, admins not twice.
+  await go();
+  await page.fill("#bodyAr", "نص آخر");
+  await press(false);
+  assert.ok(await saved({ bodyAr: "نص آخر" }));
+  await way("studentsOn", true);
+  await way("studentsNotify", true);
+  await press();
+  assert.ok(await saved({ sent: "students.notify" }));
+  assert.ok(await eventually(async () => (await lines("student")) === 1));
+  assert.deepEqual([await lines("admin"), mails().length], [1, 2]);
+  await page.locator("main form button.btn-danger").click();
+  assert.ok(await saved({ on: false }));
+  assert.ok(await eventually(async () => !(await db.collection("notifications").countDocuments({ kind: "news" }))), "taken back");
+  // The next test counts its own messages.
+  const gone = (await db.collection("mailcampaigns").find({ news: { $exists: true } }).toArray()).map((x) => x._id);
+  await db.collection("mails").deleteMany({ campaignId: { $in: gone } });
+  await db.collection("mailcampaigns").deleteMany({ _id: { $in: gone } });
+  await Promise.all([page, student, admin].map((p) => p.context().close()));
+});
+
 test("a message to many: written from parts, with a picture, in its own colours, tried out, and sent to one person", async () => {
   const page = await open("super");
   await at(page, "/");

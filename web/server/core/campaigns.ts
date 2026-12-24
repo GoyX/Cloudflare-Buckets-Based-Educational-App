@@ -13,13 +13,13 @@ import { throttle } from "./limits";
 import { background, log } from "./log";
 import { firstCheck, domainOf, hasBackup, refuses, resend, sendMail } from "./mail";
 import { type Design, draw, lacks, readDesign } from "./mail-design";
-import { type Ctx, mustSuper } from "./session";
+import { type Ctx, GROUPS, type Group, type Me, inGroup, mustSuper } from "./session";
 import { randomHex, safeEqual, sign } from "./tokens";
 
 const DAY = 86_400_000;
-export interface Audience { who: "all" | "pick" | "filter"; people: { number: number; name: string }[]; enrolment: "any" | "in" | "out" | "none"; courses: string[]; lang: "any" | "ar" | "en"; joinedFrom: string; joinedTo: string; activity: "any" | "active" | "quiet"; days: number; waiting: boolean }
+export interface Audience { who: "all" | "pick" | "filter"; people: { number: number; name: string }[]; role: "any" | Group; enrolment: "any" | "in" | "out" | "none"; courses: string[]; lang: "any" | "ar" | "en"; joinedFrom: string; joinedTo: string; activity: "any" | "active" | "quiet"; days: number; waiting: boolean }
 type Status = "draft" | "preparing" | "sending" | "paused" | "stopped" | "done";
-interface Campaign { _id: ObjectId; design: Design; audience: Audience; status: Status; by: string; createdAt: Date; updatedAt: Date; startedAt?: Date; finishedAt?: Date; nextAt?: Date | null; checkFrom?: Date; why?: "hand" | "bounces" | "provider" | null; detail?: string; full?: boolean; total?: number }
+interface Campaign { _id: ObjectId; design: Design; audience: Audience; status: Status; by: string; createdAt: Date; updatedAt: Date; startedAt?: Date; finishedAt?: Date; nextAt?: Date | null; checkFrom?: Date; why?: "hand" | "bounces" | "provider" | null; detail?: string; full?: boolean; total?: number; news?: { id: string; group: Group } }
 const table = async () => (await c("mailcampaigns")) as unknown as import("mongodb").Collection<Campaign>;
 
 /* ---------- who ---------- */
@@ -28,7 +28,7 @@ const readAudience = (raw: unknown): Audience => {
   const a = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const day = (value: unknown) => (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) ? value : "");
   return {
-    who: choice(a.who, ["all", "pick", "filter"]), enrolment: choice(a.enrolment, ["any", "in", "out", "none"]), lang: choice(a.lang, ["any", "ar", "en"]), activity: choice(a.activity, ["any", "active", "quiet"]),
+    who: choice(a.who, ["all", "pick", "filter"]), role: choice(a.role, ["any", ...GROUPS]), enrolment: choice(a.enrolment, ["any", "in", "out", "none"]), lang: choice(a.lang, ["any", "ar", "en"]), activity: choice(a.activity, ["any", "active", "quiet"]),
     people: (Array.isArray(a.people) ? a.people : []).slice(0, 500).flatMap((p) => (Number.isInteger(p?.number) ? [{ number: p.number as number, name: String(p.name ?? "").slice(0, 60) }] : [])),
     courses: (Array.isArray(a.courses) ? a.courses : []).filter(isId).slice(0, 200), joinedFrom: day(a.joinedFrom), joinedTo: day(a.joinedTo), days: Math.min(365, Math.max(1, Math.round(Number(a.days)) || 30)), waiting: a.waiting === true,
   };
@@ -42,6 +42,7 @@ const wanted = async (a: Audience): Promise<object> => {
   if (a.who === "pick") return { userId: { $in: a.people.map((p) => p.number) } };
   const all: object[] = [];
   const courses = a.courses.map(oid);
+  if (a.role && a.role !== "any") all.push(inGroup(a.role)); // messages from before this choice have none
   if (a.enrolment === "in") all.push({ courses: { $in: courses } });
   if (a.enrolment === "out") all.push({ courses: { $nin: courses } });
   if (a.enrolment === "none") all.push({ "courses.0": { $exists: false } });
@@ -182,6 +183,32 @@ export const startCampaign = async (ctx: Ctx, id: string): Promise<Did> => {
   background("adminDid", () => adminDid(me, "mail_started", { target: row.design.subject }));
   soon(500);
   return { redirect: `/admin/mail/write/${id}` };
+};
+/** "What's new" as a message to many: it leaves in the same small groups, and can be paused and stopped like any other. */
+export const mailNews = async (me: Me, news: { id: string; group: Group }, designs: { lang: "any" | "ar" | "en"; design: unknown }[]) => {
+  const now = new Date();
+  const [all, users] = await Promise.all([table(), c("users")]);
+  for (const { lang, design } of designs) {
+    const audience = readAudience({ who: "filter", role: news.group, lang });
+    if (!(await users.countDocuments((await reach(audience)).reachable as never, { limit: 1 }))) continue;
+    await all.insertOne({ _id: new ObjectId(), design: readDesign(design), audience, status: "preparing", by: me.userName, createdAt: now, updatedAt: now, startedAt: now, checkFrom: now, nextAt: now, news });
+  }
+  soon(500);
+};
+/** What has not left yet stays here. */
+export const stopNewsMails = async (groups: readonly Group[]) => {
+  const all = await table();
+  const now = new Date();
+  for (const { _id } of await all.find({ "news.group": { $in: [...groups] }, status: { $in: ["preparing", "sending", "paused"] } }, { projection: { _id: 1 } }).toArray()) {
+    await all.updateOne({ _id }, { $set: { status: "stopped", why: "hand", detail: "", finishedAt: now } });
+    await (await c("mails")).updateMany({ campaignId: _id, status: "queued" }, { $set: { status: "skipped" } });
+  }
+};
+/** How many an e-mail to each group would reach, and how many leave in a day. */
+export const newsMailReach = async () => {
+  const users = await c("users");
+  const [perGroup, limit] = await Promise.all([Promise.all(GROUPS.map(async (role) => [role, await users.countDocuments((await reach(readAudience({ who: "filter", role }))).reachable as never)] as const)), perDay()]);
+  return { people: Object.fromEntries(perGroup) as Record<Group, number>, perDay: limit };
 };
 export const steerCampaign = async (ctx: Ctx, id: string, action: string): Promise<Did> => {
   const { me, all, row } = await act(ctx, id);
