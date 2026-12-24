@@ -1,4 +1,5 @@
 /** The admin's first page: what is waiting, the notice to all students, finding a student, and payments. */
+import { unreadChats } from "../chat";
 import { adminDid } from "../activity";
 import { courseChanged } from "../courses";
 import { type User, c, isId, oid } from "../db";
@@ -11,8 +12,8 @@ import { enrol } from "./students";
 
 export const desk = async (ctx: Ctx) => {
   const me = await mustAdmin(ctx);
-  const [now, tickets, payments, misses] = await Promise.all([status(), c("supporttickets").then((t) => t.countDocuments({ status: "open" })), c("paymentrequests").then((p) => p.countDocuments({ status: "waiting" })), c("searchmisses").then((m) => m.countDocuments({}, { limit: 100 }))]);
-  return { superAdmin: me.superAdmin, status: now, tickets, payments, misses };
+  const [now, chats, tickets, payments, misses] = await Promise.all([status(), unreadChats(me).catch(() => 0), c("supporttickets").then((t) => t.countDocuments({ status: "open" })), c("paymentrequests").then((p) => p.countDocuments({ status: "waiting" })), c("searchmisses").then((m) => m.countDocuments({}, { limit: 100 }))]);
+  return { superAdmin: me.superAdmin, status: now, chats, tickets, payments, misses };
 };
 /** By number, name or e-mail. */
 export const findStudents = async (ctx: Ctx, typed: string) => {
@@ -24,7 +25,7 @@ export const findStudents = async (ctx: Ctx, typed: string) => {
   return rows.map((u) => ({ number: u.userId ?? null, name: u.userName, email: u.email, admin: !!u.admin, stopped: !!u.deactivatedAt, verified: u.verified, courses: u.courses?.length ?? 0 }));
 };
 
-export const setStatus = async (ctx: Ctx, clear: boolean, level: string, typed: string): Promise<Did> => {
+export const setStatus = async (ctx: Ctx, clear: boolean, level: string, typed: string, notify: boolean): Promise<Did> => {
   const me = await mustAdmin(ctx);
   const before = await status();
   if (clear) {
@@ -34,10 +35,13 @@ export const setStatus = async (ctx: Ctx, clear: boolean, level: string, typed: 
   const message = typed.trim();
   if (!LEVELS.includes(level as never)) return no("statusLevel");
   if (!message || message.length > 400) return no("statusMessage");
-  if (!before.active || before.message !== message || before.level !== level) {
-    await saveStatus({ active: true, level: level as (typeof LEVELS)[number], message });
+  const changed = !before.active || before.message !== message || before.level !== level;
+  // The same text is told once: publishing it again with the box ticked tells it only if that has not happened yet.
+  const tell = notify && (changed || !before.notified);
+  if (changed || tell) {
+    await saveStatus({ active: true, level: level as (typeof LEVELS)[number], message, notified: changed ? tell : true });
     background("adminDid", () => adminDid(me, "status_published", { target: message }));
-    background("statusPublished", () => statusPublished(me, message));
+    if (tell) background("statusPublished", () => statusPublished(me, message));
   }
   return { redirect: "/dashboard?status=published#app-status" };
 };

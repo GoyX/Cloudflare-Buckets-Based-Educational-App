@@ -28,12 +28,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
         <nav className="tiles" aria-label={d.quick}>
           <Tile href="/admin/payments" icon="check-circle" label={d.payments} count={desk.payments} />
           <Tile href="/admin/support" icon="help" label={d.support} count={desk.tickets} />
+          <Tile href="/admin/chat" icon="chat" label={d.chat} count={desk.chats} />
           <Tile href="/admin/analytics" icon="chart" label={d.analytics} />
           <Tile href="/admin/add-course" icon="plus" label={d.addCourse} />
           <Tile href="/admin/courses" icon="list" label={d.courses} />
           <Tile href="/admin/words" icon="search" label={d.words} />
           <Tile href="/admin/two-step" icon="key" label={d.twoStep} />
-          {desk.superAdmin && <><Tile href="/admin/admins" icon="users" label={d.team} /><Tile href="/admin/news" icon="send" label={d.news} /><Tile href="/admin/mail" icon="mail" label={d.mail} /><Tile href="/admin/mail/write" icon="mail-open" label={d.campaigns} /><Tile href="/admin/settings" icon="sliders" label={d.settings} /><Tile href="/admin/security" icon="shield" label={d.security} /><Tile href="/admin/diagnostics" icon="globe" label={d.health} /></>}
+          {desk.superAdmin && <><Tile href="/admin/admins" icon="users" label={d.team} /><Tile href="/admin/slides" icon="play-circle" label={d.slides} /><Tile href="/admin/news" icon="send" label={d.news} /><Tile href="/admin/mail" icon="mail" label={d.mail} /><Tile href="/admin/mail/write" icon="mail-open" label={d.campaigns} /><Tile href="/admin/settings" icon="sliders" label={d.settings} /><Tile href="/admin/security" icon="shield" label={d.security} /><Tile href="/admin/diagnostics" icon="globe" label={d.health} /></>}
         </nav>
         <div className="admin-cols">
           <Panel id="find" title={d.find}>
@@ -53,6 +54,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
             <Ask action={setStatus}>
               <fieldset className="field plain"><legend className="label">{d.statusKind}</legend><div className="seg">{KINDS.map(([level, icon]) => <label key={level}><input type="radio" name="level" value={level} defaultChecked={(status.level || "info") === level} /><Icon name={icon} size="sm" />{d[level]}</label>)}</div></fieldset>
               <div className="field"><label htmlFor="statusMessage">{d.statusText}</label><textarea name="message" id="statusMessage" className="textarea" rows={3} maxLength={400} defaultValue={status.message} placeholder={d.statusExample} aria-describedby="status-hint" required /><span className="hint" id="status-hint">{d.statusHint}</span></div>
+              <label className="check"><input type="checkbox" className="switch" name="notify" defaultChecked aria-describedby="status-notify" />{d.statusNotify}</label>
+              <p className="muted small" id="status-notify">{d.statusNotifyHint}</p>
               <div className="cluster"><Press icon="check" name="action" value="publish">{status.active ? d.update : d.publish}</Press>{status.active && <Press className="btn btn-line" name="action" value="clear" skipChecks>{d.clear}</Press>}</div>
             </Ask>
           </Panel>

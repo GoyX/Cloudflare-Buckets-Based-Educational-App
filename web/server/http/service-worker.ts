@@ -27,11 +27,11 @@ self.addEventListener("push", (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { data = {}; }
   const text = (value, other) => (typeof value === "string" ? value : other);
-  const title = text(data.title, "OHS Academy"), body = text(data.body, ""), tag = text(data.tag), lang = data.lang === "en" ? "en" : "ar";
+  const title = text(data.title, "OHS Academy"), body = text(data.body, ""), icon = /^\\/site-icon\\/[\\w-]+\\.png$/.test(data.icon) ? data.icon : "/icons/192.png", tag = text(data.tag), lang = data.lang === "en" ? "en" : "ar";
   event.waitUntil((async () => {
     // Every push must show something, or the browser withdraws the permission.
     try {
-      await self.registration.showNotification(title, { body, icon: "/icons/192.png", badge: "/icons/badge-96.png", lang, dir: lang === "en" ? "ltr" : "rtl", tag, renotify: !!tag, data: { url: data.url } });
+      await self.registration.showNotification(title, { body, icon, badge: "/icons/badge-96.png", lang, dir: lang === "en" ? "ltr" : "rtl", tag, renotify: !!tag, data: { url: data.url } });
     } catch {
       await self.registration.showNotification(title, { body, data: { url: data.url } });
     }

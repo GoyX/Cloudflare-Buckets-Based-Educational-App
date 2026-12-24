@@ -9,6 +9,7 @@ import { busy } from "./downloads";
 import { PLAYER_CSS, PLAYER_JS } from "./generated";
 import { Go, playWanted } from "./go";
 import { Icon } from "./icon";
+import { PLACES } from "./places";
 import { store } from "./store";
 import { type VideoElement, videoSource } from "./video-source";
 import { videoMark } from "./video-mark";
@@ -24,8 +25,8 @@ interface Lecture { id: string; courseId: string; videoId: string; title: string
 export type Words = Pick<Text["watch"], "resumed" | "restart" | "nextLecture" | "startsIn" | "playNow" | "cancel" | "autoNext" | "signedOutTitle" | "signedOutBody" | "failedTitle" | "failedBody" | "blockedTitle" | "blockedBody" | "retry"> & { login: string };
 
 const AUTO = "ohs:v1:autonext";
-/** The place on this device, for when the connection was gone while watching. The account's copy wins unless this one is newer. */
-export const PLACES = "ohs:v2:places";
+/** The account's copy of a place wins unless the one on this device is newer. */
+export { PLACES };
 type Places = Record<string, { t: number; at: number }>;
 const DONE_AT = 0.92;
 const RETRIES = [1000, 3000, 8000, 20_000];
@@ -156,7 +157,7 @@ export function Player({ lecture: given, t, children }: { lecture: Lecture; t: W
     /* ---------- lock screen and headset buttons ---------- */
     const session = navigator.mediaSession;
     if (session) {
-      session.metadata = new MediaMetadata({ title: lecture.title, artist: lecture.course, album: "OHS Academy", artwork: [{ src: "/icons/512.png", sizes: "512x512", type: "image/png" }] });
+      session.metadata = new MediaMetadata({ title: lecture.title, artist: lecture.course, album: "OHS Academy", artwork: [{ src: document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]')?.href ?? "/icons/512.png", type: "image/png" }] });
       const go = (to: Neighbour) => (to ? () => { playWanted.now = true; router.push(`/watch/${lecture.courseId}/${to.id}`); } : null);
       const jump = (by: number) => () => { video.currentTime = Math.max(0, Math.min(length(), video.currentTime + by)); };
       for (const [name, act] of [["previoustrack", go(lecture.previous)], ["nexttrack", go(lecture.next)], ["seekbackward", jump(-10)], ["seekforward", jump(10)]] as const) { try { session.setActionHandler(name, act); } catch { /* not every browser has every button */ } }

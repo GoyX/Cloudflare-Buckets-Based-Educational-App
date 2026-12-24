@@ -122,9 +122,9 @@ test("the super admin stops new courses and new uploads; what has begun is finis
   const boss = await enter("super");
   const allow = async (on) => {
     await boss.goto(`${at.base}/admin/settings`);
-    await boss.locator("#adding [name=coursesOpen]").waitFor(); // the page arrives in parts, and "force" does not wait for them to be shown
-    for (const name of ["coursesOpen", "uploadsOpen"]) await boss.locator(`#adding [name=${name}]`).setChecked(on, { force: true });
-    await boss.locator("form:has(#adding) > button[type=submit], form:has(#adding) button.btn-block").last().click();
+    await boss.locator("#features [name=coursesOpen]").waitFor(); // the page arrives in parts, and "force" does not wait for them to be shown
+    for (const name of ["coursesOpen", "uploadsOpen"]) await boss.locator(`#features [name=${name}]`).setChecked(on, { force: true });
+    await boss.locator("#features button[type=submit]").click();
     assert.ok(await eventually(async () => { const row = await at.db.collection("settings").findOne({ key: "main" }); return row?.coursesOpen === on && row.uploadsOpen === on; }));
     await boss.waitForTimeout(process.env.E2E_APP === "worker" ? 15_500 : 0); // a second copy of the app may remember the old values for a moment
   };

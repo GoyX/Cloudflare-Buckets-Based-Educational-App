@@ -4,7 +4,7 @@
  * the tap itself: only then does a phone open its keyboard. "Back" closes it, and "back" from a result returns to it.
  */
 import { usePathname, useRouter } from "next/navigation";
-import { Suspense, lazy, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, lazy, useCallback, useDeferredValue, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import type { Text } from "@/text";
 import { Icon } from "./icon";
@@ -42,6 +42,25 @@ export function Finder({ t, signedIn, words }: { t: Text["search"]; signedIn: bo
   const box = useRef<HTMLDivElement>(null);
   const before = useRef<Element | null>(null);
   const page = path === "/search"; // opened by its address
+  // Typing is drawn first and the results right after it, so a slow phone never holds a letter back.
+  const asked = useDeferredValue(question);
+  const list = useRef<HTMLDivElement>(null);
+  const first = useRef(false);
+  const again = useCallback((q: string) => { setQuestion(q); field.current?.focus(); }, []);
+  useEffect(() => { if (list.current) list.current.scrollTop = 0; }, [asked, filter]);
+  useEffect(() => { if (first.current && asked === question) { first.current = false; box.current?.querySelector<HTMLAnchorElement>("a.row-link")?.click(); } }, [asked, question]);
+
+  /* On a phone the sheet follows a finger that pulls it down by its top, and goes when it was pulled far or quickly. */
+  const pull = useRef<{ y: number; at: number } | null>(null);
+  const pulled = (e: React.PointerEvent) => { const from = pull.current; if (from) box.current!.style.setProperty("--drag", `${Math.max(0, e.clientY - from.y)}px`); };
+  const release = (e: React.PointerEvent, leave: () => void) => {
+    const from = pull.current;
+    pull.current = null;
+    if (!from) return;
+    delete box.current!.dataset.held;
+    const far = e.type === "pointerup" ? e.clientY - from.y : 0;
+    if (far > 140 || (far > 30 && far / Math.max(1, e.timeStamp - from.at) > 0.5)) leave(); else box.current!.style.removeProperty("--drag");
+  };
 
   const show = useCallback((start?: string) => {
     if (stage === "open" && start === undefined) { setQuestion(""); setFilter("all"); }
@@ -110,17 +129,17 @@ export function Finder({ t, signedIn, words }: { t: Text["search"]; signedIn: bo
   };
   const send = (e: React.FormEvent) => {
     e.preventDefault();
-    if (matchMedia("(hover: hover) and (pointer: fine)").matches) { if (text) links()[0]?.click(); } else field.current?.blur(); // the keyboard goes, the results stay
+    if (matchMedia("(hover: hover) and (pointer: fine)").matches) { if (text) { if (asked === question) links()[0]?.click(); else first.current = true; } } else field.current?.blur(); // the keyboard goes, the results stay
   };
   return (
     <div ref={box} className="finder" role="dialog" aria-labelledby="finder-title" data-leaving={now === "leaving" || undefined} onKeyDown={press} onClick={(e) => { if (e.target === e.currentTarget) return shut(); const link = (e.target as Element).closest("a"); if (link && !page && !e.metaKey && !e.ctrlKey && link.pathname === location.pathname) set("leaving"); }}>
       <div className="finder-in">
-        <div className="finder-body">
-          <h2 id="finder-title" className="finder-title">{t.title}</h2>
-          <Suspense fallback={null}><Results t={t} signedIn={signedIn} question={question} filter={filter} ask={(q) => { setQuestion(q); field.current?.focus(); }} {...words} /></Suspense>
+        <div className="finder-grip" onPointerDown={(e) => { if (e.button || !matchMedia("(max-width: 53.99rem)").matches) return; pull.current = { y: e.clientY, at: e.timeStamp }; e.currentTarget.setPointerCapture(e.pointerId); box.current!.dataset.held = ""; }} onPointerMove={pulled} onPointerUp={(e) => release(e, shut)} onPointerCancel={(e) => release(e, shut)}><h2 id="finder-title" className="finder-title">{t.title}</h2></div>
+        <div ref={list} className="finder-body">
+          <Suspense fallback={<Bones />}><Results t={t} signedIn={signedIn} question={asked} filter={filter} ask={again} {...words} /></Suspense>
         </div>
         <div className="finder-bar">
-          {text && <fieldset className="seg"><legend className="sr-only">{t.filters}</legend>{FILTERS.map((f) => <label key={f}><input type="radio" name="kind" checked={filter === f} onChange={() => setFilter(f)} />{f === "all" ? t.all : t.kinds[f]}</label>)}</fieldset>}
+          <div className="finder-kinds" data-on={text ? "" : undefined} inert={!text}><fieldset className="seg"><legend className="sr-only">{t.filters}</legend>{FILTERS.map((f) => <label key={f}><input type="radio" name="kind" checked={filter === f} onChange={() => setFilter(f)} />{f === "all" ? t.all : t.kinds[f]}</label>)}</fieldset></div>
           <form role="search" className="finder-form" action="/search" onSubmit={send}>
             <div className="search">
               <label htmlFor="find" className="sr-only">{t.label}</label>
@@ -135,6 +154,8 @@ export function Finder({ t, signedIn, words }: { t: Text["search"]; signedIn: bo
     </div>
   );
 }
+/** The shape of a few results, until they are there. */
+export const Bones = () => <div className="finder-bones" aria-hidden="true">{[0, 1, 2, 3].map((n) => <span key={n} className="bone" />)}</div>;
 /** The page /search, for its own address, the app's shortcut and shared links: it only opens the search. */
 export function OpenFinder({ words, label }: { words: string; label: string }) {
   useEffect(() => { finder.open(words); }, [words]);

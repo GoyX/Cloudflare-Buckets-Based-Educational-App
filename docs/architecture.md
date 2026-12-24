@@ -72,6 +72,7 @@ browser ─► host/worker.ts or host/node.ts ─► server/http/front.ts ─►
 |---|---|
 | Scripts, styles, fonts, player, encoder (name contains a hash or version) | everyone, one year |
 | Course covers | everyone, one year; a new cover gets a new name |
+| The site's own icon (`/site-icon/…`) and the slides (`/slides/…`), under random names | everyone, one year |
 | Pictures and films of "What's new" (`/news/<random name>`) | everyone, one year; the text only for those who are signed in |
 | Pictures in messages to many (`/mail/<random name>`) | everyone, one year; other sites may show them, because mail programs do |
 | Icons, built-in pictures | everyone, one week |
@@ -83,7 +84,7 @@ browser ─► host/worker.ts or host/node.ts ─► server/http/front.ts ─►
 
 ## Data the new app adds
 Collections `videouploads`, `ratelimits`, `paymentrequests`, `searchmisses`, `searchvectors`; new optional fields on users, lecture progress and
-courses; settings `privacy`, `mark`, `video` and `news`, and under `main` `coversOn`, `coursesOpen`, `uploadsOpen`, `creditText`, `creditUrl`. "What's new" keeps in `news.to` who sees the window and
+courses; settings `privacy`, `mark`, `video`, `news`, `icon` and `slides`, and under `main` `coversOn`, the switches of `core/features.ts`, `creditText`, `creditUrl`. "What's new" keeps in `news.to` who sees the window and
 whether it also comes as a notification and an e-mail, and in `news.sent` what has gone out, so nothing goes twice; its e-mails are messages to many. Nothing is renamed or removed, so the Express app runs on the same database.
 
 `housekeeping` deletes: closed support tickets after 180 days, unfinished uploads (of videos after 14 days, with their pieces), unread search phrases after 90 days, copies of
@@ -101,3 +102,13 @@ the database after 14 days, files of earlier "What's new" windows after a day.
 Measured on 24 December 2026, before video went straight from R2: 20,500 requests by 14:15 UTC, of them 14,400 pieces of video, 2,400 reports of what was
 watched, 1,400 pages, 900 times the number of unread messages. 33 students watched 24 hours of video. Without the pieces, and with a report every two
 minutes, the same day is about 3,500 to 4,500 requests (an estimate: measure again after the release). If the limit is ever reached, Cloudflare answers with an error until midnight UTC. The paid plan (5 dollars a month) has 10 million requests a month and more object time.
+
+## Private chat
+`core/chat.ts`; collections `chats` (one for each pair of a super admin and an admin), `chatmessages`, `chatpresence`. The page posts to
+`/admin/chat/sync` every 3 seconds while something happens, every 20 when nothing does, and not at all in the background; there is no open connection to
+keep. `rev` counts every change of a chat, so an answer holds only what came after the last one the page has. A message carries a key made by the page:
+sent again after a lost answer, it is still there once. A notification says who wrote, never what, and is not sent while the chat is on the other's screen.
+
+## Finished, by hand
+`doneAt` with `markedAt` is the student's own mark; `reopenedAt` takes "finished" back until the end is reached again (`isDone` in `core/activity.ts`).
+`completedAt` and the watched pieces stay what the player reported, and only they count in the statistics.

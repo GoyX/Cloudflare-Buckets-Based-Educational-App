@@ -1,3 +1,23 @@
+# Private chat, slides, own icon, feature switches, and "finished" by hand
+
+- **Greeting.** The home page greets by the hour of the reader's own clock, with many phrases in both languages.
+- **Finished.** Students mark a lecture as finished beside the video, or choose several on the course's page, and can take it back. The statistics for
+  admins still count only what was really watched.
+- **Private chat** (Dashboard → Private chat): between a super admin and one admin at a time. Sending, sent, read and failed; online, last seen, typing;
+  delete for both; the super admin can lock a chat so that the admin only reads. Nobody else can read it, not even another super admin.
+- **Slides** (Dashboard → Home page slides, super admins): up to 10 pictures or GIFs at the top of the home page, each with an optional title, text,
+  link and button, and how the row behaves. Without a slide, nothing is shown.
+- **App settings → Features** (super admins): switches for new courses, new uploads, messages to many, support messages, activation requests, marking as
+  finished, device notifications and private chat. All start on. The server refuses what is off.
+- **App settings → Site icon** (super admins): one picture becomes the icon in tabs, at the top of the pages, in notifications and on the installed app.
+- **App notice:** a box decides whether it also goes out as a notification. The same text is sent once.
+- **Search:** the sheet can be pulled down to close, turns round in the middle of its movement, and typing is never held back by the results. The
+  line in the search button stands between the word and the key in Arabic too.
+
+No new environment setting and no migration.
+
+---
+
 # "What's new" for students, for admins, or both
 
 - **Dashboard → What's new** (super admins): for students and for admins separately, whether they see the window, and whether it also comes as a

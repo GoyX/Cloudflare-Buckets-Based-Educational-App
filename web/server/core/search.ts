@@ -1,4 +1,5 @@
 /** What the search on a student's device may know: only titles this student may see. */
+import { isDone } from "./activity";
 import type { IndexData } from "@/search/engine";
 import { normalise, split, stem } from "@/search/words";
 import { c } from "./db";
@@ -19,11 +20,11 @@ export const searchIndex = async (ctx: Ctx, known: string): Promise<IndexData | 
   const mine = courses.filter((x) => me?.courses.includes(String(x._id)));
   const [progress, files] = me && mine.length
     ? await Promise.all([
-        c("lectureprogresses").then((p) => p.find({ userId: me._id }, { projection: { lectureId: 1, doneAt: 1, completedAt: 1 } }).toArray()),
+        c("lectureprogresses").then((p) => p.find({ userId: me._id }, { projection: { lectureId: 1, doneAt: 1, completedAt: 1, reopenedAt: 1 } }).toArray()),
         c("coursedocuments").then((d) => d.find({ courseId: { $in: mine.map((x) => x._id) }, status: "ready", published: true }).sort({ courseId: 1, sortOrder: 1 }).limit(5000).toArray()),
       ])
     : [[], []];
-  const seen = new Map(progress.map((p) => [String(p.lectureId), p.doneAt || p.completedAt ? 2 : 1] as const));
+  const seen = new Map(progress.map((p) => [String(p.lectureId), isDone(p) ? 2 : 1] as const));
   const data: IndexData = { v: "", courses: [], chapters: [], lectures: [], files: [], ideas: [] };
   const chapterAt = new Map<string, number>();
   courses.forEach((course, i) => {

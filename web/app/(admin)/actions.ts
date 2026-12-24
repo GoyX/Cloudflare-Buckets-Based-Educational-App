@@ -6,6 +6,8 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import type { Did } from "@/server/core/admin/common";
 import type { CourseFields, Made, NewLecture } from "@/server/core/admin/courses";
+import { FEATURES } from "@/server/core/features";
+import type { saveSlides as saveSlidesCore } from "@/server/core/slides";
 import { get, words } from "@/server/page";
 import { adminText } from "@/text/admin";
 import { fill } from "@/text/fill";
@@ -20,7 +22,7 @@ const tell = async (did: Did): Promise<Outcome> => {
   return { ...(did.problems?.length ? { errors: did.problems.map(([key, values]) => fill(t[key], values ?? {})) } : {}), ...(did.note ? { note: t[did.note] } : {}) };
 };
 
-export async function setStatus(_: Outcome, form: FormData) { return tell(await get("setStatus", field(form, "action") === "clear", field(form, "level", 20), field(form, "message"))); }
+export async function setStatus(_: Outcome, form: FormData) { return tell(await get("setStatus", field(form, "action") === "clear", field(form, "level", 20), field(form, "message"), ticked(form, "notify"))); }
 export async function answerPayment(_: Outcome, form: FormData) { return tell(await get("answerPayment", field(form, "id", 40), field(form, "answer", 10) === "yes")); }
 
 export async function setCourse(_: Outcome, form: FormData) { return tell(await get("setCourse", field(form, "number", 12), field(form, "courseId", 40), field(form, "action", 10) === "add")); }
@@ -35,8 +37,14 @@ export async function removeAdmin(_: Outcome, form: FormData) { return tell(awai
 export async function block(_: Outcome, form: FormData) { return tell(await get("block", field(form, "type", 10), field(form, "value", 200), field(form, "reason", 400))); }
 export async function unblock(_: Outcome, form: FormData) { return tell(await get("unblock", field(form, "id", 40))); }
 export async function changeSettings(_: Outcome, form: FormData) {
-  return tell(await get("changeSettings", { signupsOpen: ticked(form, "signupsOpen"), coursesOpen: ticked(form, "coursesOpen"), uploadsOpen: ticked(form, "uploadsOpen"), oneDeviceLimit: ticked(form, "oneDeviceLimit"), coversOn: ticked(form, "coversOn"), creditText: field(form, "creditText", 200), creditUrl: field(form, "creditUrl", 300), supportTelegramUrl: field(form, "supportTelegramUrl", 300), fileTypes: form.getAll("fileTypes").map(String), maxUploadMb: field(form, "maxUploadMb", 10), loginMaxFailures: field(form, "loginMaxFailures", 10), loginLockMinutes: field(form, "loginLockMinutes", 10) }));
+  return tell(await get("changeSettings", { signupsOpen: ticked(form, "signupsOpen"), oneDeviceLimit: ticked(form, "oneDeviceLimit"), coversOn: ticked(form, "coversOn"), creditText: field(form, "creditText", 200), creditUrl: field(form, "creditUrl", 300), supportTelegramUrl: field(form, "supportTelegramUrl", 300), fileTypes: form.getAll("fileTypes").map(String), maxUploadMb: field(form, "maxUploadMb", 10), loginMaxFailures: field(form, "loginMaxFailures", 10), loginLockMinutes: field(form, "loginLockMinutes", 10) }));
 }
+/** Only what the form shows is sent; what is not ticked is off. */
+export async function changeFeatures(_: Outcome, form: FormData) { return tell(await get("changeFeatures", Object.fromEntries(FEATURES.map((name) => [name, ticked(form, name)])))); }
+export async function iconUpload(sizes: number[]): Promise<Outcome & { name?: string; files?: Place[] }> { const { files, name, ...did } = await get("iconUpload", sizes); return files ? { files, name } : tell(did); }
+export async function setIcon(name: string) { return tell(await get("setIcon", String(name))); }
+export async function slideUpload(type: string, size: number, still: { type: string; size: number } | null): Promise<Outcome & { files?: (Place & { name: string })[] }> { const { files, ...did } = await get("slideUpload", String(type), size, still); return files ? { files } : tell(did); }
+export async function saveSlides(wanted: Parameters<typeof saveSlidesCore>[1]) { return tell(await get("saveSlides", wanted)); }
 export async function changePrivacy(_: Outcome, form: FormData) { return tell(await get("changePrivacy", { ar: field(form, "privacyAr", 25_000), en: field(form, "privacyEn", 25_000) })); }
 /** Every control of the form by its name; what is allowed is decided by the core. */
 export async function changeMark(_: Outcome, form: FormData) { return tell(await get("changeMark", { ...Object.fromEntries(Object.keys(LOOK).map((name) => [name, field(form, name, 200)])), on: ticked(form, "on"), guard: ticked(form, "guard"), uneven: ticked(form, "uneven") })); }

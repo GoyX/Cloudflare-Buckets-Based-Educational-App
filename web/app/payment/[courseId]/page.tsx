@@ -30,7 +30,8 @@ export default async function Page({ params }: Props) {
             <li><div><strong>{p.activated}</strong><span className="muted">{p.activatedBody}</span></div></li>
           </ol>
           <a href={course.telegram} target="_blank" rel="noopener noreferrer" className="btn btn-telegram btn-block"><Icon name="send" />{p.telegram}</a>
-          {status !== "waiting" && <form action={iHavePaid} className="stack" style={{ gap: ".5rem" }}><input type="hidden" name="course" value={course.id} /><Send className="btn btn-quiet btn-block" icon="check">{p.paid}</Send><p className="hint" style={{ textAlign: "center" }}>{p.paidHint}</p></form>}
+          {!course.open && status !== "waiting" && <Notice>{p.off}</Notice>}
+          {course.open && status !== "waiting" && <form action={iHavePaid} className="stack" style={{ gap: ".5rem" }}><input type="hidden" name="course" value={course.id} /><Send className="btn btn-quiet btn-block" icon="check">{p.paid}</Send><p className="hint" style={{ textAlign: "center" }}>{p.paidHint}</p></form>}
         </section>
         <p style={{ textAlign: "center" }}><Go href={`/course/${course.id}`} className="link small">{p.back}</Go></p>
       </div>

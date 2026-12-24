@@ -33,8 +33,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
       {failed && <Notice kind="error">{t.say.unavailable}</Notice>}
       {settings ? (
         <div className="stack">
-          <PushPanel t={t.push} />
-          <PushKinds t={t.push} quiet={quiet!} action={savePush} />
+          {quiet!.open ? <><PushPanel t={t.push} /><PushKinds t={t.push} quiet={quiet!} action={savePush} /></> : <Notice>{t.push.closed}</Notice>}
           <section className="panel stack" aria-labelledby="theme">
             <div><h2 className="panel-title" id="theme">{a.theme}</h2><p className="muted small">{a.themeBody}</p></div>
             <form action={theme} className="cluster">

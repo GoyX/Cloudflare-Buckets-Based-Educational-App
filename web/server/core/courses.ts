@@ -6,6 +6,7 @@ import { evaluate } from "./files-policy";
 import { env } from "./env";
 import { background } from "./log";
 import { type Ctx, type Me, identify, must } from "./session";
+import { shownSlides } from "./slides";
 import { covers, markLook, notice, privacy, remembered, settings } from "./site";
 
 export interface Card { id: string; title: string; price: number; cover?: string | null; students: number; hours: number; lectures: number }
@@ -49,16 +50,18 @@ export const courses = async (ctx: Ctx) => {
 
 export const course = async (ctx: Ctx, id: string) => {
   if (!isId(id)) return null;
-  const [found, me, cover] = await Promise.all([outline(id), identify(ctx), covers()]);
+  const [found, me, cover, site] = await Promise.all([outline(id), identify(ctx), covers(), settings()]);
   if (!found) return null;
   const owned = !!me?.courses.includes(id);
+  // Progress, like the files, never hides the course.
+  const by = new Map(owned ? (await finishedIn(me!, found._id).catch(() => [])).map((p) => [String(p.lectureId), p]) : []);
   if (!me?.admin) background("courseViewed", () => activity.bump(me?._id ?? null, found._id, { courseViews: 1 }));
   // Files are for enrolled students only, and a problem with them never hides the course.
   const files = owned ? await visibleFiles(found, { videoId: null }).catch(() => []) : [];
-  const chapters = (found.chapters ?? []).map((ch) => ({ id: String(ch._id), title: ch.chapTitle, lectures: (ch.videos ?? []).map(lectureItem), files: files.filter((f) => same(f.file.chapterId, ch._id)).map((f) => f.item) }));
+  const chapters = (found.chapters ?? []).map((ch) => ({ id: String(ch._id), title: ch.chapTitle, lectures: (ch.videos ?? []).map((v) => ({ ...lectureItem(v), done: isDone(by.get(String(v._id))) })), files: files.filter((f) => same(f.file.chapterId, ch._id)).map((f) => f.item) }));
   return {
     id, title: found.title, description: found.description, price: found.price, cover: cover(found.thumbnail), students: found.students ?? 0, hours: found.hours ?? 0, language: found.lang ?? "",
-    learn: found.learnPoint ?? [], lectures: chapters.reduce((n, ch) => n + ch.lectures.length, 0), chapters, files: files.filter((f) => !f.file.chapterId).map((f) => f.item), owned, signedIn: !!me,
+    learn: found.learnPoint ?? [], lectures: chapters.reduce((n, ch) => n + ch.lectures.length, 0), chapters, files: files.filter((f) => !f.file.chapterId).map((f) => f.item), owned, marks: owned && site.finishOpen, signedIn: !!me,
   };
 };
 
@@ -68,7 +71,7 @@ export const payment = async (ctx: Ctx, id: string) => {
   if (!found) return null;
   if (me?.courses.includes(id)) return { redirect: `/watch/${id}` };
   const asked = me ? await (await c("paymentrequests")).findOne({ userId: me._id, courseId: found._id }) : null;
-  return { id, title: found.title, price: found.price, cover: cover(found.thumbnail), studentId: me?.userId ?? null, signedIn: !!me, telegram: site.supportTelegramUrl, request: asked ? { status: asked.status as "waiting" | "active" | "declined", at: asked.at.toISOString() } : null };
+  return { id, title: found.title, price: found.price, cover: cover(found.thumbnail), studentId: me?.userId ?? null, signedIn: !!me, telegram: site.supportTelegramUrl, open: site.paymentsOpen, request: asked ? { status: asked.status as "waiting" | "active" | "declined", at: asked.at.toISOString() } : null };
 };
 /** "I have paid": tells the team who is waiting. It opens nothing by itself. */
 export const requestActivation = async (ctx: Ctx, id: string) => {
@@ -76,6 +79,7 @@ export const requestActivation = async (ctx: Ctx, id: string) => {
   const found = isId(id) ? await outline(id) : null;
   if (!found) return { redirect: "/courses" };
   if (me.courses.includes(id)) return { redirect: `/watch/${id}` };
+  if (!(await settings()).paymentsOpen) return { redirect: `/payment/${id}` };
   const now = new Date();
   const requests = await c("paymentrequests");
   // Asking again while waiting changes nothing, so the place in the queue is kept.
@@ -86,7 +90,8 @@ export const requestActivation = async (ctx: Ctx, id: string) => {
 
 const PROGRESS = { projection: { b: 0 } } as const;
 type Row = Omit<Progress, "b">;
-const isDone = (p?: Row) => !!(p?.doneAt || p?.completedAt);
+const finishedIn = async (me: Me, courseId: Course["_id"]) => (await (await c("lectureprogresses")).find({ userId: me._id, courseId }, PROGRESS).toArray()) as Row[];
+const { isDone } = activity;
 const share = (p?: Row) => (isDone(p) ? 100 : p?.position && p.duration ? Math.min(99, Math.round((p.position / p.duration) * 100)) : 0);
 
 /** Where to go on: the lecture watched last if it is unfinished, else the first unfinished one after it, else any unfinished one. */
@@ -99,8 +104,8 @@ const goOn = <V extends { _id: unknown }>(lectures: V[], newestFirst: Row[]) => 
 
 /** Everything the home page shows a student: one look, one call. */
 export const home = async (ctx: Ctx) => {
-  const [me, cards, status, cover] = await Promise.all([identify(ctx), catalogue(), notice(), covers()]);
-  if (!me) return { status, cards, me: null };
+  const [me, cards, status, cover, slides, site] = await Promise.all([identify(ctx), catalogue(), notice(), covers(), shownSlides(ctx.lang), settings()]);
+  if (!me) return { status, slides, cards, me: null };
   background("present", () => activity.present(me));
   const [owned, progress, requests, recent] = await Promise.all([
     Promise.all(me.courses.map(outline)).then((all) => all.filter((x) => !!x)),
@@ -127,7 +132,7 @@ export const home = async (ctx: Ctx) => {
     ...reachable.filter((f) => f.createdAt.getTime() > since && !recent.some((r) => same(r.documentId, f._id))).map((f) => ({ kind: "file" as const, at: f.createdAt.getTime(), title: f.title, course: title(f.courseId), href: f.videoId ? `/watch/${f.courseId}/${f.videoId}#files` : `/course/${f.courseId}#files` })),
   ].sort((a, b) => b.at - a.at).slice(0, 5);
   const files3 = recent.flatMap((r) => { const f = reachable.find((x) => same(x._id, r.documentId)); return f ? [fileItem(f, null)] : []; }).slice(0, 3);
-  return { status, cards: cards.filter((card) => !me.courses.includes(card.id)), me: { name: me.userName, admin: me.admin }, mine, fresh, files: files3, waiting: requests.map((r) => ({ id: String(r.courseId), title: cards.find((x) => x.id === String(r.courseId))?.title ?? "" })).filter((r) => r.title) };
+  return { status, slides, push: site.pushOpen, cards: cards.filter((card) => !me.courses.includes(card.id)), me: { name: me.userName, admin: me.admin }, mine, fresh, files: files3, waiting: requests.map((r) => ({ id: String(r.courseId), title: cards.find((x) => x.id === String(r.courseId))?.title ?? "" })).filter((r) => r.title) };
 };
 
 const enrolledIn = async (ctx: Ctx, id: string) => {
@@ -155,15 +160,15 @@ export const lecture = async (ctx: Ctx, id: string, lectureId?: string) => {
   const at = all.findIndex(({ v }) => String(v._id) === next);
   const now = all[at];
   if (!now) return lectureId ? null : { empty: true as const, title: found.title, files: (await visibleFiles(found, { chapterId: null })).map((f) => f.item) };
-  const [look, row, files] = await Promise.all([
-    markLook(),
+  const [look, site, row, files] = await Promise.all([
+    markLook(), settings(),
     c("lectureprogresses").then((p) => p.findOne({ userId: me._id, lectureId: now.v._id }, PROGRESS)),
     visibleFiles(found, { $or: [{ videoId: now.v._id }, { chapterId: now.ch._id, videoId: null }, { chapterId: null }] }).catch(() => []),
   ]);
   const link = (i: number) => { const x = all[i]?.v; return x ? { id: String(x._id), title: x.title } : null; };
   return {
     empty: false as const, courseId: id, ...lectureItem(now.v), videoId: now.v.videoId, mark: env().video.mark && look.on ? { number: String(me.userId ?? me.id.slice(-6)), look } : null, guard: look.guard, chapter: now.ch.chapTitle, course: found.title, number: at + 1, total: all.length,
-    previous: at > 0 ? link(at - 1) : null, next: link(at + 1), position: isDone(row ?? undefined) && !row?.position ? 0 : (row?.position ?? 0), positionAt: row?.positionAt?.getTime() ?? 0,
+    done: isDone(row ?? undefined), marks: site.finishOpen, previous: at > 0 ? link(at - 1) : null, next: link(at + 1), position: isDone(row ?? undefined) && !row?.position ? 0 : (row?.position ?? 0), positionAt: row?.positionAt?.getTime() ?? 0,
     files: { lecture: files.filter((f) => f.file.videoId).map((f) => f.item), chapter: files.filter((f) => f.file.chapterId && !f.file.videoId).map((f) => f.item), course: files.filter((f) => !f.file.chapterId).map((f) => f.item) },
   };
 };
@@ -184,6 +189,26 @@ export const watchReport = async (ctx: Ctx, body: Record<string, unknown>): Prom
   const report = { userId: me._id, courseId: oid(courseId), lectureId: target._id, ranges: me.admin ? [] : ranges, duration: length, start: start === true, position: Number.isFinite(position) ? (position as number) : undefined, at: Number.isFinite(at) ? (at as number) : undefined, ended: ended === true };
   background("watched", () => activity.watched(report));
   return 204;
+};
+
+/**
+ * "Finished", set or taken back by the student. It moves the ticks and where the course goes on; what was really watched
+ * is counted apart (`completedAt`, `b`), so the statistics of the admins do not change by it.
+ */
+export const setFinished = async (ctx: Ctx, body: Record<string, unknown>): Promise<{ status: number; shares?: Record<string, number> }> => {
+  const me = await identify(ctx);
+  if (!me) return { status: 401 };
+  const { courseId, lectures, done } = body;
+  if (!isId(courseId) || typeof done !== "boolean" || !Array.isArray(lectures) || !lectures.length || lectures.length > 1000 || !lectures.every(isId)) return { status: 400 };
+  if (!me.courses.includes(courseId)) return { status: 403 };
+  if (!(await settings()).finishOpen) return { status: 409 };
+  const found = await outline(courseId);
+  const asked = new Set(lectures.map((id) => id.toLowerCase()));
+  const mine = found?.chapters.flatMap((ch) => ch.videos ?? []).filter((v) => asked.has(String(v._id))) ?? [];
+  if (!mine.length) return { status: 404 };
+  await activity.setFinished(me._id, oid(courseId), mine.map((v) => ({ id: v._id, duration: v.durationSeconds ?? 0 })), done);
+  const rows = (await (await c("lectureprogresses")).find({ userId: me._id, lectureId: { $in: mine.map((v) => v._id) } }, PROGRESS).toArray()) as Row[];
+  return { status: 200, shares: Object.fromEntries(mine.map((v) => [String(v._id), share(rows.find((p) => same(p.lectureId, v._id)))])) };
 };
 
 /**
@@ -221,7 +246,7 @@ export const importProgress = async (ctx: Ctx, found: Record<string, Record<stri
 
 export const profile = async (ctx: Ctx) => {
   const me: Me = await must(ctx);
-  const [cards, site, notes, user, rows] = await Promise.all([catalogue(), settings(), privacy(), c("users").then((u) => u.findOne({ _id: me._id }, { projection: { createdAt: 1 } })), c("lectureprogresses").then((p) => p.find({ userId: me._id, $or: [{ doneAt: { $exists: true } }, { completedAt: { $exists: true } }] }, { projection: { courseId: 1, lectureId: 1 } }).toArray())]);
+  const [cards, site, notes, user, rows] = await Promise.all([catalogue(), settings(), privacy(), c("users").then((u) => u.findOne({ _id: me._id }, { projection: { createdAt: 1 } })), c("lectureprogresses").then((p) => p.find({ userId: me._id, reopenedAt: { $exists: false }, $or: [{ doneAt: { $exists: true } }, { completedAt: { $exists: true } }] }, { projection: { courseId: 1, lectureId: 1 } }).toArray())]);
   const mine = cards.filter((card) => me.courses.includes(card.id)).map((card) => ({ id: card.id, title: card.title, cover: card.cover, total: card.lectures, done: Math.min(card.lectures, rows.filter((r) => same(r.courseId, card.id)).length) }));
   return { name: me.userName, email: me.email, userId: me.userId, admin: me.admin, superAdmin: me.superAdmin, since: user?.createdAt?.toISOString() ?? null, courses: mine, credit: site.creditUrl ? { text: site.creditText || new URL(site.creditUrl).host, url: site.creditUrl } : null, privacy: !!(notes.ar || notes.en) };
 };

@@ -4,12 +4,15 @@ import { adminDid } from "../activity";
 import { c, isDuplicate, isId, oid } from "../db";
 import { FILE_TYPES } from "../file-types";
 import { throttle } from "../limits";
+import { soon } from "../later";
 import { background, log } from "../log";
 import { mfaBegin, mfaFinish, mfaOff, mfaState } from "../mfa";
 import { type Ctx, forgetAllSessions, isSuper, mustAdmin, mustSuper, revokeAll } from "../session";
 import { env } from "../env";
 import { RULE_LIMITS, rulesOf } from "@/encoder/rules";
-import { type Settings, markLook, privacy, saveMarkLook, savePrivacy, saveSettings, saveVideoRules, settings, videoRules } from "../site";
+import { ICON_NAME, ICON_SIZES, type Place, isThere, newName, placeFor } from "../public-files";
+import { FEATURES, type Feature } from "../features";
+import { type Settings, markLook, privacy, saveIcon, saveMarkLook, savePrivacy, saveSettings, saveVideoRules, settings, siteIcon, videoRules } from "../site";
 import { LIMITS, TEXT_MAX, lookOf } from "@/mark/look";
 import { courseChanged } from "../courses";
 import { type Did, type Said, again, byNumber, no } from "./common";
@@ -45,6 +48,7 @@ export const removeAdmin = async (ctx: Ctx, number: string, password: string): P
   if (wrong) return wrong;
   await (await c("users")).updateOne({ _id: user._id }, { $set: { admin: false, sessionLimitExempt: false, updatedAt: new Date() }, $unset: { mfa: 1 } });
   await revokeAll(user._id);
+  await (await c("notifications")).deleteMany({ userId: user._id, kind: "chat" });
   await (await c("pushsubscriptions")).deleteMany({ userId: user._id });
   background("adminDid", () => adminDid(me, "admin_removed", { target: user.userName, targetId: user._id }));
   log.info("admin.admin_removed", { user: String(user._id), admin: me.id });
@@ -80,7 +84,7 @@ export const unblock = async (ctx: Ctx, id: string): Promise<Did> => {
 
 export const RANGES = { maxUploadMb: [1, 500], loginMaxFailures: [3, 50], loginLockMinutes: [1, 1440] } as const;
 const isTelegram = (value: string) => { if (value.length > 200 || !URL.canParse(value)) return false; const url = new URL(value); return url.protocol === "https:" && ["t.me", "telegram.me"].includes(url.hostname) && !url.username && !url.password; };
-export const settingsPage = async (ctx: Ctx) => { await mustSuper(ctx); return { values: await settings(), fileTypes: FILE_TYPES, privacy: await privacy(), mark: await markLook(), video: await videoRules() }; };
+export const settingsPage = async (ctx: Ctx) => { await mustSuper(ctx); return { values: await settings(), fileTypes: FILE_TYPES, privacy: await privacy(), mark: await markLook(), video: await videoRules(), icon: await siteIcon() }; };
 const isWeb = (value: string) => { if (value.length > 200 || !URL.canParse(value)) return false; const url = new URL(value); return url.protocol === "https:" && url.hostname.includes(".") && !url.username && !url.password; };
 export const PRIVACY_MAX = 20_000;
 export const changePrivacy = async (ctx: Ctx, wanted: { ar: string; en: string }): Promise<Did> => {
@@ -110,10 +114,10 @@ export const changeVideo = async (ctx: Ctx, wanted: Record<string, unknown>): Pr
   background("adminDid", () => adminDid(me, "settings_changed", { target: adminText("ar").settings.video.title }));
   return { note: "saved" };
 };
-export const changeSettings = async (ctx: Ctx, wanted: { signupsOpen: boolean; coursesOpen: boolean; uploadsOpen: boolean; oneDeviceLimit: boolean; coversOn: boolean; creditText: string; creditUrl: string; supportTelegramUrl: string; fileTypes: string[] } & Record<keyof typeof RANGES, string>): Promise<Did> => {
+export const changeSettings = async (ctx: Ctx, wanted: { signupsOpen: boolean; oneDeviceLimit: boolean; coversOn: boolean; creditText: string; creditUrl: string; supportTelegramUrl: string; fileTypes: string[] } & Record<keyof typeof RANGES, string>): Promise<Did> => {
   const me = await mustSuper(ctx);
-  const values: Settings = {
-    signupsOpen: wanted.signupsOpen === true, coursesOpen: wanted.coursesOpen === true, uploadsOpen: wanted.uploadsOpen === true, oneDeviceLimit: wanted.oneDeviceLimit === true, coversOn: wanted.coversOn === true, creditText: wanted.creditText.replace(/[\u0000-\u001f\u007f]/g, " ").trim(), creditUrl: wanted.creditUrl.trim(), supportTelegramUrl: wanted.supportTelegramUrl.trim(), disabledFileTypes: FILE_TYPES.filter((type) => !wanted.fileTypes.includes(type)),
+  const values: Omit<Settings, Feature> = {
+    signupsOpen: wanted.signupsOpen === true, oneDeviceLimit: wanted.oneDeviceLimit === true, coversOn: wanted.coversOn === true, creditText: wanted.creditText.replace(/[\u0000-\u001f\u007f]/g, " ").trim(), creditUrl: wanted.creditUrl.trim(), supportTelegramUrl: wanted.supportTelegramUrl.trim(), disabledFileTypes: FILE_TYPES.filter((type) => !wanted.fileTypes.includes(type)),
     maxUploadMb: Number(wanted.maxUploadMb), loginMaxFailures: Number(wanted.loginMaxFailures), loginLockMinutes: Number(wanted.loginLockMinutes),
   };
   const problems: Said[] = isTelegram(values.supportTelegramUrl) ? [] : [["telegramLink"]];
@@ -122,11 +126,40 @@ export const changeSettings = async (ctx: Ctx, wanted: { signupsOpen: boolean; c
   for (const [key, [min, max]] of Object.entries(RANGES) as [keyof typeof RANGES, readonly [number, number]][]) if (!Number.isInteger(values[key]) || values[key] < min || values[key] > max) problems.push([key, { min, max }]);
   if (problems.length) return { problems };
   const before = await settings();
-  const changed = (Object.keys(values) as (keyof Settings)[]).filter((key) => String(values[key]) !== String(before[key]));
+  const changed = (Object.keys(values) as (keyof typeof values)[]).filter((key) => String(values[key]) !== String(before[key]));
   await saveSettings(values);
   if (changed.includes("coversOn")) courseChanged("");
   if (changed.length) background("adminDid", () => adminDid(me, "settings_changed", { target: changed.map((key) => adminText("ar").settings.names[key]).join("، ") }));
   return { note: "saved" };
+};
+/** What the whole app offers right now. Every function that does one of these things looks here first. */
+export const changeFeatures = async (ctx: Ctx, wanted: Partial<Record<Feature, unknown>>): Promise<Did> => {
+  const me = await mustSuper(ctx);
+  const before = await settings();
+  const values = Object.fromEntries(FEATURES.map((name) => [name, wanted[name] === true])) as Record<Feature, boolean>;
+  const names = adminText("ar").settings.names;
+  const changed = FEATURES.filter((name) => values[name] !== before[name]);
+  await saveSettings(values);
+  if (changed.length) background("adminDid", () => adminDid(me, "settings_changed", { target: changed.map((name) => `${names[name]}: ${values[name] ? "✓" : "✗"}`).join("، ") }));
+  if (changed.includes("bulkMailOpen") && values.bulkMailOpen) soon(1000); // what waited goes on
+  return { note: "saved" };
+};
+
+const ICON_BYTES = 2 * 1024 * 1024;
+/** The browser makes the sizes; here each gets an address that takes exactly that file. */
+export const iconUpload = async (ctx: Ctx, sizes: unknown): Promise<Did & { name?: string; files?: Place[] }> => {
+  await mustSuper(ctx);
+  if (!Array.isArray(sizes) || sizes.length !== ICON_SIZES.length || sizes.some((n) => !Number.isInteger(n) || n < 1 || n > ICON_BYTES)) return no("iconFile");
+  const name = newName();
+  return { name, files: await Promise.all(ICON_SIZES.map((size, i) => placeFor("icon", `${name}-${size}.png`, "image/png", sizes[i]))) };
+};
+/** An empty name brings back the icon the app comes with. */
+export const setIcon = async (ctx: Ctx, name: string): Promise<Did> => {
+  const me = await mustSuper(ctx);
+  if (name && (!ICON_NAME.test(name) || (await Promise.all(ICON_SIZES.map((size) => isThere("icon", `${name}-${size}.png`)))).includes(false))) return no("iconFile");
+  await saveIcon(name || null);
+  background("adminDid", () => adminDid(me, "settings_changed", { target: adminText("ar").settings.icon.title }));
+  return { note: name ? "iconSaved" : "iconRemoved" };
 };
 
 export const twoStep = async (ctx: Ctx) => {

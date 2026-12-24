@@ -128,6 +128,10 @@ const seed = async ({ uri, put, video, now = Date.now() }) => {
     ticket(3, { sender: idOf("user-finished"), userId: 1044, userName: USERS.finished.userName, email: USERS.finished.email, status: "resolved", resolvedAt: at(DAY) }),
   ]);
   await db.collection("signins").insertMany([1, 3, 8].map((d) => ({ userId: idOf("user-student"), at: at(d * DAY), ip: "203.0.113.20", userAgent: "Mozilla/5.0 (Linux; Android 13)", __v: 0 })));
+  // A private chat between the super admin and the admin. (Only the new app knows these collections.)
+  const said = [["super", "السلام عليكم، هل اكتملت محاضرات الفصل الثاني؟"], ["admin", "وعليكم السلام. نعم، رُفعت كلها أمس."], ["super", "ممتاز، شكراً لك."], ["super", "راجع أيضاً ملفات الدورة: https://example.test/files"]];
+  await db.collection("chats").insertOne({ _id: idOf("chat"), superId: idOf("user-super"), adminId: idOf("user-admin"), rev: said.length, locked: false, last: { seq: said.length, side: "super", text: said.at(-1)[1], at: at(3_600_000) }, unread: { super: 0, admin: 1 }, read: { super: 2, admin: 3 }, createdAt: at(DAY), updatedAt: at(3_600_000) });
+  await db.collection("chatmessages").insertMany(said.map(([side, text], n) => ({ _id: idOf(`chat-${n}`), chatId: idOf("chat"), seq: n + 1, rev: n + 1, side, key: `seeded-message-000${n}`, text, at: at(n < 3 ? DAY - n * 60_000 : 3_600_000) })));
   await db.collection("adminactions").insertMany([["enrolled", "سارة أحمد"], ["file_published", "خطة الدورة"], ["settings_changed", ""]].map(([action, target], i) => ({ adminName: USERS.admin.userName, adminNumber: 1002, action, target, courseId: null, at: at((i + 1) * DAY), __v: 0 })));
   const design = (subject) => ({ lang: "ar", subject, teaser: "", theme: "light", colours: {}, blocks: [
     { kind: "heading", text: "مرحباً {name}", align: "start" }, { kind: "text", text: "أضفنا دورة جديدة. **التسجيل مفتوح** حتى نهاية الشهر.", align: "start", size: "normal" }, { kind: "list", text: "شرح مبسّط\nأمثلة محلولة", numbered: false },
