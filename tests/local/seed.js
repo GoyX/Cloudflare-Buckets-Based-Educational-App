@@ -129,6 +129,21 @@ const seed = async ({ uri, put, video, now = Date.now() }) => {
   ]);
   await db.collection("signins").insertMany([1, 3, 8].map((d) => ({ userId: idOf("user-student"), at: at(d * DAY), ip: "203.0.113.20", userAgent: "Mozilla/5.0 (Linux; Android 13)", __v: 0 })));
   await db.collection("adminactions").insertMany([["enrolled", "سارة أحمد"], ["file_published", "خطة الدورة"], ["settings_changed", ""]].map(([action, target], i) => ({ adminName: USERS.admin.userName, adminNumber: 1002, action, target, courseId: null, at: at((i + 1) * DAY), __v: 0 })));
+  const design = (subject) => ({ lang: "ar", subject, teaser: "", theme: "light", colours: {}, blocks: [
+    { kind: "heading", text: "مرحباً {name}", align: "start" }, { kind: "text", text: "أضفنا دورة جديدة. **التسجيل مفتوح** حتى نهاية الشهر.", align: "start", size: "normal" }, { kind: "list", text: "شرح مبسّط\nأمثلة محلولة", numbered: false },
+    { kind: "button", label: "مشاهدة الدورات", url: "https://example.test/courses", align: "start", wide: false },
+  ] });
+  const audience = { who: "filter", people: [], enrolment: "out", courses: [String(course.python._id)], lang: "any", joinedFrom: "", joinedTo: "", activity: "active", days: 30, waiting: false };
+  await db.collection("mailcampaigns").insertMany([
+    { _id: idOf("letter-draft"), design: design("دورة جديدة"), audience, status: "draft", by: USERS.super.userName, createdAt: at(DAY), updatedAt: at(DAY) },
+    { _id: idOf("letter-sent"), design: design("نتائج الفصل الأول"), audience, status: "done", by: USERS.super.userName, createdAt: at(4 * DAY), updatedAt: at(4 * DAY), startedAt: at(4 * DAY), finishedAt: at(4 * DAY), total: 2 },
+  ]);
+  const mail = (n, who, extra) => ({ _id: idOf(`mail-${n}`), kind: "verify", userId: idOf(`user-${who}`), to: USERS[who].email, domain: "example.test", via: "resend", status: "delivered", at: at(n * 5 * 60 * MINUTE), changedAt: at(n * 5 * 60 * MINUTE), ...extra });
+  await db.collection("mails").insertMany([
+    mail(1, "unverified", { status: "bounced", why: "refused", detail: "smtp; 550-5.7.1 Our system has detected that this message is likely unsolicited mail due to the very low reputation of the sending domain." }),
+    mail(2, "student", { kind: "reset" }), mail(3, "finished", { kind: "changed", status: "bounced", why: "full", detail: "452 4.2.2 The recipient's inbox is out of storage space." }),
+    mail(20, "student", { kind: "bulk", campaignId: idOf("letter-sent") }), mail(21, "fresh", { kind: "bulk", campaignId: idOf("letter-sent"), status: "sent" }),
+  ]);
   await connection.close();
 };
 

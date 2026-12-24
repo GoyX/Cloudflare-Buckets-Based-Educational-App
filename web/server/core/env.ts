@@ -23,8 +23,12 @@ const read = () => {
     backups: text("BACKUPS_ENABLED") !== "false",
     telegramUrl: text("TELEGRAM_URL") || text("SUPPORT_TELEGRAM_URL", "https://t.me/"),
     supportNotify: list("SUPPORT_NOTIFY_EMAIL"),
-    mail: { key: text("RESEND_API_KEY"), from: text("MAIL_FROM", "OHS Academy <onboarding@resend.dev>"), url: text("RESEND_BASE_URL", "https://api.resend.com") },
-    /** A Gmail account that sends instead of Resend, with an "app password". Google refuses mail from domains it does not trust yet. */
+    mail: { key: text("RESEND_API_KEY"), from: text("MAIL_FROM", "OHS Academy <onboarding@resend.dev>"), url: text("RESEND_BASE_URL", "https://api.resend.com"),
+      /** Signs what Resend tells us about a message ("whsec_…"). Without it the app asks Resend itself, a little later. */
+      hookSecret: text("RESEND_WEBHOOK_SECRET"),
+      /** Messages to many people can leave from an address of their own, so that they never harm the one for passwords. */
+      bulkFrom: text("MAIL_BULK_FROM") },
+    /** A Gmail account that sends what Resend could not deliver, with an "app password". Google refuses mail from domains it does not trust. */
     gmail: { user: text("GMAIL_USER"), password: text("GMAIL_APP_PASSWORD").replace(/\s/g, ""), host: text("GMAIL_HOST", "smtp.gmail.com"), port: int("GMAIL_PORT", 465) },
     /** Cloudflare Turnstile: keeps programs from signing up with strangers' addresses. Off without its two keys. */
     turnstile: { siteKey: text("TURNSTILE_SITE_KEY"), secret: text("TURNSTILE_SECRET"), url: text("TURNSTILE_URL", "https://challenges.cloudflare.com/turnstile/v0/siteverify") },

@@ -85,6 +85,10 @@
     --img-outline: oklch(1 0 0 / 0.1);
   }
 }
+/* Someone can choose either one for good, in the settings. */
+:root[data-mode="ward"] { color-scheme: light; }
+:root[data-mode="theatre"] { color-scheme: dark; }
+:root[data-mode="theatre"],
 body[data-mode="theatre"] {
   --bg: #050b12;
   --surface: #0c1622;
@@ -1640,11 +1644,12 @@ main {
 .av-4 { --av-h: 345; }
 .av-5 { --av-h: 85; }
 @media (prefers-color-scheme: dark) {
-  .avatar {
+  :root:not([data-mode="ward"]) .avatar {
     background: oklch(0.32 0.07 var(--av-h));
     color: oklch(0.9 0.07 var(--av-h));
   }
 }
+:root[data-mode="theatre"] .avatar,
 body[data-mode="theatre"] .avatar {
   background: oklch(0.32 0.07 var(--av-h));
   color: oklch(0.9 0.07 var(--av-h));

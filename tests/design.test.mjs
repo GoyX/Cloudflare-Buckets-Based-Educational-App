@@ -46,6 +46,15 @@ test("no component brings its own colours, fonts, radii or shadows", () => {
   }
   assert.deepEqual(wrong, []);
 });
+test("messages to many start from the app's own colours", () => {
+  const css = bare(read("web/ui/styles/ohs.css"));
+  const block = (start) => tokens(css.slice(css.indexOf(start)).match(/\{([^{}]*)\}/)[0]);
+  const [light, dark] = [block(":root {"), { ...block(":root {"), ...block('body[data-mode="theatre"] {') }];
+  const code = read("web/server/core/mail-design.ts");
+  const of = (theme) => Object.fromEntries([...new RegExp(`\\b${theme}: \\{([^}]*)\\}`).exec(code)[1].matchAll(/(\w+): "(#[0-9a-f]{6})"/g)].map(([, name, value]) => [name, value]));
+  const wanted = (t) => ({ back: t["--bg"], card: t["--surface"], ink: t["--ink"], soft: t["--ink-2"], link: t["--brand-text"], button: t["--brand"], onButton: t["--brand-ink"] });
+  assert.deepEqual([of("light"), of("dark")], [wanted(light), wanted(dark)]);
+});
 test("fonts are the two of the brand and nothing is loaded from elsewhere", () => {
   const css = read("web/ui/styles/ohs.css") + files("web/app", /\.css$/).map(read).join("");
   assert.deepEqual([...new Set([...bare(css).matchAll(/@font-face\s*\{[^}]*font-family:\s*["']?([^"';]+)/g)].map(([, name]) => name.trim()))].filter((name) => !/^(Readex Pro|IBM Plex Sans Arabic)( Fallback)?$/.test(name)), []);

@@ -55,6 +55,10 @@ const added = [
   ["admin-words", "admin", "/admin/words"],
   ["admin-two-step", "admin", "/admin/two-step"],
   ["super-news", "super", "/admin/news"],
+  ["super-mail", "super", "/admin/mail"],
+  ["super-letters", "super", "/admin/mail/write"],
+  ["super-letter", "super", `/admin/mail/write/${idOf("letter-draft")}`],
+  ["super-letter-sent", "super", `/admin/mail/write/${idOf("letter-sent")}`],
   // Windows and lists, which are there only once they are opened.
   ["student-search-sheet", "student", "/courses", async (page) => { await page.waitForLoadState("networkidle"); await page.locator('a[data-stays]:visible').first().click(); await page.fill("#find", "محاسبة"); await page.locator(".finder a").first().waitFor(); }],
   ["admin-actions", "admin", `/manage/${accounting}`, async (page) => { await page.waitForLoadState("networkidle"); await page.locator("#content .menu-button").first().click(); await page.locator(".menu:popover-open").waitFor(); }],

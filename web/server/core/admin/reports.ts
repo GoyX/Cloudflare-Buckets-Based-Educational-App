@@ -212,7 +212,7 @@ export const exportStudent = async (ctx: Ctx, number: string) => {
   const user = await byNumber(number);
   if (!user) return null;
   background("adminDid", () => adminDid(me, "data_exported", { target: user.userName, targetId: user._id }));
-  return { exportedAt: new Date().toISOString(), ...(await recordOf(user)) };
+  return { exportedAt: new Date().toISOString(), ...(await recordOf(user)), mails: (await (await c("mails")).find({ userId: user._id }).sort({ at: -1 }).limit(500).toArray()).map((m) => ({ kind: m.kind, to: m.to, status: m.status, at: m.at.toISOString() })), noNewsByMail: !!user.noMail };
 };
 
 export const history = async (ctx: Ctx, typed: string, actions: string[], page: unknown) => {

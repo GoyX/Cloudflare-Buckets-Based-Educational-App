@@ -269,6 +269,57 @@ test("the window about what is new: published with a picture, shown once, and cl
   await page.context().close();
 });
 
+test("a message to many: written from parts, with a picture, in its own colours, tried out, and sent to one person", async () => {
+  const page = await open("super");
+  await at(page, "/");
+  await page.goto(`${base}/admin/mail/write/new`, { waitUntil: "networkidle" });
+  const add = (kind) => page.getByRole("group", { name: "إضافة", exact: true }).getByRole("button", { name: kind, exact: true }).click();
+  const part = (n) => page.locator(".mail-part").nth(n);
+  await page.fill('[name="subject"]', "خبر للطالب {name}");
+  await add("عنوان");
+  await part(0).locator("input.input").fill("دورة جديدة");
+  await add("نص");
+  await part(1).locator("textarea").fill("أهلاً **{name}**\nانظر [الدورات](https://example.test/courses)");
+  await add("صورة أو GIF");
+  const gif = Buffer.from("R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs=", "base64");
+  await part(2).locator('input[type="file"]').setInputFiles(attach("متحركة.gif", gif, "image/gif"));
+  await part(2).locator("img").waitFor();
+  await add("زر");
+  await part(3).locator("input.input").first().fill("افتح الدورات");
+  await page.getByRole("button", { name: "تجربة على بريدي" }).click();
+  await page.locator(".form [role=alert]", { hasText: "رابط" }).waitFor(); // the button leads nowhere yet
+  await part(3).locator("input.input").nth(1).fill("https://example.test/courses");
+  await part(3).getByRole("button", { name: "نقل إلى الأعلى" }).click();
+  const look = page.frameLocator("iframe.mail-look");
+  await look.locator("a", { hasText: "افتح الدورات" }).waitFor();
+  assert.equal(await look.locator("strong", { hasText: "أحمد" }).count(), 1);
+  assert.equal(await look.locator("img").evaluate((img) => img.complete && img.naturalWidth), 1);
+  await page.locator("label", { hasText: /^داكن$/ }).click();
+  await page.locator('input[type="color"]').nth(5).fill("#aa3300");
+  await eventually(() => look.locator("a", { hasText: "افتح الدورات" }).evaluate((a) => a.style.background.includes("170, 51, 0")));
+  await page.getByRole("button", { name: "تجربة على بريدي" }).click();
+  const test1 = await eventually(() => world.mail.messages.find((m) => m.to[0] === USERS.super.email && m.html?.includes("#aa3300")));
+  assert.ok(test1, "the test message");
+  const picture = /src="([^"]+\/mail\/[0-9a-f]{32}\.gif)"/.exec(test1.html)[1];
+  const served = await fetch(picture);
+  assert.equal(served.headers.get("content-type"), "image/gif");
+  assert.deepEqual(Buffer.from(await served.arrayBuffer()), gif); // a GIF goes on moving: it is not drawn anew
+  await page.getByRole("button", { name: "حفظ المسودة" }).click();
+  await at(page, /^\/admin\/mail\/write\/[0-9a-f]{24}$/);
+  await page.locator("label", { hasText: "أشخاص محددون" }).click();
+  await page.locator('input[type="search"]').fill(USERS.student.email);
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: `إضافة ${USERS.student.userName}` }).click();
+  await page.getByRole("button", { name: "كم شخصاً؟" }).click();
+  await page.getByText("تصل إلى 1.").waitFor();
+  await page.getByRole("button", { name: "إرسال", exact: true }).click();
+  await page.locator(".window-ask[open] button", { hasText: "إرسال" }).click();
+  const got = await eventually(() => world.mail.messages.find((m) => m.to[0] === USERS.student.email && m.subject.startsWith("خبر")));
+  assert.equal(got?.subject, `خبر للطالب ${USERS.student.userName}`);
+  await page.locator("#progress").waitFor();
+  assert.equal(await db.collection("mails").countDocuments({ kind: "bulk", providerId: { $exists: true } }), 1);
+  await page.context().close();
+});
 test("the dashboard is one step away: under the profile tab for admins, and only for them", async () => {
   const page = await open("admin");
   await at(page, "/");

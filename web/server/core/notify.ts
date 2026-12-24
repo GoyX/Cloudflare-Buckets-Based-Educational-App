@@ -6,6 +6,7 @@ import { text } from "@/text";
 import { count, fill } from "@/text/fill";
 import { type FileRecord, type Notice, type ObjectId, c, isDuplicate, isId, oid, same } from "./db";
 import { evaluate } from "./files-policy";
+import { soon } from "./later";
 import { background, log } from "./log";
 import { areKeys, isPushService, sendAll } from "./push";
 import { type Ctx, type Me, must } from "./session";
@@ -116,9 +117,6 @@ export const announceFiles = async (quietMs = QUIET_MS) => {
   }
   return busy;
 };
-/** The host decides how "a little later" works: a timer on Node, an alarm on Workers. */
-let soon: (ms: number) => void = () => {};
-export const onSoon = (fn: typeof soon) => { soon = fn; };
 export const filesChanged = () => soon(QUIET_MS + 1000);
 
 export const lectureAdded = async (me: Me, course: { _id: ObjectId; title: string }, lecture: { _id: ObjectId; title: string }) =>

@@ -7,7 +7,11 @@ import { type Ctx, mustAdmin, mustSuper } from "../session";
 import { byNumber } from "./common";
 
 export const adminDoor = async (ctx: Ctx, path: string): Promise<boolean> => {
-  if (/^\/admin\/(admins|settings|news|security|diagnostics)(\/|$)/.test(path)) { await mustSuper(ctx); return true; }
+  if (/^\/admin\/(admins|settings|news|mail|security|diagnostics)(\/|$)/.test(path)) {
+    await mustSuper(ctx);
+    const [, , , , campaign] = path.split("/");
+    return !path.startsWith("/admin/mail/write/") || campaign === "new" || (isId(campaign) && !!(await (await c("mailcampaigns")).findOne({ _id: oid(campaign) }, { projection: { _id: 1 } })));
+  }
   await mustAdmin(ctx);
   const [, area = "", section = "", kind = "", id = "", , lecture] = path.split("/");
   if (area === "manage") return isId(section) && !!(await (await c("courses")).findOne({ _id: oid(section) }, { projection: { _id: 1 } }));

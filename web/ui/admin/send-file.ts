@@ -10,7 +10,7 @@ export const putFile = (to: { url: string; headers: Record<string, string> }, bo
 });
 type Drawable = HTMLImageElement | HTMLVideoElement | ImageBitmap;
 /** At most `max` wide, and cut to `ratio` around the middle when one is given. WebP, or JPEG where the browser cannot write WebP (Safari). */
-export const picture = async (from: Drawable, width: number, height: number, max: number, ratio?: number): Promise<Blob> => {
+export const picture = async (from: Drawable, width: number, height: number, max: number, ratio?: number, types = ["image/webp", "image/jpeg"]): Promise<Blob> => {
   const wide = ratio ? Math.min(width, height * ratio) : width;
   const high = ratio ? wide / ratio : height;
   const scale = Math.min(1, max / wide);
@@ -19,10 +19,8 @@ export const picture = async (from: Drawable, width: number, height: number, max
   canvas.height = Math.max(1, Math.round(high * scale));
   canvas.getContext("2d")!.drawImage(from, (width - wide) / 2, (height - high) / 2, wide, high, 0, 0, canvas.width, canvas.height);
   const make = (type: string) => new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.82));
-  const webp = await make("image/webp");
-  const done = webp?.type === "image/webp" ? webp : await make("image/jpeg");
-  if (!done) throw new Error("no picture");
-  return done;
+  for (const type of types) { const done = await make(type); if (done?.type === type) return done; }
+  throw new Error("no picture");
 };
 export const openImage = (file: Blob) => new Promise<HTMLImageElement>((resolve, reject) => {
   const image = new Image();

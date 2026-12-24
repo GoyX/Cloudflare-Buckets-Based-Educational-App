@@ -5,7 +5,7 @@ import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import type { ReactNode } from "react";
 import { env } from "@/server/core/env";
-import { looks, words } from "@/server/page";
+import { look, looks, words } from "@/server/page";
 import { direction } from "@/text";
 import { Questions } from "@/ui/dialog";
 import { DownloadsPanel } from "@/ui/downloads-panel";
@@ -23,13 +23,22 @@ export const generateMetadata = async (): Promise<Metadata> => {
     appleWebApp: { title: "OHS", capable: true, statusBarStyle: "default" },
   };
 };
-export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", interactiveWidget: "resizes-content", colorScheme: "light dark", themeColor: [{ media: "(prefers-color-scheme: light)", color: "#e9eef2" }, { media: "(prefers-color-scheme: dark)", color: "#050b12" }] };
+const [LIGHT, DARK] = ["#e9eef2", "#050b12"];
+export const generateViewport = async (): Promise<Viewport> => {
+  const chosen = await look();
+  return {
+    width: "device-width", initialScale: 1, viewportFit: "cover", interactiveWidget: "resizes-content",
+    ...(chosen === "device" ? { colorScheme: "light dark", themeColor: [{ media: "(prefers-color-scheme: light)", color: LIGHT }, { media: "(prefers-color-scheme: dark)", color: DARK }] } : { colorScheme: chosen, themeColor: chosen === "light" ? LIGHT : DARK }),
+  };
+};
+/** The names the design has for its two lights: the bright ward and the darkened theatre. */
+const LIGHTS = { light: "ward", dark: "theatre", device: undefined } as const;
 
 export default async function Layout({ children }: { children: ReactNode }) {
-  const [{ lang, t }, { signedIn, admin }, head] = await Promise.all([words(), looks(), headers()]);
+  const [{ lang, t }, { signedIn, admin }, head, chosen] = await Promise.all([words(), looks(), headers(), look()]);
   const watching = (head.get("x-ohs-path") ?? "").startsWith("/watch/");
   return (
-    <html lang={lang} dir={direction(lang)}>
+    <html lang={lang} dir={direction(lang)} data-mode={LIGHTS[chosen]}>
       <head>
         <link rel="preload" href="/fonts/v2/ibm-plex-sans-arabic-arabic-400-normal.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
         <link rel="preload" href={SPRITE} as="image" type="image/svg+xml" />

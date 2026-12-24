@@ -1,3 +1,21 @@
+# Mail that arrives, messages to many, light and dark
+
+**Why mail did not arrive:** programs signed up with strangers' addresses, which ruined the domain's reputation; Gmail turns its mail away.
+Resend accepted every message, so the app believed all was well. See "E-mails do not arrive" in `docs/runbooks.md`.
+
+- Resend is the main way. What is turned away goes again, with a new link, through a Gmail account if one is set.
+- **Mail** (`/admin/mail`, super admins only): what did not arrive and why, confirm by hand, send again, bring in earlier messages.
+- **Messages to many** (`/admin/mail/write`, super admins only): headings, text, pictures and GIFs, buttons, lists, own colours; to everyone, chosen
+  people, or by course, language, joining date, activity or waiting payment. It sends in small groups, at most 60 a day unless changed,
+  pauses by itself when more than one in five is turned away, and every message has a link to unsubscribe.
+- **Appearance** in the settings: as the device, light or dark, on this device. The colours are the same as before.
+- Sign-up notices common slips such as `gamil.com`.
+
+New settings, all optional: `RESEND_WEBHOOK_SECRET`, `MAIL_BULK_FROM`. New collections `mails` and `mailcampaigns`, one new field on users; no
+migration, no new dependency.
+
+---
+
 # Super admins and settings
 
 **Set `SUPER_ADMIN_EMAILS` on the server** (the e-mail of your verified account; comma separated for more than one),

@@ -20,8 +20,14 @@ the settings into `wrangler.jsonc`: never do that, the file is public. `keep_var
 Not needed any more: `SESSION_SECRET`, `CLEANUP_UNVERIFIED`, `TRUST_PROXY`, `PORT`, `NODE_ENV`.
 
 `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET` (Cloudflare → Turnstile) keep programs from signing up. Without both the check is off.
-`GMAIL_USER` and `GMAIL_APP_PASSWORD` (a Google account with two-step sign-in, then "App passwords") send all e-mail through that account;
-if it fails or its limit of about 500 a day is reached, Resend sends instead.
+Resend sends all e-mail. `GMAIL_USER` and `GMAIL_APP_PASSWORD` (a Google account with two-step sign-in, then "App passwords") are the second way:
+a link that was turned away is made again and sent through that account, and while a domain such as gmail.com refuses ours the account goes
+first; Resend is tried again every six hours. Messages to many never use it.
+`RESEND_WEBHOOK_SECRET` (Resend → Webhooks → `<BASE_URL>/webhooks/resend`, all `email.` events except opened and clicked, then "Signing secret")
+tells the app within seconds that a message was turned away. Without it the app asks after half a minute, which needs a `RESEND_API_KEY` with full
+access: a key that may only send cannot ask, and then every message stays "on the way".
+`MAIL_BULK_FROM` is the sender of messages to many. An address on its own subdomain, verified in Resend, keeps their reputation apart
+from the mail with links. Without it `MAIL_FROM` is used.
 
 Optional: `TELEGRAM_URL`, `SUPPORT_NOTIFY_EMAIL`, `R2_DOCUMENTS_BUCKET`, `R2_PUBLIC_BASE_URL`, `VAPID_*`, `BACKUPS_ENABLED=false`, `LOG_LEVEL`,
 `SW_PUSH_ONLY=1` (switches the offline page and preloading off in every browser; notifications go on),

@@ -5,6 +5,8 @@ import { c } from "./db";
 import { env } from "./env";
 import { forget, turn } from "./limits";
 import { log } from "./log";
+import { checkMails } from "./mail-watch";
+import { sendCampaigns } from "./campaigns";
 import { cleanNews } from "./news";
 import { announceFiles } from "./notify";
 
@@ -22,5 +24,8 @@ export const housekeeping = async () => {
     await cleanNews().catch((err) => log.warn("news.clean_failed", { err }));
     await cleanFiles().catch((err) => log.warn("files.clean_failed", { err }));
   }
+  // Mail that is on its way, and the next few of a message to many. Both ask for their own next round.
+  await checkMails().catch((err) => log.warn("mail.check_failed", { err }));
+  await sendCampaigns().catch((err) => log.warn("mail.campaign_failed", { err }));
   return announceFiles();
 };

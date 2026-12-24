@@ -38,14 +38,22 @@ export const closeDb = async () => { await client?.close(); opening = null; };
 export interface Lecture { _id: ObjectId; title: string; videoId: string; durationSeconds?: number; keyHex: string; documentsLocked?: boolean; qualities: { label: string; bandwidth: number; playlist: string; resolution?: string }[] }
 export interface Chapter { _id: ObjectId; chapTitle: string; videos: Lecture[]; documentsLocked?: boolean }
 export interface Course { _id: ObjectId; title: string; description: string; price: number; learnPoint?: string[]; thumbnail?: string; students?: number; lang: string; hours: number; lecturesNumber?: number; chapters: Chapter[]; documentsLocked?: boolean; concepts?: Record<string, string[]>; createdAt: Date; updatedAt: Date; __v?: number }
-export interface User { _id: ObjectId; userName: string; email: string; password: string; courses: ObjectId[]; verified: boolean; userId?: number; deactivatedAt?: Date | null; admin?: boolean; sessionLimitExempt?: boolean; lang?: string; newsSeen?: string; quiet?: { categories?: string[]; from?: number; to?: number }; mfa?: { secret: string; on: boolean; codes: string[]; lastStep?: number }; createdAt: Date; updatedAt: Date; __v?: number }
+export interface User { _id: ObjectId; userName: string; email: string; password: string; courses: ObjectId[]; verified: boolean; userId?: number; deactivatedAt?: Date | null; admin?: boolean; sessionLimitExempt?: boolean; lang?: string; newsSeen?: string; quiet?: { categories?: string[]; from?: number; to?: number }; noMail?: boolean; mfa?: { secret: string; on: boolean; codes: string[]; lastStep?: number }; createdAt: Date; updatedAt: Date; __v?: number }
 export interface Session { sessionId: string; ip?: string; deviceId?: string; userAgent?: string; createdAt: Date; lastSeenAt: Date; mfaAt?: Date }
 export interface SessionGroup { _id: ObjectId; userId: ObjectId; sessions: Session[] }
 export interface Progress { _id: ObjectId; userId: ObjectId; courseId: ObjectId; lectureId: ObjectId; views?: number; watchSeconds?: number; duration?: number; b?: Record<string, number>; firstAt?: Date; lastAt?: Date; completedAt?: Date; doneAt?: Date; position?: number; positionAt?: Date }
 export interface FileRecord { _id: ObjectId; courseId: ObjectId; chapterId: ObjectId | null; videoId: ObjectId | null; title: string; description?: string; originalName?: string; ext: string; mimeType: string; size: number; checksum?: string; objectKey: string; stagingKey?: string; status: "pending" | "processing" | "ready" | "deleting"; published?: boolean; locked?: boolean; sortOrder?: number; slot?: number; revision?: number; scan?: string; announce?: "new" | "updated"; uploadedBy?: ObjectId; replaces?: ObjectId | null; replacesRevision?: number; createdAt: Date; updatedAt: Date; __v?: number }
 export interface Notice { _id: ObjectId; userId: ObjectId; kind: "files" | "lecture" | "status" | "support" | "payment"; groupKey: string; courseId: ObjectId | null; subject: string; detail: string; url: string; count: number; updated?: boolean; unread: boolean; readAt?: Date; at: Date; expiresAt: Date; createdAt: Date; updatedAt: Date }
 
+/** One message to one address and what became of it. The text itself is never kept: it holds links that open an account. */
+export type MailKind = "verify" | "reset" | "changed" | "support" | "bulk" | "test" | "other";
+export type MailStatus = "queued" | "sending" | "sent" | "delayed" | "delivered" | "failed" | "suppressed" | "bounced" | "complained" | "skipped";
+/** Why it did not arrive: the domain is refused, no such address, the box is full, the provider holds the address back, it never left, somebody called it spam, or nobody said. */
+export type MailWhy = "refused" | "noAddress" | "full" | "suppressed" | "notSent" | "spam" | "unknown";
+export interface MailRow { _id: ObjectId; kind: MailKind; userId: ObjectId | null; to: string; domain: string; status: MailStatus; via?: "resend" | "gmail"; providerId?: string; why?: MailWhy; detail?: string; at: Date; changedAt: Date; sentAt?: Date; checkAt?: Date | null; checks?: number; again?: boolean; campaignId?: ObjectId; batch?: string }
+
 interface Collections {
+  mails: MailRow;
   users: User; courses: Course; sessiongroups: SessionGroup; lectureprogresses: Progress; coursedocuments: FileRecord; notifications: Notice;
 }
 type Known = keyof Collections;
@@ -88,6 +96,11 @@ const INDEXES: Record<string, IndexDescription[]> = {
   pushsubscriptions: [{ key: { endpoint: 1 }, unique: true }, { key: { userId: 1 } }, { key: { sessionId: 1 } }],
   ratelimits: [{ key: { until: 1 }, expireAfterSeconds: 0 }],
   paymentrequests: [{ key: { status: 1, at: 1 } }, { key: { userId: 1, courseId: 1 }, unique: true }],
+  mails: [
+    { key: { at: -1 } }, { key: { at: 1 }, name: "forget", expireAfterSeconds: 180 * DAY }, { key: { to: 1, at: -1 } }, { key: { userId: 1 } }, { key: { status: 1, at: -1 } }, { key: { domain: 1, at: -1 } },
+    { key: { providerId: 1 }, sparse: true }, { key: { checkAt: 1 }, sparse: true }, { key: { campaignId: 1, userId: 1 }, unique: true, partialFilterExpression: { campaignId: { $exists: true } } },
+  ],
+  mailcampaigns: [{ key: { createdAt: -1 } }, { key: { status: 1 } }],
   searchmisses: [{ key: { lastAt: 1 }, expireAfterSeconds: 90 * DAY }],
 };
 const ensureIndexes = (database: Db) => Promise.all(Object.entries(INDEXES).map(([name, all]) => database.collection(name).createIndexes(all).catch((err) => log.warn("db.indexes_failed", { collection: name, err }))));
