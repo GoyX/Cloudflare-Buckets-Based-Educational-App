@@ -10,7 +10,7 @@ mostly on phones with slow connections. Being correct matters more than being qu
 The visual identity does not change. No new colours, fonts, radii, shadows, gradients, blur, illustrations or library
 styles. `web/ui/styles/ohs.css` holds the tokens; everything else uses only them, and `tests/design.test.mjs` fails
 otherwise. A clash between the look and accessibility is solved with existing tokens, or shown to the owner first.
-No landing page, hero or marketing copy on the home page.
+No landing page, hero or marketing copy on the home page. (The slides at its top are the owner's own wish and content: without one, nothing is drawn.)
 
 ## Never
 - Move, rename, copy or re-encode stored videos and files, or change their object names.

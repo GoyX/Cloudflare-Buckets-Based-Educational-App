@@ -10,9 +10,10 @@ import { watching } from "./watching";
 
 interface List { id: string; title: string; chapters: { id: string; title: string; lectures: (LectureItem & { share: number })[] }[] }
 export function LectureList({ list, t }: { list: List; t: { content: string; progress: string; chapter: string; done: string; lectures: Forms } }) {
-  const { now, shares } = useSyncExternalStore(watching.subscribe, watching.get, watching.atStart);
+  const live = useSyncExternalStore(watching.subscribe, watching.get, watching.atStart);
+  const { now } = live;
   const [touched, setTouched] = useState<Record<string, boolean>>({});
-  const shareOf = (x: { id: string; share: number }) => Math.max(x.share, shares[x.id] ?? 0);
+  const shareOf = (x: { id: string; share: number }) => watching.shareOf(live, x);
   const all = list.chapters.flatMap((c) => c.lectures);
   const label = fill(t.progress, { done: all.filter((x) => shareOf(x) >= 100).length, total: all.length });
   return (

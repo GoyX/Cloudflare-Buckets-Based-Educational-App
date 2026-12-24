@@ -6,15 +6,19 @@ import { load } from "./load";
 import { fill } from "@/text/fill";
 import { CourseCard, time } from "@/ui/course-parts";
 import { Go } from "@/ui/go";
+import { Hello } from "@/ui/hello";
 import { Icon } from "@/ui/icon";
 import { InstallTip } from "@/ui/install-tip";
 import { Cover, Empty, FileList, Notice, Ring, Stitch } from "@/ui/parts";
 import { PushOffer } from "@/ui/push";
+import { Slides } from "@/ui/slides";
 
 export const metadata: Metadata = { title: { absolute: "OHS Academy" }, alternates: { canonical: "/" }, robots: { index: true, follow: true } };
 const Section = ({ id, title, more, children }: { id: string; title: string; more?: ReactNode; children: ReactNode }) => (
   <section aria-labelledby={id}><div className="between"><h2 className="section-title" id={id}>{title}</h2>{more}</div>{children}</section>
 );
+/** The server does not know the reader's clock; this is right for most, and the page puts it right for everybody else. */
+const baghdadNow = () => { const at = Date.now() + 3 * 3_600_000; return { day: Math.floor(at / 86_400_000), hour: new Date(at).getUTCHours() }; };
 export default async function Page() {
   const [home, { t }] = await Promise.all([load(), words()]);
   const h = t.home;
@@ -25,11 +29,13 @@ export default async function Page() {
       <div className="grow"><strong>{h.status[status.level as keyof typeof h.status] ?? h.status.info}</strong><p>{status.message}</p></div>
     </section>
   );
+  const slides = home.slides && <Slides {...home.slides} t={h.slides} />;
   const catalogue = (title: string) => cards.length > 0 ? <Section id="cards" title={title}><ul className="grid">{cards.map((card, i) => <li key={card.id}><CourseCard card={card} t={t} first={i < 2} /></li>)}</ul></Section> : null;
 
   if (!home.me) return (
     <main id="main" className="wrap desk">
       {announcement}
+      {slides}
       <section className="panel" aria-label={h.guest}>
         <div className="between" style={{ flexWrap: "wrap" }}>
           <div><h1 className="panel-title">{h.guest}</h1><p className="muted small">{h.guestBody}</p></div>
@@ -44,13 +50,15 @@ export default async function Page() {
 
   const { me, mine, fresh, files, waiting } = home;
   const now = mine.find((x) => x.next);
+  const baghdad = baghdadNow();
   const progress = (x: (typeof mine)[number]) => fill(h.done, { done: x.done, total: x.total });
   return (
     <>
-      {mine.length > 0 && <PushOffer t={t.push} />}
+      {mine.length > 0 && home.push && <PushOffer t={t.push} />}
       <main id="main" className="wrap desk">
         {announcement}
-        <header className="desk-head"><h1>{fill(h.hello, { name: me.name })}</h1></header>
+        {slides}
+        <header className="desk-head"><Hello name={me.name} words={h.greetings} day={baghdad.day} hour={baghdad.hour} /></header>
         {waiting.map((w) => <Notice key={w.id}><span><strong>{h.waitingTitle}</strong><br />{fill(h.waitingBody, { title: w.title })}</span></Notice>)}
         {now?.next && (
           <section aria-label={now.started ? h.continue : h.start}>

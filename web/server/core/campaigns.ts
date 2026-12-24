@@ -14,6 +14,7 @@ import { background, log } from "./log";
 import { firstCheck, domainOf, hasBackup, refuses, resend, sendMail } from "./mail";
 import { type Design, draw, lacks, readDesign } from "./mail-design";
 import { type Ctx, GROUPS, type Group, type Me, inGroup, mustSuper } from "./session";
+import { settings } from "./site";
 import { randomHex, safeEqual, sign } from "./tokens";
 
 const DAY = 86_400_000;
@@ -174,6 +175,7 @@ const act = async (ctx: Ctx, id: string) => { const me = await mustSuper(ctx); r
 export const startCampaign = async (ctx: Ctx, id: string): Promise<Did> => {
   const { me, all, row } = await act(ctx, id);
   if (!row || row.status !== "draft") return no("mailGone");
+  if (!(await settings()).bulkMailOpen) return no("bulkMailOff");
   const problem = problemOf(row.design);
   if (problem) return problem;
   if (!(await (await c("users")).countDocuments((await reach(row.audience)).reachable as never, { limit: 1 }))) return no("mailNobody");
@@ -215,6 +217,7 @@ export const steerCampaign = async (ctx: Ctx, id: string, action: string): Promi
   if (!row) return no("mailGone");
   const now = new Date();
   if (action === "resume") {
+    if (!(await settings()).bulkMailOpen) return no("bulkMailOff");
     if (!(await all.updateOne({ _id: row._id, status: "paused" }, { $set: { status: row.total ? "sending" : "preparing", nextAt: now, checkFrom: now, why: null, detail: "" } })).modifiedCount) return no("mailGone");
     background("adminDid", () => adminDid(me, "mail_started", { target: row.design.subject }));
     soon(500);
@@ -245,6 +248,7 @@ const ENOUGH = 10;
 const TOO_MANY = 0.2;
 /** Called by the housekeeping. One group of one message at a time; several servers never take the same one. */
 export const sendCampaigns = async () => {
+  if (!(await settings()).bulkMailOpen) return; // switched off: what is on its way waits, and goes on when it is switched on again
   const all = await table();
   const now = new Date();
   // If this server dies in the middle, another one goes on after a minute and a half.

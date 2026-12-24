@@ -11,7 +11,10 @@ import { log } from "../core/log";
 import { mailType } from "../core/campaigns";
 import { MAIL_FILE } from "../core/mail-design";
 import { NEWS_FILE, newsType } from "../core/news";
+import { ICON_FILE, SLIDE_FILE, pictureType } from "../core/public-files";
 import { pushPublicKey } from "../core/push";
+import manifest from "@/public/manifest.json";
+import { iconAt } from "@/ui/site-icon";
 import { COOKIE, WEEK } from "../core/tokens";
 import { env } from "../core/env";
 import { contextOf, cookie, empty, json } from "./context";
@@ -45,6 +48,24 @@ const newsMedia = async (request: Request, name: string) => {
   } catch (error) {
     return error instanceof StorageError && error.status === 404 ? empty(404) : empty(502, { "retry-after": "2" });
   }
+};
+
+/** The site's own icon and the slides: public, chosen by a super admin, under names that are never used twice. */
+const picture = async (request: Request, key: string, type: string) => {
+  try {
+    const file = await openObject(key, { signal: request.signal });
+    const size = file.headers.get("content-length");
+    return new Response(file.body, { headers: { ...(size ? { "content-length": size } : {}), "content-type": type, "cache-control": "public, max-age=31536000, immutable" } });
+  } catch (error) {
+    return error instanceof StorageError && error.status === 404 ? empty(404) : empty(502, { "retry-after": "2" });
+  }
+};
+/** The installed app's description with the site's own icon in it. Its `id` stays what it was, or phones would take it for another app. */
+const ownManifest = async (ctx: Ctx) => {
+  const answer = await ask("appearance", ctx);
+  const icon = "value" in answer ? answer.value.icon : null;
+  const own = { ...manifest, icons: [["192", "192x192", "any"], ["512", "512x512", "any"], ["maskable", "512x512", "maskable"]].map(([size, sizes, purpose]) => ({ src: iconAt(icon, size as "192"), type: "image/png", sizes, purpose })), shortcuts: manifest.shortcuts.map((x) => ({ ...x, icons: [{ src: iconAt(icon, "192"), sizes: "192x192" }] })) };
+  return new Response(JSON.stringify(own), { headers: { "content-type": "application/manifest+json; charset=utf-8", "cache-control": "no-cache" } });
 };
 
 /** A picture in a message to many. Mail programs show it inside their own pages, so other sites may load it. */
@@ -104,8 +125,8 @@ const api: Record<string, (request: Request, ctx: Ctx) => Promise<Response>> = {
     const answer = await ask("pulse", ctx);
     if (!("value" in answer)) return failed();
     if (!answer.value) return signedOut(ctx, ctx.token ? "revoked" : "anonymous");
-    const { unread, news, token } = answer.value;
-    return json({ count: unread, ...(news ? { news } : {}) }, 200, token ? { "set-cookie": cookie(COOKIE, token, WEEK, "/", env().production) } : {});
+    const { unread, news, chats, token } = answer.value;
+    return json({ count: unread, ...(chats ? { chats } : {}), ...(news ? { news } : {}) }, 200, token ? { "set-cookie": cookie(COOKIE, token, WEEK, "/", env().production) } : {});
   },
   // Public by design: it only lets a browser recognise messages from this server.
   "GET /notifications/key": async () => json({ key: pushPublicKey() }),
@@ -114,6 +135,14 @@ const api: Record<string, (request: Request, ctx: Ctx) => Promise<Response>> = {
     if (!body) return empty(400);
     const answer = await ask("watchReport", ctx, body);
     return "value" in answer ? (answer.value === 401 ? signedOut(ctx, ctx.token ? "revoked" : "anonymous") : empty(answer.value)) : failed();
+  },
+  "POST /lectures/finished": async (request, ctx) => {
+    const body = await readJson(request, 40_000);
+    if (!body) return empty(400);
+    const answer = await ask("setFinished", ctx, body);
+    if (!("value" in answer)) return failed();
+    const { status, shares } = answer.value;
+    return status === 401 ? signedOut(ctx, ctx.token ? "revoked" : "anonymous") : status === 200 ? json({ shares }) : empty(status);
   },
   "GET /search/index": async (request, ctx) => {
     const answer = await ask("searchIndex", ctx, new URL(request.url).searchParams.get("v") ?? "");
@@ -139,6 +168,8 @@ const api: Record<string, (request: Request, ctx: Ctx) => Promise<Response>> = {
   },
 };
 /** The admin area's own endpoints: the file manager, the addresses videos are uploaded to, and a student's data as a file. */
+/** What the open chat asks for; its pages lie beside it, under the id of a person. */
+const CHAT = /^\/admin\/chat\/(sync|send|older|remove|lock)$/;
 const admin = async (request: Request, path: string, ctx: Ctx): Promise<Response | null> => {
   const answered = <T>(answer: Answer<T>, then: (value: T) => Response) => ("value" in answer ? then(answer.value) : "refused" in answer ? (answer.refused === "student" || answer.refused === "super" ? json({ error: "forbidden" }, 403) : signedOut(ctx, answer.refused === "revoked" ? "revoked" : "anonymous")) : failed());
   const send = request.method === "POST" ? await readJson(request, 200_000) : {};
@@ -148,6 +179,7 @@ const admin = async (request: Request, path: string, ctx: Ctx): Promise<Response
   }
   const [, , , first = "", second = ""] = path.split("/");
   if (path.startsWith("/admin/videos/")) return request.method === "POST" && first !== "detour" && !second ? answered(await ask("adminVideos", ctx, first, send), ({ status, body }) => json(body, status)) : null;
+  if (CHAT.test(path)) return request.method === "POST" ? answered(await ask("adminChat", ctx, first, send), ({ status, body }) => json(body, status)) : null;
   const call = async (what: string, id: string) => answered(await ask("adminFiles", ctx, what, id, send), ({ status, body }) => json(body, status));
   if (request.method === "GET") return first === "course" && second ? call("list", second) : null;
   if (request.method !== "POST") return null;
@@ -191,6 +223,9 @@ const answer = async (request: Request, path: string, ctx: Ctx): Promise<Respons
   if (image && read) return cover(image[1]!);
   if (path.startsWith("/uploads/")) return empty(404);
   if (path.startsWith("/news/") && NEWS_FILE.test(path.slice(6)) && read) return newsMedia(request, path.slice(6));
+  if (path.startsWith("/site-icon/")) return read && ICON_FILE.test(path.slice(11)) ? picture(request, `icon/${path.slice(11)}`, "image/png") : empty(404);
+  if (path.startsWith("/slides/")) return read && SLIDE_FILE.test(path.slice(8)) ? picture(request, `slides/${path.slice(8)}`, pictureType(path)) : empty(404);
+  if (path === "/site.webmanifest" && read) return ownManifest(ctx);
   if (path.startsWith("/stream/")) return read ? stream(request, path, ctx) : empty(405);
   if (path.startsWith("/documents/")) return read ? documents(request, path, ctx) : empty(405);
   if (request.method === "POST" && (path === "/api/vitals" || path === "/csp-report")) {
@@ -208,7 +243,7 @@ const answer = async (request: Request, path: string, ctx: Ctx): Promise<Respons
   if (path === "/webhooks/resend") return request.method === "POST" ? mailNews(request, ctx) : empty(405);
   const file = EXPORT.exec(path);
   if (file && read) return exported(file[1]!, ctx);
-  if (path.startsWith("/admin/videos/") || path.startsWith("/admin/documents/")) {
+  if (path.startsWith("/admin/videos/") || path.startsWith("/admin/documents/") || CHAT.test(path)) {
     const piece = PIECE.exec(path);
     const busy = flooded("admin", ctx.token ?? ctx.ip, 600);
     return busy ? json({ error: "too_many_requests" }, 429, { "retry-after": String(busy) }) : piece && request.method === "PUT" ? videoPiece(request, piece, ctx) : ((await admin(request, path, ctx)) ?? json({ error: "not_found" }, 404));

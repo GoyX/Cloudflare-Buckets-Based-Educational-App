@@ -11,6 +11,7 @@ import { background, log } from "./log";
 import { areKeys, isPushService, sendAll } from "./push";
 import { type Ctx, type Group, type Me, inGroup, must } from "./session";
 import { isQuiet, wants } from "./preferences";
+import { settings, siteIcon } from "./site";
 
 const RETENTION_MS = 90 * 86_400_000;
 const CHUNK = 500;
@@ -24,6 +25,7 @@ export const describe = (n: Pick<Notice, "kind" | "subject" | "detail" | "count"
   if (n.kind === "status") return { title: t.statusTitle, body: n.detail };
   // Both languages are kept in the line: the reader may change theirs.
   if (n.kind === "news") return { title: t.newsTitle, body: (lang === "en" && n.detail) || n.subject };
+  if (n.kind === "chat") return { title: n.subject, body: count(n.count, t.chat) };
   if (n.kind === "payment") return { title: n.subject || t.paymentTitle, body: n.updated ? t.paymentActive : t.paymentDeclined };
   // Support lines written by today's app are already a full sentence.
   return { title: t.supportTitle, body: n.detail };
@@ -31,6 +33,8 @@ export const describe = (n: Pick<Notice, "kind" | "subject" | "detail" | "count"
 
 /** The unread line of one group, to every signed-in device of these people. */
 const pushTo = async (userIds: string[], groupKey: string) => {
+  if (!(await settings()).pushOpen) return; // the list in the app goes on
+  const icon = await siteIcon().catch(() => null);
   const [devices, groups, notices, users] = await Promise.all([c("pushsubscriptions"), c("sessiongroups"), c("notifications"), c("users")]);
   for (const ids of chunks(userIds.map(oid))) {
     const subscriptions = await devices.find({ userId: { $in: ids } }).toArray();
@@ -52,7 +56,7 @@ const pushTo = async (userIds: string[], groupKey: string) => {
       const person = people.find((p) => same(p._id, device.userId));
       if (!line || !wants(person, line.kind) || isQuiet(person)) return [];
       const lang = person?.lang === "en" ? "en" : "ar";
-      return [{ id: device._id, to: { endpoint: device.endpoint, p256dh: device.p256dh, auth: device.auth }, message: { ...describe(line, lang), tag: groupKey, url: `/notifications/${line._id}/open`, unread: lines.length, lang } }];
+      return [{ id: device._id, to: { endpoint: device.endpoint, p256dh: device.p256dh, auth: device.auth }, message: { ...describe(line, lang), tag: groupKey, url: `/notifications/${line._id}/open`, unread: lines.length, lang, ...(icon ? { icon: `/site-icon/${icon}-192.png` } : {}) } }];
     });
     const results = await sendAll(jobs.map(({ to, message }) => ({ to, message })));
     const dead = jobs.filter((_, i) => results[i] === "gone").map((job) => job.id);
@@ -136,6 +140,9 @@ export const ticketUpdated = async (ticket: { _id: unknown; sender?: ObjectId; i
 };
 export const paymentAnswered = (userId: ObjectId, course: { _id: ObjectId; title: string }, active: boolean) =>
   record([String(userId)], { kind: "payment", groupKey: `payment:${course._id}`, courseId: course._id, subject: course.title, updated: active, url: active ? `/watch/${course._id}` : `/payment/${course._id}` });
+/** Only who wrote, never what: a phone shows this on its locked screen. */
+export const chatMessage = (to: string, chatId: string, from: { id: string; name: string }) => record([to], { kind: "chat", groupKey: `chat:${chatId}`, subject: from.name, url: `/admin/chat/${from.id}` });
+export const chatRead = async (userId: ObjectId, chatId: string) => { await (await c("notifications")).updateMany({ userId, groupKey: `chat:${chatId}`, unread: true }, { $set: { unread: false, readAt: new Date() } }); };
 export const courseDeleted = async (courseId: ObjectId) => { await (await c("notifications")).deleteMany({ courseId }); };
 
 export const list = async (ctx: Ctx) => {

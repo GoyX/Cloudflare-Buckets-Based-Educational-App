@@ -28,10 +28,11 @@ const diagnosis = (raw: string) => { try { const parsed = JSON.parse(raw.slice(0
 
 export const supportPage = async (ctx: Ctx) => {
   const [me, site] = await Promise.all([identify(ctx), settings()]);
-  return { me: me ? { name: me.userName, userId: me.userId } : null, telegram: site.supportTelegramUrl };
+  return { me: me ? { name: me.userName, userId: me.userId } : null, telegram: site.supportTelegramUrl, open: site.supportOpen };
 };
 export const report = async (ctx: Ctx, fields: Record<string, string | undefined>): Promise<Told & { ref?: string }> => {
   const me = await identify(ctx);
+  if (!(await settings()).supportOpen) return { problem: "supportOff" };
   const page = text("ar").support.pages.find((p) => p.key === fields.page);
   const issue = page?.issues.find((i) => i.key === fields.issue);
   const message = str(fields.message, 5000).trim();

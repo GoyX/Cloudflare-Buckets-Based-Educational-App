@@ -10,7 +10,7 @@ import { SupportForm } from "@/ui/support-form";
 
 export const generateMetadata = async (): Promise<Metadata> => ({ title: (await words()).t.support.title, alternates: { canonical: "/support" }, robots: { index: true, follow: true } });
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const [{ me, telegram }, { t }, asked] = await Promise.all([load(), words(), searchParams]);
+  const [{ me, telegram, open }, { t }, asked] = await Promise.all([load(), words(), searchParams]);
   const one = (key: string) => (typeof asked[key] === "string" ? (asked[key] as string) : "");
   const s = t.support;
   const sent = /^[A-F0-9]{6}$/.test(one("sent")) ? one("sent") : null;
@@ -30,10 +30,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           <div className="panel stack"><ol className="steps">{steps.map((x) => <li key={x.title}><div><strong>{x.title}</strong><span className="muted">{x.body}</span></div></li>)}</ol><a href={telegram} target="_blank" rel="noopener noreferrer" className="btn btn-telegram btn-block"><Icon name="send" />{s.telegram}</a></div>
         </section>
         <section className="stack" id="report" aria-labelledby="report-title" style={{ gap: ".875rem" }}>
-          <div><h2 className="section-title" id="report-title">{s.reportTitle}</h2><p className="muted">{s.reportLede}</p></div>
+          <div><h2 className="section-title" id="report-title">{s.reportTitle}</h2>{open && <p className="muted">{s.reportLede}</p>}</div>
           {sent && <Notice kind="ok">{fill(s.sent, { ref: sent })}</Notice>}
-          {me ? <p className="small muted">{fill(s.sentAs, { name: me.name, id: me.userId ?? "" })}</p> : <Notice><span>{s.guest} <Go className="link" href="/login">{t.auth.login}</Go></span></Notice>}
-          <SupportForm t={words2} guest={!me} action={report} start={{ page: one("page"), issue: one("issue"), from: one("from") }} />
+          {!open ? <Notice>{s.closed}</Notice> : me ? <p className="small muted">{fill(s.sentAs, { name: me.name, id: me.userId ?? "" })}</p> : <Notice><span>{s.guest} <Go className="link" href="/login">{t.auth.login}</Go></span></Notice>}
+          {open && <SupportForm t={words2} guest={!me} action={report} start={{ page: one("page"), issue: one("issue"), from: one("from") }} />}
         </section>
       </div>
     </main>

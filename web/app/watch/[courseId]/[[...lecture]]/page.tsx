@@ -2,6 +2,7 @@ import { Name } from "@/ui/name";
 import type { Metadata } from "next";
 import { words } from "@/server/page";
 import { fill } from "@/text/fill";
+import { FinishButton } from "@/ui/finish";
 import { Go } from "@/ui/go";
 import { Icon } from "@/ui/icon";
 import { Empty, FileList } from "@/ui/parts";
@@ -23,6 +24,7 @@ export default async function Page({ params }: Props) {
               <div className="cluster">
                 {now.previous && <Go play href={`/watch/${now.courseId}/${now.previous.id}`} className="btn btn-sm btn-line"><Icon name="arrow" className="i-back" />{w.previous}</Go>}
                 {now.next && <Go play href={`/watch/${now.courseId}/${now.next.id}`} className="btn btn-sm">{w.next}<Icon name="arrow" flip /></Go>}
+                {now.marks && <FinishButton courseId={now.courseId} id={now.id} done={now.done} t={t.finish} />}
               </div>
               <Go className="link small" href={`/support?page=watch&from=${encodeURIComponent(`/watch/${now.courseId}/${now.id}`)}#video-help`}>{w.help}</Go>
             </div>

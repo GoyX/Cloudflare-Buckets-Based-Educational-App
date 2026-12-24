@@ -1,6 +1,7 @@
 /** Which push messages a student wants, and when. The list in the app always shows everything. */
 import { type Notice, type User, c } from "./db";
 import { type Ctx, must } from "./session";
+import { settings } from "./site";
 
 export const CATEGORIES = ["files", "lecture", "status", "support", "payment"] as const;
 type Reader = Pick<User, "quiet"> | null | undefined;
@@ -16,7 +17,7 @@ export const isQuiet = (reader: Reader, now = new Date()) => {
 export const preferences = async (ctx: Ctx) => {
   const me = await must(ctx);
   const quiet = (await (await c("users")).findOne({ _id: me._id }, { projection: { quiet: 1 } }))?.quiet;
-  return { off: quiet?.categories ?? [], from: quiet?.from ?? null, to: quiet?.to ?? null };
+  return { open: (await settings()).pushOpen, off: quiet?.categories ?? [], from: quiet?.from ?? null, to: quiet?.to ?? null };
 };
 const hour = (value: unknown) => (Number.isInteger(value) && (value as number) >= 0 && (value as number) < 24 ? (value as number) : undefined);
 export const savePreferences = async (ctx: Ctx, wanted: { off: string[]; from: number | null; to: number | null }) => {

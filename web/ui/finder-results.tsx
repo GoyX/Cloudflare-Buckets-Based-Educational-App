@@ -1,11 +1,11 @@
 "use client";
 /** What the search shows: recent searches and places before typing, then results by kind. Loaded when the search is first wanted. */
 import { Name } from "@/ui/name";
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { type Entry, type Hit, type Index, type Kind, build, find, marks } from "@/search/engine";
 import type { Text } from "@/text";
 import { clock, count, fill } from "@/text/fill";
-import type { Filter } from "./finder";
+import { Bones, type Filter } from "./finder";
 import { Go } from "./go";
 import { Icon, type IconName } from "./icon";
 import { Empty, Notice } from "./parts";
@@ -15,7 +15,7 @@ import { store } from "./store";
 const ICONS: Record<Kind, IconName> = { course: "book", chapter: "list", lecture: "play-circle", file: "paperclip", place: "arrow" };
 const SHOWN = 5;
 
-export default function Results({ t, signedIn, question, filter, ask, retry, browse }: { t: Text["search"]; signedIn: boolean; question: string; filter: Filter; ask: (words: string) => void; retry: string; browse: string }) {
+export default memo(function Results({ t, signedIn, question, filter, ask, retry, browse }: { t: Text["search"]; signedIn: boolean; question: string; filter: Filter; ask: (words: string) => void; retry: string; browse: string }) {
   const [index, setIndex] = useState<Index | null>(null);
   const [failed, setFailed] = useState(false);
   const [recent, setRecent] = useState<string[]>([]);
@@ -84,7 +84,7 @@ export default function Results({ t, signedIn, question, filter, ask, retry, bro
           )}
           <section className="finder-group" aria-labelledby="go"><h2 id="go" className="section-title">{t.go}</h2><ul className="list-rows">{places.map((p) => <li key={p.key}><Go className="row-link" href={p.href}><span className="grow">{p.title}</span><Icon name="arrow" flip /></Go></li>)}</ul></section>
         </>
-      ) : !index ? (failed ? null : <p className="muted" role="status">{t.preparing}</p>) : visible.length === 0 ? alsoClose.length === 0 && (
+      ) : !index ? (failed ? null : <><p className="sr-only" role="status">{t.preparing}</p><Bones /></>) : visible.length === 0 ? alsoClose.length === 0 && (
         <Empty icon="search" title={fill(t.noneTitle, { words })} body={t.noneBody}><Go className="btn btn-quiet" href="/courses">{browse}</Go></Empty>
       ) : (
         <>
@@ -111,4 +111,4 @@ export default function Results({ t, signedIn, question, filter, ask, retry, bro
       )}
     </>
   );
-}
+});

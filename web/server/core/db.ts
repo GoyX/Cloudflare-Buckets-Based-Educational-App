@@ -41,9 +41,9 @@ export interface Course { _id: ObjectId; title: string; description: string; pri
 export interface User { _id: ObjectId; userName: string; email: string; password: string; courses: ObjectId[]; verified: boolean; userId?: number; deactivatedAt?: Date | null; admin?: boolean; sessionLimitExempt?: boolean; lang?: string; newsSeen?: string; quiet?: { categories?: string[]; from?: number; to?: number }; noMail?: boolean; mfa?: { secret: string; on: boolean; codes: string[]; lastStep?: number }; createdAt: Date; updatedAt: Date; __v?: number }
 export interface Session { sessionId: string; ip?: string; deviceId?: string; userAgent?: string; createdAt: Date; lastSeenAt: Date; mfaAt?: Date }
 export interface SessionGroup { _id: ObjectId; userId: ObjectId; sessions: Session[] }
-export interface Progress { _id: ObjectId; userId: ObjectId; courseId: ObjectId; lectureId: ObjectId; views?: number; watchSeconds?: number; duration?: number; b?: Record<string, number>; firstAt?: Date; lastAt?: Date; completedAt?: Date; doneAt?: Date; position?: number; positionAt?: Date }
+export interface Progress { _id: ObjectId; userId: ObjectId; courseId: ObjectId; lectureId: ObjectId; views?: number; watchSeconds?: number; duration?: number; b?: Record<string, number>; firstAt?: Date; lastAt?: Date; completedAt?: Date; doneAt?: Date; /** the student said so, rather than the player */ markedAt?: Date; /** the student took "finished" back; it holds until the end is reached again */ reopenedAt?: Date; position?: number; positionAt?: Date }
 export interface FileRecord { _id: ObjectId; courseId: ObjectId; chapterId: ObjectId | null; videoId: ObjectId | null; title: string; description?: string; originalName?: string; ext: string; mimeType: string; size: number; checksum?: string; objectKey: string; stagingKey?: string; status: "pending" | "processing" | "ready" | "deleting"; published?: boolean; locked?: boolean; sortOrder?: number; slot?: number; revision?: number; scan?: string; announce?: "new" | "updated"; uploadedBy?: ObjectId; replaces?: ObjectId | null; replacesRevision?: number; createdAt: Date; updatedAt: Date; __v?: number }
-export interface Notice { _id: ObjectId; userId: ObjectId; kind: "files" | "lecture" | "status" | "support" | "payment" | "news"; groupKey: string; courseId: ObjectId | null; subject: string; detail: string; url: string; count: number; updated?: boolean; unread: boolean; readAt?: Date; at: Date; expiresAt: Date; createdAt: Date; updatedAt: Date }
+export interface Notice { _id: ObjectId; userId: ObjectId; kind: "files" | "lecture" | "status" | "support" | "payment" | "news" | "chat"; groupKey: string; courseId: ObjectId | null; subject: string; detail: string; url: string; count: number; updated?: boolean; unread: boolean; readAt?: Date; at: Date; expiresAt: Date; createdAt: Date; updatedAt: Date }
 
 /** One message to one address and what became of it. The text itself is never kept: it holds links that open an account. */
 export type MailKind = "verify" | "reset" | "changed" | "support" | "bulk" | "test" | "other";
@@ -52,7 +52,12 @@ export type MailStatus = "queued" | "sending" | "sent" | "delayed" | "delivered"
 export type MailWhy = "refused" | "noAddress" | "full" | "suppressed" | "notSent" | "spam" | "unknown";
 export interface MailRow { _id: ObjectId; kind: MailKind; userId: ObjectId | null; to: string; domain: string; status: MailStatus; via?: "resend" | "gmail"; providerId?: string; why?: MailWhy; detail?: string; at: Date; changedAt: Date; sentAt?: Date; checkAt?: Date | null; checks?: number; again?: boolean; campaignId?: ObjectId; batch?: string }
 
+/** A chat between one super admin and one admin. `rev` counts its changes; `read` is the last message each side has seen. */
+export interface Chat { _id: ObjectId; superId: ObjectId; adminId: ObjectId; rev: number; locked: boolean; last?: { seq: number; side: "super" | "admin"; text: string; at: Date }; unread: Record<"super" | "admin", number>; read: Record<"super" | "admin", number>; typing?: Partial<Record<"super" | "admin", Date>>; createdAt: Date; updatedAt: Date }
+export interface ChatMessage { _id: ObjectId; chatId: ObjectId; seq: number; rev: number; side: "super" | "admin"; key: string; text: string; at: Date; removed?: boolean }
+
 interface Collections {
+  chats: Chat; chatmessages: ChatMessage; chatpresence: { _id: ObjectId; at: Date; with?: ObjectId | null; withAt?: Date };
   mails: MailRow;
   users: User; courses: Course; sessiongroups: SessionGroup; lectureprogresses: Progress; coursedocuments: FileRecord; notifications: Notice;
 }
@@ -102,6 +107,8 @@ const INDEXES: Record<string, IndexDescription[]> = {
     { key: { providerId: 1 }, sparse: true }, { key: { checkAt: 1 }, sparse: true }, { key: { campaignId: 1, userId: 1 }, unique: true, partialFilterExpression: { campaignId: { $exists: true } } },
   ],
   mailcampaigns: [{ key: { createdAt: -1 } }, { key: { status: 1 } }],
+  chats: [{ key: { superId: 1, adminId: 1 }, unique: true }, { key: { adminId: 1 } }],
+  chatmessages: [{ key: { chatId: 1, seq: -1 } }, { key: { chatId: 1, rev: 1 } }, { key: { chatId: 1, key: 1 }, unique: true }],
   searchmisses: [{ key: { lastAt: 1 }, expireAfterSeconds: 90 * DAY }],
 };
 const ensureIndexes = (database: Db) => Promise.all(Object.entries(INDEXES).map(([name, all]) => database.collection(name).createIndexes(all).catch((err) => log.warn("db.indexes_failed", { collection: name, err }))));

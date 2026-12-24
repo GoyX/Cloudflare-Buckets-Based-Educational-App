@@ -1,4 +1,5 @@
 /** One student: facts, devices, courses, and the end of an account. */
+import { forgetChats } from "../chat";
 import { issueLink } from "../account";
 import { adminDid } from "../activity";
 import { courseChanged } from "../courses";
@@ -145,6 +146,7 @@ export const eraseStudent = async (ctx: Ctx, number: string, password: string): 
   }
   await Promise.all([
     ...["sessiongroups", "notifications", "pushsubscriptions", "signins", "activitydays", "lectureprogresses", "filedownloads", "paymentrequests"].map(async (name) => (await c(name)).deleteMany({ userId: user._id })),
+    forgetChats(user._id),
     c("otps").then((o) => o.deleteMany({ otpUser: user._id })),
     c("mails").then((m) => m.deleteMany({ $or: [{ userId: user._id }, { to: user.email }] })),
     c("mailcampaigns").then((m) => m.updateMany({ "audience.people.number": user.userId }, { $pull: { "audience.people": { number: user.userId } } } as never)),

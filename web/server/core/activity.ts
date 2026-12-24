@@ -72,8 +72,23 @@ export const watched = async (report: Report) => {
     set.position = report.ended ? 0 : Math.min(Math.max(Math.round(report.position! * 10) / 10, 0), duration);
     set.positionAt = at;
   }
-  if (Object.keys(set).length) await lectures.updateOne({ userId, lectureId }, { $set: set });
+  if (Object.keys(set).length) await lectures.updateOne({ userId, lectureId }, { $set: set, ...(set.doneAt ? { $unset: { reopenedAt: 1 } } : {}) });
   if (total) await bump(userId, courseId, { watchSeconds: Math.round(total), ...(report.start ? { lectureViews: 1 } : {}) });
+};
+
+/** What the student sees as finished: the end was reached, or they said so, and have not taken it back. */
+export const isDone = (p?: Pick<Progress, "doneAt" | "completedAt" | "reopenedAt">) => !!p && !p.reopenedAt && !!(p.doneAt || p.completedAt);
+export const setFinished = async (userId: ObjectId, courseId: ObjectId, all: { id: ObjectId; duration: number }[], done: boolean) => {
+  const now = new Date();
+  const rows = await c("lectureprogresses");
+  if (!done) {
+    // The place is kept, except at the very end: from there it would count as finished again at once.
+    const atEnd = { $gte: [{ $ifNull: ["$position", 0] }, { $multiply: [{ $max: [{ $ifNull: ["$duration", 0] }, 1] }, DONE_AT] }] };
+    await rows.updateMany({ userId, lectureId: { $in: all.map((x) => x.id) } }, [{ $set: { reopenedAt: now, position: { $cond: [atEnd, 0, "$position"] }, positionAt: { $cond: [atEnd, now, "$positionAt"] } } }, { $unset: ["doneAt", "markedAt"] }]);
+    return;
+  }
+  const write = () => rows.bulkWrite(all.map(({ id, duration }) => ({ updateOne: { filter: { userId, lectureId: id }, update: { $set: { doneAt: now, markedAt: now }, $unset: { reopenedAt: 1 }, $setOnInsert: { courseId, duration, firstAt: now, lastAt: now, __v: 0 } as never }, upsert: true } })), { ordered: false });
+  await upserting(write);
 };
 
 export const downloaded = async (me: Me, doc: FileRecord) => {
