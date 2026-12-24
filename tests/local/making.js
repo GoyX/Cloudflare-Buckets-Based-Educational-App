@@ -34,7 +34,8 @@ before(async () => {
   for (let n = 0; n < 45; n++) world.s3.put(`files/hls/${left}/480p/seg_${n}.ts`, Buffer.alloc(16));
   await early.close();
   Object.assign(at, { left, used, usedPieces: [...world.s3.objects.keys()].filter((key) => key.includes(used)).length });
-  [base, browser] = await Promise.all([world.start(process.env.E2E_APP || "next"), chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] })]);
+  // The whole browser, as admins have it: the small one that Playwright starts otherwise ends itself when a page takes a remembered file out of IndexedDB.
+  [base, browser] = await Promise.all([world.start(process.env.E2E_APP || "next"), chromium.launch({ channel: "chromium", args: ["--autoplay-policy=no-user-gesture-required"] })]);
   db = (await mongoose.createConnection(world.mongoUri).asPromise()).db;
   Object.assign(at, { world, base, db, dir });
 }, { timeout: 90_000 });
