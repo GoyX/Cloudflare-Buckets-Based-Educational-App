@@ -27,14 +27,14 @@ import { searchIndex, searchMiss } from "./search";
 import { pulse } from "./shell";
 import { appearance, privacyPage } from "./site";
 import * as support from "./support";
-import { playable } from "./video";
+import { playable, videoKey, videoList } from "./video";
 
 export const core = {
   home: courses.home, courses: courses.courses, course: courses.course, payment: courses.payment, requestActivation: courses.requestActivation, watchList: courses.watchList, lecture: courses.lecture, watchReport: courses.watchReport, importProgress: courses.importProgress, profile: courses.profile,
   signup: account.signup, signupState: account.signupState, verify: account.verify, verifyAgain: account.verifyAgain, login: account.login, loginCode: account.loginCode, logout: account.logout, signedIn: account.signedIn, forgot: account.forgot, reset: account.reset, resetCheck: account.resetCheck, changePassword: account.changePassword, setLanguage: account.setLanguage,
   notifications: notify.list, openNotification: notify.open, readAll: notify.readAll, subscribe: notify.subscribe, unsubscribe: notify.unsubscribe, preferences: preferences.preferences, savePreferences: preferences.savePreferences,
   mustBeSignedIn: async (ctx: Parameters<typeof must>[0]) => { await must(ctx); return true; },
-  supportPage: support.supportPage, report: support.report, playable, fileAccess, pulse, appearance, privacyPage, news: news.news, newsSeen: news.newsSeen, newsPage: news.newsPage, newsUpload: news.newsUpload, saveNews: news.saveNews, searchIndex, searchMiss, searchMeaning,
+  supportPage: support.supportPage, report: support.report, playable, videoList, videoKey, fileAccess, pulse, appearance, privacyPage, news: news.news, newsSeen: news.newsSeen, newsPage: news.newsPage, newsUpload: news.newsUpload, saveNews: news.saveNews, searchIndex, searchMiss, searchMeaning,
   adminDoor, desk: desk.desk, findStudents: desk.findStudents, setStatus: desk.setStatus, payments: desk.payments, answerPayment: desk.answerPayment,
   student: students.student, setCourse: students.setCourse, setExempt: students.setExempt, endSession: students.endSession, stopStudent: students.stopStudent, reviveStudent: students.reviveStudent, verifyStudent: students.verifyStudent, makeResetLink: students.makeResetLink, eraseStudent: students.eraseStudent,
   adminCourses: adminCourses.adminCourses, fileRules: adminCourses.fileRules, manageCourse: adminCourses.manageCourse, createCourse: adminCourses.createCourse, editCourse: adminCourses.editCourse, deleteCourse: adminCourses.deleteCourse, coverUpload: adminCourses.coverUpload, setCover: adminCourses.setCover, addChapter: adminCourses.addChapter, addLecture: adminCourses.addLecture, renamePart: adminCourses.renamePart, deleteLecture: adminCourses.deleteLecture, videoUploadUrls: adminCourses.videoUploadUrls, adminFiles,

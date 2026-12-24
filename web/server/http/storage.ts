@@ -1,4 +1,5 @@
 /** R2 through its S3 interface: one way for both hosts. Nothing here ever moves or renames a stored file. */
+import { createHash, createHmac } from "node:crypto";
 import { AwsClient } from "aws4fetch";
 import { env } from "../core/env";
 
@@ -10,32 +11,64 @@ export const objectUrl = (key: string, bucket = env().r2.bucket) => `${env().r2.
 export class StorageError extends Error { constructor(public status: 404 | 502 | 504) { super(`storage ${status}`); } }
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Opens an object. Only the wait for its headers is timed and repeated: bytes that have begun to flow cannot be sent again. */
+const ATTEMPTS = 4;
+/** R2 normally answers within 300 ms. After this long a second question is sent beside the first, and the quicker answer is used. */
+const HEDGE_MS = 1500;
+const HEADERS_MS = 8000;
+const GIVE_UP_MS = 15_000;
+/** Worth another try: a busy or failing storage, or a connection that broke. A refusal stays a refusal. */
+const passing = (status: number) => status >= 500 || status === 429 || status === 408;
+/** Longer after each failure, and never the same for everybody: a storage that comes back is not hit by all at once. */
+const backoff = (failures: number) => Math.min(1200, 120 * 3 ** (failures - 1)) * (0.7 + Math.random() * 0.6);
+
+/**
+ * Opens an object. Only the wait for its headers is timed and repeated: bytes that have begun to flow cannot be sent again.
+ * A slow answer does not cost the viewer the whole wait: another attempt overtakes it.
+ */
 export const openObject = async (key: string, { bucket, range, signal }: { bucket?: string; range?: string; signal?: AbortSignal } = {}): Promise<Response> => {
-  let failure: StorageError = new StorageError(502);
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (attempt) await pause(150 * 3 ** (attempt - 1));
-    signal?.throwIfAborted();
-    const control = new AbortController();
-    const stop = () => control.abort();
-    signal?.addEventListener("abort", stop, { once: true });
-    const timer = setTimeout(stop, 8000);
+  type Outcome = { response: Response; control: AbortController } | { failure: StorageError; final: boolean };
+  const end = Date.now() + GIVE_UP_MS;
+  const running = new Map<AbortController, Promise<Outcome>>();
+  const stop = () => { for (const control of running.keys()) control.abort(); };
+  signal?.addEventListener("abort", stop, { once: true });
+  const attempt = async (control: AbortController): Promise<Outcome> => {
+    const timer = setTimeout(() => control.abort(), HEADERS_MS);
     try {
-      const request = await signer().sign(objectUrl(key, bucket), { headers: range ? { range } : {} });
-      const response = await fetch(request, { signal: control.signal });
-      if (response.ok) return response;
-      await response.body?.cancel();
-      if (response.status === 404) throw new StorageError(404);
-      failure = new StorageError(502);
-      if (response.status < 500 && response.status !== 429) throw failure;
-    } catch (error) {
-      if (signal?.aborted || (error instanceof StorageError && error.status === 404)) throw error;
-      if (!(error instanceof StorageError)) failure = new StorageError(control.signal.aborted ? 504 : 502);
+      const response = await fetch(await signer().sign(objectUrl(key, bucket), { headers: range ? { range } : {} }), { signal: control.signal });
+      if (response.ok) return { response, control };
+      await response.body?.cancel().catch(() => {});
+      return { failure: new StorageError(response.status === 404 ? 404 : 502), final: !passing(response.status) };
+    } catch {
+      return { failure: new StorageError(control.signal.aborted ? 504 : 502), final: false };
     } finally {
       clearTimeout(timer);
     }
+  };
+  let failure = new StorageError(502);
+  let failures = 0;
+  for (let started = 0; ; ) {
+    signal?.throwIfAborted();
+    if (started < ATTEMPTS && Date.now() < end) {
+      started++;
+      const control = new AbortController();
+      running.set(control, attempt(control));
+    }
+    if (!running.size) throw failure;
+    const more = started < ATTEMPTS && running.size < 2;
+    const first = await Promise.race([...[...running].map(([control, outcome]) => outcome.then((result) => ({ control, result }))), ...(more ? [pause(HEDGE_MS).then(() => null)] : [])]);
+    if (!first) continue;
+    running.delete(first.control);
+    if ("response" in first.result) {
+      for (const control of running.keys()) control.abort(); // the slower one is not needed any more
+      running.clear();
+      running.set(first.control, Promise.resolve(first.result)); // a viewer who leaves still ends this one
+      return first.result.response;
+    }
+    signal?.throwIfAborted();
+    failure = first.result.failure;
+    if (first.result.final) { stop(); throw failure; }
+    if (!running.size) await pause(backoff(++failures));
   }
-  throw failure;
 };
 export const storageAnswers = async () => {
   try {
@@ -45,11 +78,45 @@ export const storageAnswers = async () => {
     return false;
   }
 };
+/** Each of these may be repeated without harm: the same bytes under the same name, or the same name removed. */
 export const send = async (method: "PUT" | "DELETE" | "HEAD", key: string, { bucket, body, headers }: { bucket?: string; body?: BodyInit; headers?: Record<string, string> } = {}) => {
-  const response = await fetch(await signer().sign(objectUrl(key, bucket), { method, body, headers }), { signal: AbortSignal.timeout(30_000) });
+  const tries = body instanceof ReadableStream ? 1 : 3; // a stream can be read only once
+  for (let attempt = 1; ; attempt++) {
+    const response = await signer().sign(objectUrl(key, bucket), { method, body, headers }).then((request) => fetch(request, { signal: AbortSignal.timeout(30_000) })).catch((error: Error) => { if (attempt === tries || error.name === "TimeoutError") throw error; return null; });
+    if (response) {
+      await response.body?.cancel();
+      if (response.ok || (method === "DELETE" && response.status === 404)) return response.headers;
+      if (!passing(response.status) || attempt === tries) throw new StorageError(response.status === 404 ? 404 : 502);
+    }
+    await pause(backoff(attempt));
+  }
+};
+
+let signingKey = { day: "", secret: "", key: Buffer.alloc(0) };
+const hmac = (key: string | Buffer, value: string) => createHmac("sha256", key).update(value).digest();
+/**
+ * Addresses from which a browser may read these objects, and nothing else, for a limited time (AWS signature 4 in the query).
+ * Signed here and not with aws4fetch because a lecture has hundreds of pieces: this takes a few milliseconds for all of them.
+ */
+export const readUrls = (keys: string[], seconds: number, now = new Date()) => {
+  const { keyId, secret } = env().r2;
+  const time = now.toISOString().replace(/[-:]|\.\d+/g, "");
+  const day = time.slice(0, 8);
+  if (signingKey.day !== day || signingKey.secret !== secret) signingKey = { day, secret, key: hmac(hmac(hmac(hmac(`AWS4${secret}`, day), "auto"), "s3"), "aws4_request") };
+  const scope = `${day}/auto/s3/aws4_request`;
+  const query = `X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=${encodeURIComponent(`${keyId}/${scope}`)}&X-Amz-Date=${time}&X-Amz-Expires=${seconds}&X-Amz-SignedHeaders=host`;
+  return keys.map((key) => {
+    const url = objectUrl(key);
+    const { host, pathname } = new URL(url);
+    const asked = createHash("sha256").update(`GET\n${pathname}\n${query}\nhost:${host}\n\nhost\nUNSIGNED-PAYLOAD`).digest("hex");
+    return `${url}?${query}&X-Amz-Signature=${hmac(signingKey.key, `AWS4-HMAC-SHA256\n${time}\n${scope}\n${asked}`).toString("hex")}`;
+  });
+};
+/** May a browser on our site read from the storage? Asked the way a browser asks (CORS), without reading anything. */
+export const browserMayRead = async () => {
+  const response = await fetch(objectUrl("hls/__diagnostic__/probe.ts"), { method: "OPTIONS", headers: { origin: new URL(env().baseUrl).origin, "access-control-request-method": "GET" }, signal: AbortSignal.timeout(8000) });
   await response.body?.cancel();
-  if (!response.ok && !(method === "DELETE" && response.status === 404)) throw new StorageError(response.status === 404 ? 404 : 502);
-  return response.headers;
+  return response.ok && !!response.headers.get("access-control-allow-origin") && /GET|\*/.test(response.headers.get("access-control-allow-methods") ?? "GET");
 };
 /** An address the admin's browser may upload one file to, for a limited time. Its length and type are part of the signature. */
 export const uploadUrl = async (key: string, { bucket, seconds, headers }: { bucket?: string; seconds: number; headers?: Record<string, string> }) => {

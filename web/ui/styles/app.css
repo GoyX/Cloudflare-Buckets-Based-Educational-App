@@ -221,3 +221,7 @@ main > *, .stack > *, .panel > * { min-width: 0; }
 .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 0.25rem 0.75rem; }
 .swatch { flex: none; width: 2.75rem; height: 2.75rem; padding: 0.25rem; border: 1px solid var(--field); border-radius: var(--r-sm); background: var(--surface); cursor: pointer; }
 @media (min-width: 54rem) { .mail-beside { position: sticky; top: calc(var(--topbar-h) + 1rem); } }
+
+/* ---------- the student's number over the picture ---------- */
+/* Seen on white slides and on dark film alike, because it takes the opposite of what is under it. */
+.video-mark { position: absolute; z-index: 1; font: 600 0.875rem/1 var(--f-body); color: var(--ink); opacity: 0.3; mix-blend-mode: difference; pointer-events: none; user-select: none; }

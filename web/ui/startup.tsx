@@ -12,8 +12,8 @@ export function Startup({ signedIn }: { signedIn: boolean }) {
     diary.start();
     vitals();
     if (!("serviceWorker" in navigator)) return;
-    // After the page is usable; the browser itself checks for a new version now and then.
-    const register = () => navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).catch((e: Error) => diary.note("warn", `service worker: ${e.message}`));
+    // After the page is usable. The browser looks for a new version at most once an hour (its answer in server/http/front.ts says so), not at every page.
+    const register = () => navigator.serviceWorker.register("/sw.js", { updateViaCache: "all" }).catch((e: Error) => diary.note("warn", `service worker: ${e.message}`));
     if (document.readyState === "complete") void register(); else addEventListener("load", register, { once: true });
     const heard = (e: MessageEvent) => { if (e.data?.type === "notifications-changed") dispatchEvent(new Event("ohs:notices")); };
     navigator.serviceWorker.addEventListener("message", heard);

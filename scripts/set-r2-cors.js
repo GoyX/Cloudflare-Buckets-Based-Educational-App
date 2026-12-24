@@ -49,25 +49,20 @@ async function main() {
         CORSRules: [
           {
             AllowedOrigins: origins,
-            // Least privilege: browsers only ever PUT encoded video via presigned URLs.
-            // Playback goes through the app's authenticated /stream proxy, never directly to R2.
+            // Browsers PUT encoded video via presigned URLs.
             AllowedMethods: ["PUT"],
             AllowedHeaders: ["content-type"],
             MaxAgeSeconds: 3600,
           },
-          // Only when segments are served from an R2 custom domain (R2_PUBLIC_BASE_URL):
-          // the player then reads encrypted segments straight from that domain.
-          ...(process.env.R2_PUBLIC_BASE_URL
-            ? [
-                {
-                  AllowedOrigins: origins,
-                  AllowedMethods: ["GET", "HEAD"],
-                  AllowedHeaders: ["range"],
-                  ExposeHeaders: ["content-length", "content-range", "etag"],
-                  MaxAgeSeconds: 86400,
-                },
-              ]
-            : []),
+          // The player reads encrypted segments straight from storage, by signed addresses (or from R2_PUBLIC_BASE_URL).
+          // This only lets our own pages read an answer; who may have one is decided by the signature.
+          {
+            AllowedOrigins: origins,
+            AllowedMethods: ["GET", "HEAD"],
+            AllowedHeaders: ["range"],
+            ExposeHeaders: ["content-length", "content-range", "etag"],
+            MaxAgeSeconds: 86400,
+          },
         ],
       },
     }),

@@ -3,7 +3,7 @@
  * Private pages, videos, keys and files never enter a cache, because no request but the opening of a page is even looked at.
  *
  * If it ever misbehaves, set SW_PUSH_ONLY=1: browsers then replace it with one that only does push (they
- * check at the next visit). Never remove the file or unregister it, or students would lose their notifications.
+ * check at a visit, at most once an hour). Never remove the file or unregister it, or students would lose their notifications.
  */
 import { TOKENS } from "@/ui/generated";
 import { text } from "@/text";

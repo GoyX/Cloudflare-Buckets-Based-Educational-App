@@ -83,5 +83,12 @@
       "fresh student": "403 application/json",
       "super admin": "200 application/json"
     }
+  },
+  "stream key: owned": {
+    "why": "The key is given only locked, to a player that sends its public key. A plain request, as a download program makes it, gets nothing.",
+    "now": {
+      "guest": "401 application/json",
+      "fresh super admin student": "403 text/plain"
+    }
   }
 }
