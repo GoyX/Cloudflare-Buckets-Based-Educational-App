@@ -12,6 +12,7 @@ import { Icon } from "./icon";
 import { store } from "./store";
 import { type VideoElement, videoSource } from "./video-source";
 import { videoMark } from "./video-mark";
+import { fillWindow, keepOurPlayer } from "./fullscreen";
 import { noCapture, shield } from "./shield";
 import type { Look } from "@/mark/look";
 import { measure } from "./vitals";
@@ -33,6 +34,9 @@ const TELL_SECONDS = 120;
 const NOTE_MS = 10_000;
 /** A short pause is not told; one that lasts is, so that another device finds the place. */
 const PAUSE_MS = 15_000;
+
+/** The browser's own element inside the player's. */
+const innerOf = (video: Element) => video.querySelector("video") ?? video.shadowRoot?.querySelector("video") ?? null;
 
 export function Player({ lecture: given, t, children }: { lecture: Lecture; t: Words; children: ReactNode }) {
   const [lecture] = useState(given); // the page may be drawn again around it; that must never touch a running video
@@ -61,11 +65,11 @@ export function Player({ lecture: given, t, children }: { lecture: Lecture; t: W
     playWanted.now = false;
     let known = 0; // when the page is left, the video is gone before the last report is written
     const length = () => (known = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : known);
+    fillWindow();
     const loading = import(/* webpackIgnore: true */ /* turbopackIgnore: true */ PLAYER_JS).catch((e: Error) => { diary.note("error", `player did not load: ${e.message}`); if (!off.signal.aborted) setTrouble("failed"); });
 
     /* ---------- shape and place ---------- */
-    const innerVideo = () => (video as Element).querySelector?.("video") ?? video.shadowRoot?.querySelector("video");
-    const fit = () => { const inner = video.videoWidth ? video : innerVideo(); if (inner?.videoWidth && inner.videoHeight) box.current?.style.setProperty("--ar", String(Math.round((inner.videoWidth / inner.videoHeight) * 1000) / 1000)); };
+    const fit = () => { const inner = video.videoWidth ? video : innerOf(video); if (inner?.videoWidth && inner.videoHeight) box.current?.style.setProperty("--ar", String(Math.round((inner.videoWidth / inner.videoHeight) * 1000) / 1000)); };
     on("loadedmetadata loadeddata resize canplay", fit);
     const resume = () => {
       if (place.current.resumed || !length()) return;
@@ -76,7 +80,7 @@ export function Player({ lecture: given, t, children }: { lecture: Lecture; t: W
       if (wanted) void video.play()?.catch(() => {}); // a browser may still want a tap: then the play button waits
     };
     on("loadedmetadata durationchange canplay", resume);
-    void loading.then(() => customElements.whenDefined("hlsjs-video")).then(() => { if (off.signal.aborted) return; if (lecture.guard) { if (!shield()) return setTrouble("blocked"); const inner = innerVideo(); if (inner) void noCapture(inner); } (video as VideoElement).source = videoSource(video as VideoElement, lecture.videoId); fit(); resume(); });
+    void loading.then(() => customElements.whenDefined("hlsjs-video")).then(() => { if (off.signal.aborted) return; const inner = innerOf(video); if (inner) keepOurPlayer(inner, video.parentElement!, !!lecture.mark, off.signal); if (lecture.guard) { if (!shield()) return setTrouble("blocked"); if (inner) void noCapture(inner); } (video as VideoElement).source = videoSource(video as VideoElement, lecture.videoId); fit(); resume(); });
     on("playing", () => { measure.VIDEO ??= performance.now() - opened; tries.current = 0; setTrouble(null); });
 
     /* ---------- what was watched: told every two minutes, at a longer pause, at the end and when leaving ---------- */
@@ -167,7 +171,15 @@ export function Player({ lecture: given, t, children }: { lecture: Lecture; t: W
     };
   }, [attempt, lecture, router]);
 
-  useEffect(() => { const skin = media.current?.parentElement; if (lecture.mark && skin) return videoMark(skin, lecture.mark.number, lecture.mark.look); }, [attempt, lecture]);
+  useEffect(() => {
+    const player = media.current;
+    if (!lecture.mark || !player) return;
+    const { number, look } = lecture.mark;
+    let end: (() => void) | undefined, gone = false;
+    // The picture's own element is there once the player's script is; nothing plays before that.
+    void customElements.whenDefined("hlsjs-video").then(() => { if (!gone) end = videoMark(player.parentElement!, number, look, innerOf(player)); });
+    return () => { gone = true; end?.(); };
+  }, [attempt, lecture]);
 
   useEffect(() => {
     if (left === null) return;

@@ -9,7 +9,7 @@
     "test": "node tests/run.js",
     "test:contract": "node tests/contract/run.js",
     "test:search": "node --test tests/search/quality.js",
-    "test:e2e": "node --test --test-timeout=60000 tests/e2e/admin.js tests/e2e/student.js tests/e2e/video.js",
+    "test:e2e": "node --test --test-timeout=60000 tests/e2e/admin.js tests/e2e/student.js tests/e2e/video.js tests/e2e/protection.js",
     "test:access": "node --test tests/e2e/access.js",
     "build:css": "postcss ./src/public/styles/input.css -o ./src/public/styles/build.css",
     "dev": "concurrently \"npm:build:css:watch\" \"npm:start:dev\"",
