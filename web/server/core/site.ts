@@ -1,6 +1,7 @@
 /** What the super admin sets in the app itself, and the notice shown on every student's home page. */
 import { c } from "./db";
 import { env } from "./env";
+import { type VideoRules, rulesOf } from "@/encoder/rules";
 import { type Look, lookOf } from "@/mark/look";
 
 export interface Settings { signupsOpen: boolean; oneDeviceLimit: boolean; supportTelegramUrl: string; maxUploadMb: number; disabledFileTypes: string[]; loginMaxFailures: number; loginLockMinutes: number; coversOn: boolean; creditText: string; creditUrl: string }
@@ -56,6 +57,14 @@ export const saveMarkLook = async (values: Look) => {
   const now = new Date();
   await (await c("settings")).updateOne({ key: "mark" }, { $set: { ...values, updatedAt: now }, $setOnInsert: { createdAt: now, __v: 0 } }, { upsert: true });
   markLook.forget();
+};
+
+/** What new videos may be, and which versions are made of them. */
+export const videoRules = remembered(15_000, async (): Promise<VideoRules> => rulesOf((await (await c("settings")).findOne({ key: "video" })) ?? {}).rules);
+export const saveVideoRules = async (values: VideoRules) => {
+  const now = new Date();
+  await (await c("settings")).updateOne({ key: "video" }, { $set: { ...values, updatedAt: now }, $setOnInsert: { createdAt: now, __v: 0 } }, { upsert: true });
+  videoRules.forget();
 };
 
 export const status = remembered(15_000, async (): Promise<AppStatus> => {

@@ -8,6 +8,10 @@
 /player/*
   Cache-Control: public, max-age=31536000, immutable
   X-Content-Type-Options: nosniff
+/encoder/*
+  Cache-Control: public, max-age=31536000, immutable
+  X-Content-Type-Options: nosniff
+  Content-Security-Policy: default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https: http://127.0.0.1:*
 /icons/sprite-*
   Cache-Control: public, max-age=31536000, immutable
 /icons/*

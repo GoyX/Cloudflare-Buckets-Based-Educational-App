@@ -4,6 +4,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { adminText } from "@/text/admin";
+import { DETOUR_BYTES } from "@/encoder/rules";
 import { ask } from "../ask";
 import type { Answer } from "../core";
 import { log } from "../core/log";
@@ -16,7 +17,7 @@ import { env } from "../core/env";
 import { contextOf, cookie, empty, json } from "./context";
 import { documents } from "./documents";
 import { flooded, isSameSite, securityHeaders } from "./security";
-import { StorageError, openObject, storageAnswers } from "./storage";
+import { StorageError, openObject, send as sendObject, storageAnswers } from "./storage";
 import { stream } from "./stream";
 import { serviceWorker } from "./service-worker";
 import type { Ctx } from "../core/session";
@@ -146,11 +147,25 @@ const admin = async (request: Request, path: string, ctx: Ctx): Promise<Response
     return answered(await ask("videoUploadUrls", ctx, send), (value) => ("problem" in value ? json({ error: adminText(ctx.lang).video[value.problem], code: value.problem }, 400) : json(value)));
   }
   const [, , , first = "", second = ""] = path.split("/");
+  if (path.startsWith("/admin/videos/")) return request.method === "POST" && first !== "detour" && !second ? answered(await ask("adminVideos", ctx, first, send), ({ status, body }) => json(body, status)) : null;
   const call = async (what: string, id: string) => answered(await ask("adminFiles", ctx, what, id, send), ({ status, body }) => json(body, status));
   if (request.method === "GET") return first === "course" && second ? call("list", second) : null;
   if (request.method !== "POST") return null;
   if (["uploads", "reorder", "locks"].includes(first) && !second) return call(first, "");
   return ["complete", "update", "delete"].includes(second) ? call(second, first) : null;
+};
+/** One finished piece of a new video that comes through the app, because this network does not let the storage through. */
+const PIECE = /^\/admin\/videos\/piece\/([0-9a-f-]{36})\/(\w{1,10})\/(\d{1,5})$/;
+const videoPiece = async (request: Request, [, videoId, q, n]: RegExpExecArray, ctx: Ctx): Promise<Response> => {
+  const size = Number(request.headers.get("content-length"));
+  if (!Number.isInteger(size) || size < 16 || size > DETOUR_BYTES) return empty(413);
+  const answer = await ask("adminVideos", ctx, "detour", { videoId, q, n: Number(n), size });
+  if ("refused" in answer) return answer.refused === "student" ? json({ error: "forbidden" }, 403) : signedOut(ctx, answer.refused === "revoked" ? "revoked" : "anonymous");
+  if (!("value" in answer)) return failed();
+  if (answer.value.status !== 200) return json(answer.value.body, answer.value.status);
+  const body = await request.arrayBuffer();
+  if (body.byteLength !== size) return empty(400);
+  try { await sendObject("PUT", String(answer.value.body.key), { body }); return empty(204); } catch { return failed(); }
 };
 const EXPORT = /^\/admin\/analytics\/users\/(\d{1,9})\/export$/;
 const exported = async (number: string, ctx: Ctx): Promise<Response | null> => {
@@ -162,7 +177,7 @@ const exported = async (number: string, ctx: Ctx): Promise<Response | null> => {
 };
 const PER_MINUTE: Record<string, number> = { "/notifications/unread-count": 120, "/analytics/watch": 60, "/search/meaning": 30, "/notifications/subscribe": 30, "/notifications/unsubscribe": 30 };
 
-const OUR_FILES = /^\/(fonts|icons|images|player)\/|^\/(manifest\.json|robots\.txt|sitemap\.xml)$/;
+const OUR_FILES = /^\/(fonts|icons|images|player|encoder)\/|^\/(manifest\.json|robots\.txt|sitemap\.xml)$/;
 
 const answer = async (request: Request, path: string, ctx: Ctx): Promise<Response | null> => {
   const read = request.method === "GET" || request.method === "HEAD";
@@ -193,9 +208,10 @@ const answer = async (request: Request, path: string, ctx: Ctx): Promise<Respons
   if (path === "/webhooks/resend") return request.method === "POST" ? mailNews(request, ctx) : empty(405);
   const file = EXPORT.exec(path);
   if (file && read) return exported(file[1]!, ctx);
-  if (path === "/admin/videos/upload-urls" || path.startsWith("/admin/documents/")) {
+  if (path.startsWith("/admin/videos/") || path.startsWith("/admin/documents/")) {
+    const piece = PIECE.exec(path);
     const busy = flooded("admin", ctx.token ?? ctx.ip, 600);
-    return busy ? json({ error: "too_many_requests" }, 429, { "retry-after": String(busy) }) : ((await admin(request, path, ctx)) ?? json({ error: "not_found" }, 404));
+    return busy ? json({ error: "too_many_requests" }, 429, { "retry-after": String(busy) }) : piece && request.method === "PUT" ? videoPiece(request, piece, ctx) : ((await admin(request, path, ctx)) ?? json({ error: "not_found" }, 404));
   }
   const endpoint = Object.hasOwn(api, `${request.method} ${path}`) ? api[`${request.method} ${path}`] : undefined;
   // "/wp-login.php", "/.env": scanners ask for files all day. They get a bare "no", not a drawn page.

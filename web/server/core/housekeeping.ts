@@ -1,5 +1,6 @@
 /** Small repeated work: the nightly copy, telling students about new files, and forgetting what is no longer needed. Safe to run twice or on several servers. */
 import { cleanFiles } from "./admin/files";
+import { cleanVideos } from "./admin/videos";
 import { backup } from "./backup";
 import { c } from "./db";
 import { env } from "./env";
@@ -27,5 +28,7 @@ export const housekeeping = async () => {
   // Mail that is on its way, and the next few of a message to many. Both ask for their own next round.
   await checkMails().catch((err) => log.warn("mail.check_failed", { err }));
   await sendCampaigns().catch((err) => log.warn("mail.campaign_failed", { err }));
-  return announceFiles();
+  // Like every deletion, only after a day's copy that worked.
+  const more = safe && await cleanVideos().catch((err) => { log.warn("videos.clean_failed", { err }); return false; });
+  return (await announceFiles()) || more;
 };

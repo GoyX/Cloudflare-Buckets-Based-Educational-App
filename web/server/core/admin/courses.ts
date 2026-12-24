@@ -11,9 +11,11 @@ import { covers, settings } from "../site";
 import { randomHex, safeEqual, sign } from "../tokens";
 import { type Did, type Said, again, no } from "./common";
 import { type Rules, purgeFiles, rules } from "./files";
+import { mayPut } from "./videos";
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const line = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max + 1) : "");
+export const cleanTitle = (value: unknown) => line(value, 256).slice(0, 256);
 /** The number of lectures shown to students, counted from what is really there. */
 const recount = async (_id: ObjectId) => {
   await (await c("courses")).updateOne({ _id }, [{ $set: { lecturesNumber: { $sum: { $map: { input: { $ifNull: ["$chapters", []] }, in: { $size: { $ifNull: ["$$this.videos", []] } } } } }, updatedAt: "$$NOW" } }]);
@@ -170,19 +172,26 @@ export const addChapter = async (ctx: Ctx, id: string, typed: string): Promise<D
   background("adminDid", () => adminDid(me, "chapter_added", { target: chapTitle, courseId: course._id }));
   return { note: "chapterAdded", made: { courseId: id, chapters: [{ id: String(chapter._id), lectures: [] }] } };
 };
+/** Puts a finished lecture into its chapter, at the end or at a given place, and tells the students. */
+export const showLecture = async (me: Me, id: string, chapterId: string, lecture: Lecture, position?: number): Promise<"lectureAdded" | "lectureTwice" | "chapterMissing"> => {
+  const courses = await c("courses");
+  if (!isId(id) || !isId(chapterId)) return "chapterMissing";
+  // The same upload sent twice (a lost answer, a double tap) must not become two lectures.
+  const course = await courses.findOneAndUpdate({ _id: oid(id), "chapters._id": oid(chapterId), "chapters.videos.videoId": { $ne: lecture.videoId } }, { $push: { "chapters.$.videos": position === undefined ? lecture : { $each: [lecture], $position: position } }, $set: { updatedAt: new Date() } }, { projection: { title: 1 } });
+  if (!course) return (await courses.findOne({ _id: oid(id), "chapters.videos.videoId": lecture.videoId }, { projection: { _id: 1 } })) ? "lectureTwice" : "chapterMissing";
+  await recount(course._id);
+  background("adminDid", () => adminDid(me, "lecture_added", { target: lecture.title, courseId: course._id }));
+  background("lectureAdded", () => lectureAdded(me, course, lecture));
+  return "lectureAdded";
+};
+/** A lecture whose folder was made by the encoding script and is uploaded already. */
 export const addLecture = async (ctx: Ctx, id: string, chapterId: string, input: NewLecture): Promise<Did & { made?: Made }> => {
   const me = await mustAdmin(ctx);
   const { lecture, problem } = readLecture(input);
   if (!lecture) return { problems: [problem!] };
-  const courses = await c("courses");
-  if (!isId(id) || !isId(chapterId)) return no("chapterMissing");
-  // The same upload sent twice (a lost answer, a double tap) must not become two lectures.
-  const course = await courses.findOneAndUpdate({ _id: oid(id), "chapters._id": oid(chapterId), "chapters.videos.videoId": { $ne: lecture.videoId } }, { $push: { "chapters.$.videos": lecture }, $set: { updatedAt: new Date() } }, { projection: { title: 1 } });
-  if (!course) return no((await courses.findOne({ _id: oid(id), "chapters.videos.videoId": lecture.videoId }, { projection: { _id: 1 } })) ? "lectureTwice" : "chapterMissing");
-  await recount(course._id);
-  background("adminDid", () => adminDid(me, "lecture_added", { target: lecture.title, courseId: course._id }));
-  background("lectureAdded", () => lectureAdded(me, course, lecture));
-  return { note: "lectureAdded", made: { courseId: id, chapters: [{ id: chapterId, lectures: [String(lecture._id)] }] } };
+  const outcome = await showLecture(me, id, chapterId, lecture);
+  if (outcome !== "lectureAdded") return no(outcome);
+  return { note: outcome, made: { courseId: id, chapters: [{ id: chapterId, lectures: [String(lecture._id)] }] } };
 };
 export const renamePart = async (ctx: Ctx, id: string, chapterId: string, lectureId: string, typed: string): Promise<Did> => {
   const me = await mustAdmin(ctx);
@@ -217,13 +226,16 @@ const videoPath = (path: unknown) => {
   return !clean.startsWith("/") && !clean.includes("..") && /^[a-zA-Z0-9_\-./]+$/.test(clean) && /\.(m3u8|ts|jpg|jpeg|png)$/i.test(clean) ? clean : null;
 };
 /** Addresses the browser uploads the pieces of one encoded video to. It asks for a few at a time, just before it needs them. */
-export const videoUploadUrls = async (ctx: Ctx, input: Record<string, unknown>): Promise<{ urls: Record<string, string>; videoId: string } | { problem: "badVideoId" | "badFiles" }> => {
+export const videoUploadUrls = async (ctx: Ctx, input: Record<string, unknown>): Promise<{ urls: Record<string, string>; videoId: string } | { problem: "badVideoId" | "badFiles" | "taken" }> => {
   await mustAdmin(ctx);
   const { videoId, files } = input;
   if (typeof videoId !== "string" || !UUID.test(videoId)) return { problem: "badVideoId" };
   if (!Array.isArray(files) || !files.length || files.length > 500) return { problem: "badFiles" };
   const paths = files.map((file) => [file, videoPath(file)] as const);
   if (paths.some(([, path]) => !path)) return { problem: "badFiles" };
+  // A stored lecture is never written over, also not by an admin. An empty address says: this piece is there already.
+  const { taken, there } = await mayPut(videoId);
+  if (taken) return { problem: "taken" };
   const seconds = 2 * 3600;
-  return { videoId, urls: Object.fromEntries(await Promise.all(paths.map(async ([given, path]) => [given, await uploadUrl(`hls/${videoId.toLowerCase()}/${path}`, { bucket: env().r2.bucket, seconds })] as const))) };
+  return { videoId, urls: Object.fromEntries(await Promise.all(paths.map(async ([given, path]) => [given, there.has(path!) ? "" : await uploadUrl(`hls/${videoId.toLowerCase()}/${path}`, { bucket: env().r2.bucket, seconds })] as const))) };
 };

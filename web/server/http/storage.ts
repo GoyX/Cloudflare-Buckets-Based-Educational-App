@@ -148,7 +148,7 @@ export const listObjects = async (prefix: string, bucket: string, after?: string
   if (!response.ok) throw new StorageError(502);
   const one = (from: string, tag: string) => new RegExp(`<${tag}>([^<]*)</${tag}>`).exec(from)?.[1];
   return {
-    objects: [...xml.matchAll(/<Contents>[\s\S]*?<\/Contents>/g)].map(([row]) => ({ key: (one(row, "Key") ?? "").slice(base.length), at: Date.parse(one(row, "LastModified") ?? "") })),
+    objects: [...xml.matchAll(/<Contents>[\s\S]*?<\/Contents>/g)].map(([row]) => ({ key: (one(row, "Key") ?? "").slice(base.length), size: Number(one(row, "Size") ?? 0), at: Date.parse(one(row, "LastModified") ?? "") })),
     next: one(xml, "IsTruncated") === "true" ? one(xml, "NextContinuationToken") : undefined,
   };
 };

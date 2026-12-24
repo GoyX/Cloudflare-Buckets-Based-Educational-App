@@ -9,6 +9,7 @@ import { Act, Ask, Fold, Press } from "@/ui/admin/act";
 import { Head, Panel } from "@/ui/admin/bits";
 import { AddChapter, AddLecture, Basics } from "@/ui/admin/course-parts";
 import { CoverForm } from "@/ui/admin/cover-form";
+import { AddVideos } from "@/ui/admin/video-add";
 import { ButtonWords, FileDesk, FilePlace, LectureFiles } from "@/ui/admin/files";
 import { Input } from "@/ui/form";
 import { PartMenu } from "@/ui/admin/part-menu";
@@ -19,7 +20,7 @@ import { addChapter, addLecture, deleteCourse, deleteLecture, editCourse, rename
 export const generateMetadata = async (): Promise<Metadata> => ({ title: adminText((await words()).lang).courses.manage });
 export default async function Page({ params }: { params: Promise<{ courseId: string }> }) {
   const [{ lang }, { courseId }] = await Promise.all([words(), params]);
-  const [course, rules] = await Promise.all([get("manageCourse", courseId), get("fileRules")]);
+  const [course, rules, videoRules] = await Promise.all([get("manageCourse", courseId), get("fileRules"), get("videoRules")]);
   if (!course) notFound();
   const all = adminText(lang);
   const t = all.manage;
@@ -46,7 +47,10 @@ export default async function Page({ params }: { params: Promise<{ courseId: str
           <div className="admin-cols">
             <div className="stack">
               <Panel id="ch" title={t.addChapter}><AddChapter courseId={id} action={addChapter} rules={rules} t={t} /></Panel>
-              <Panel id="vid" title={t.addLecture}>{chapters.length === 0 ? <p className="muted small">{t.chapterFirst}</p> : <AddLecture courseId={id} chapters={chapters.map((ch) => ({ id: ch.id, title: ch.title }))} action={addLecture} rules={rules} t={t} video={all.video} />}</Panel>
+              <Panel id="vid" title={all.newVideos.title}>{chapters.length === 0 ? <p className="muted small">{t.chapterFirst}</p> : <>
+                <AddVideos courseId={id} chapters={chapters.map((ch) => ({ id: ch.id, title: ch.title }))} chapterWord={t.chapter} rules={videoRules} t={all.newVideos} />
+                <Fold label={all.video.byFolder} icon="upload"><AddLecture courseId={id} chapters={chapters.map((ch) => ({ id: ch.id, title: ch.title }))} action={addLecture} rules={rules} t={t} video={all.video} /></Fold>
+              </>}</Panel>
               {course.cover !== undefined && <Panel id="cover" title={all.cover.title}><CoverForm id={id} cover={course.cover} t={all.cover} /></Panel>}
               <Panel id="details" title={t.details}><Fold label={t.editDetails} icon="edit"><Ask action={editCourse} hidden={{ id }}><Basics t={all.add} value={course} /><Press>{all.save}</Press></Ask></Fold></Panel>
               {course.superAdmin && <Panel id="danger" title={t.danger}><p className="muted small">{t.dangerAbout}</p><Ask action={deleteCourse} hidden={{ id }} sure={fill(t.deleteSure, { title: course.title })} yes={t.deleteCourse}><Input field={{ name: "password", label: all.yourPassword, type: "password", auto: "current-password", max: 128 }} words={all} /><Press className="btn btn-danger btn-sm" icon="trash">{t.deleteCourse}</Press></Ask></Panel>}

@@ -43,6 +43,7 @@ export const sendFolder = async (video: Video, pieces: File[], sent: Set<string>
       let problem: Problem;
       try {
         const url = (attempt === 1 ? await addressOf(i) : await addresses(video.videoId, [path], t))[path]!;
+        if (!url) { sent.add(path); return onProgress(); } // there already: the same video in another course
         const answer = await fetch(url, { method: "PUT", body: file }).catch(() => null);
         if (answer?.ok) { sent.add(path); return onProgress(); }
         problem = new Problem(answer ? fill(t.refused, { file: path, status: answer.status }) : fill(t.blocked, { origin: location.origin }));

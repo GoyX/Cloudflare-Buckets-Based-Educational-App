@@ -7,12 +7,12 @@ import { createCourse } from "../../actions";
 
 export const generateMetadata = async (): Promise<Metadata> => ({ title: adminText((await words()).lang).add.title });
 export default async function Page() {
-  const [rules, { lang }] = await Promise.all([get("fileRules"), words()]);
+  const [rules, videoRules, { lang }] = await Promise.all([get("fileRules"), get("videoRules"), words()]);
   const t = adminText(lang);
   return (
     <main id="main" className="wrap-narrow">
       <Head title={t.add.title} up={[{ href: "/admin/courses", label: t.courses.title }]} />
-      <CourseForm action={createCourse} rules={rules} t={t.add} manage={{ lectureTitle: t.manage.lectureTitle, folder: t.manage.folder, folderHint: t.manage.folderHint, lectureFiles: t.manage.lectureFiles }} video={t.video} />
+      <CourseForm action={createCourse} rules={rules} t={t.add} manage={{ lectureTitle: t.manage.lectureTitle, folder: t.manage.folder, folderHint: t.manage.folderHint, lectureFiles: t.manage.lectureFiles }} video={t.video} newVideos={t.newVideos} videoRules={videoRules} />
     </main>
   );
 }

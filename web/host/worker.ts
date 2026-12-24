@@ -40,7 +40,7 @@ const core = () => env.CORE.getByName(env.CORE_NAME || "core");
  * An object is stopped for a moment at each release, and now and then moved by Cloudflare. Whoever asked just then would see
  * an error, so a question that only reads is asked again. What may have been carried out already is never repeated.
  */
-const READS = new Set(["playable", "videoList", "videoKey", "fileAccess", "pulse", "news", "searchIndex", "signupState"]);
+const READS = new Set(["playable", "videoList", "videoKey", "fileAccess", "pulse", "news", "searchIndex", "signupState", "adminVideos"]);
 const again = async <T>(may: boolean, work: () => Promise<T>): Promise<T> => {
   for (let attempt = 1; ; attempt++) {
     try { return await work(); } catch (err) {
