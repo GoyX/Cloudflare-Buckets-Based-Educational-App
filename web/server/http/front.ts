@@ -14,6 +14,7 @@ import { NEWS_FILE, newsType } from "../core/news";
 import { ICON_FILE, SLIDE_FILE, pictureType } from "../core/public-files";
 import { pushPublicKey } from "../core/push";
 import manifest from "@/public/manifest.json";
+import { APP_ICON } from "@/ui/generated";
 import { iconAt } from "@/ui/site-icon";
 import { COOKIE, WEEK } from "../core/tokens";
 import { env } from "../core/env";
@@ -22,7 +23,7 @@ import { documents } from "./documents";
 import { flooded, isSameSite, securityHeaders } from "./security";
 import { StorageError, openObject, send as sendObject, storageAnswers } from "./storage";
 import { stream } from "./stream";
-import { serviceWorker } from "./service-worker";
+import { pushOnly, serviceWorker } from "./service-worker";
 import type { Ctx } from "../core/session";
 
 export type Next = { page: { request: Record<string, string>; response: Record<string, string> } } | { response: Response };
@@ -50,7 +51,7 @@ const newsMedia = async (request: Request, name: string) => {
   }
 };
 
-/** The site's own icon and the slides: public, chosen by a super admin, under names that are never used twice. */
+/** The site's own icon, the slides and the splash screen's picture: public, chosen by a super admin, under names that are never used twice. */
 const picture = async (request: Request, key: string, type: string) => {
   try {
     const file = await openObject(key, { signal: request.signal });
@@ -59,6 +60,25 @@ const picture = async (request: Request, key: string, type: string) => {
   } catch (error) {
     return error instanceof StorageError && error.status === 404 ? empty(404) : empty(502, { "retry-after": "2" });
   }
+};
+/** The pictures of the splash screen as text, because without a connection there is nowhere to fetch them from. Names are never used twice. */
+const inlined = new Map<string, string>();
+const inline = async (key: string, type: string) => {
+  const kept = inlined.get(key);
+  if (kept) return kept;
+  const data = `data:${type};base64,${Buffer.from(await (await openObject(key)).arrayBuffer()).toString("base64")}`;
+  if (inlined.size > 3) inlined.clear();
+  inlined.set(key, data);
+  return data;
+};
+const offlineSplash = async (ctx: Ctx) => {
+  const answer = await ask("appearance", ctx);
+  if (!("value" in answer)) return null;
+  const { icon, splash } = answer.value;
+  try {
+    const [logo, below] = await Promise.all([icon ? inline(`icon/${icon}-192.png`, "image/png") : APP_ICON, splash.kind === "picture" && splash.picture ? inline(`splash/${splash.picture}`, pictureType(splash.picture)) : null]);
+    return { look: splash, logo, below };
+  } catch (error) { if (error instanceof StorageError) return null; throw error; }
 };
 /** The installed app's description with the site's own icon in it. Its `id` stays what it was, or phones would take it for another app. */
 const ownManifest = async (ctx: Ctx) => {
@@ -218,13 +238,19 @@ const answer = async (request: Request, path: string, ctx: Ctx): Promise<Respons
     const [r2, database] = await Promise.all([storageAnswers(), ask("signupState", ctx).then((a) => "value" in a)]);
     return json({ success: database ? "true" : "false", r2: r2 ? "ok" : "unreachable" }, database ? 200 : 503);
   }
-  if (path === "/sw.js" && read) return new Response(serviceWorker(), { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=3600" } });
+  if (path === "/sw.js" && read) {
+    const splash = pushOnly() ? null : await offlineSplash(ctx);
+    // Better no answer than one without the splash screen: browsers then keep the service worker they have.
+    if (!splash && !pushOnly()) return empty(503, { "retry-after": "30" });
+    return new Response(serviceWorker(splash), { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=3600" } });
+  }
   const image = COVER.exec(path);
   if (image && read) return cover(image[1]!);
   if (path.startsWith("/uploads/")) return empty(404);
   if (path.startsWith("/news/") && NEWS_FILE.test(path.slice(6)) && read) return newsMedia(request, path.slice(6));
   if (path.startsWith("/site-icon/")) return read && ICON_FILE.test(path.slice(11)) ? picture(request, `icon/${path.slice(11)}`, "image/png") : empty(404);
   if (path.startsWith("/slides/")) return read && SLIDE_FILE.test(path.slice(8)) ? picture(request, `slides/${path.slice(8)}`, pictureType(path)) : empty(404);
+  if (path.startsWith("/splash/")) return read && SLIDE_FILE.test(path.slice(8)) ? picture(request, `splash/${path.slice(8)}`, pictureType(path)) : empty(404);
   if (path === "/site.webmanifest" && read) return ownManifest(ctx);
   if (path.startsWith("/stream/")) return read ? stream(request, path, ctx) : empty(405);
   if (path.startsWith("/documents/")) return read ? documents(request, path, ctx) : empty(405);

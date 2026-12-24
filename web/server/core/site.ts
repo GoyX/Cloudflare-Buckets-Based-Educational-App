@@ -49,8 +49,6 @@ export const saveIcon = async (name: string | null) => {
   siteIcon.forget();
 };
 export const cleanIcons = () => cleanFolder("icon", async () => { siteIcon.forget(); const now = await siteIcon(); return (name) => !!now && name.startsWith(now); });
-/** For what is drawn around every page: whether courses have covers, and which icon stands for the site. */
-export const appearance = async () => { const [{ coversOn }, icon] = await Promise.all([settings(), siteIcon()]); return { covers: coversOn, icon }; };
 
 /** The privacy notice in the super admin's own words. Empty until one is written. */
 export interface Privacy { ar: string; en: string }

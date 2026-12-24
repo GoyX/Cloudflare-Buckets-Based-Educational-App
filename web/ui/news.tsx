@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { Suspense, lazy, useEffect, useState, useSyncExternalStore } from "react";
 import type { NewsItem } from "@/server/core/news";
 import type { Text } from "@/text";
+import { afterSplash } from "./after-splash";
 import { useFinder } from "./finder";
 import { newsWaiting } from "./news-store";
 import { store } from "./store";
@@ -27,6 +28,7 @@ export function News({ t }: { t: Text["news"] }) {
     const timer = setTimeout(async () => {
       const answer = await fetch("/news").catch(() => null);
       const found = answer?.status === 200 ? ((await answer.json().catch(() => null)) as NewsItem | null) : null;
+      await afterSplash();
       if (!gone && found && !document.querySelector("dialog[open]")) setItem(found);
     }, 700);
     return () => { gone = true; clearTimeout(timer); };
@@ -35,7 +37,7 @@ export function News({ t }: { t: Text["news"] }) {
   useEffect(() => {
     if (path !== "/" || !new URLSearchParams(location.search).has("news")) return;
     history.replaceState(history.state, "", "/");
-    void fetch("/news").then(async (answer) => { if (answer.status === 200) setItem((await answer.json()) as NewsItem); }).catch(() => {});
+    void fetch("/news").then(async (answer) => { if (answer.status !== 200) return; const found = (await answer.json()) as NewsItem; await afterSplash(); setItem(found); }).catch(() => {});
   }, [path]);
   if (!item) return null;
   const close = () => { store.set(CLOSED, item.id); void seen(item.id); setItem(null); newsWaiting.close(); };

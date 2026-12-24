@@ -11,6 +11,7 @@ import { sendCampaigns } from "./campaigns";
 import { cleanNews } from "./news";
 import { cleanIcons } from "./site";
 import { cleanSlides } from "./slides";
+import { cleanSplash } from "./splash";
 import { announceFiles } from "./notify";
 
 const HOUR = 3_600_000;
@@ -27,6 +28,7 @@ export const housekeeping = async () => {
     await cleanNews().catch((err) => log.warn("news.clean_failed", { err }));
     await cleanIcons().catch((err) => log.warn("icon.clean_failed", { err }));
     await cleanSlides().catch((err) => log.warn("slides.clean_failed", { err }));
+    await cleanSplash().catch((err) => log.warn("splash.clean_failed", { err }));
     await cleanFiles().catch((err) => log.warn("files.clean_failed", { err }));
   }
   // Mail that is on its way, and the next few of a message to many. Both ask for their own next round.

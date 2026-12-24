@@ -1,3 +1,11 @@
+# Splash screen
+
+- When the app is opened, its icon stands in the middle for a moment and then fades into the page, with or without a connection. Not again while
+  someone moves around, and never for more than a few seconds however slow the network is.
+- **App settings → Splash screen** (super admins): on or off, the screens it plays on (the home page at first), how long it stays, and what stands at the
+  bottom: up to four lines, each in its own size, or a picture; its position and distance from the bottom; and whether that is also shown at the end of
+  chosen pages or of all pages. With a preview.
+
 # Private chat, slides, own icon, feature switches, and "finished" by hand
 
 - **Greeting.** The home page greets by the hour of the reader's own clock, with many phrases in both languages.

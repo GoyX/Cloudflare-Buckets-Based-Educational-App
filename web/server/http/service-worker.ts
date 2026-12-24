@@ -5,15 +5,18 @@
  * If it ever misbehaves, set SW_PUSH_ONLY=1: browsers then replace it with one that only does push (they
  * check at a visit, at most once an hour). Never remove the file or unregister it, or students would lose their notifications.
  */
-import { TOKENS } from "@/ui/generated";
+import { type Splash, splashInside, splashPattern, splashScript } from "@/splash/look";
+import { SPLASH_CSS, TOKENS } from "@/ui/generated";
 import { text } from "@/text";
 
 const block = (lang: "ar" | "en") => { const t = text(lang).states; return `<section lang="${lang}" dir="${lang === "ar" ? "rtl" : "ltr"}"><h1>${t.offlineTitle}</h1><p>${t.offlineBody}</p><a href="">${t.retry}</a></section>`; };
-const OFFLINE = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>OHS Academy</title><style>${TOKENS}
+/** With the splash screen in front, as online. The address decides whether it plays. */
+export interface Own { look: Splash; logo: string; below: string | null }
+const offline = ({ look, logo, below }: Own) => `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>OHS Academy</title><style>${TOKENS}
 *{box-sizing:border-box;margin:0}body{min-height:100dvh;display:grid;place-content:center;gap:1rem;padding:1rem;background:var(--bg);color:var(--ink);font:400 1rem/1.75 var(--f-body)}
 section{display:grid;justify-items:center;gap:.75rem;width:min(27.5rem,100%);padding:1.5rem;border-radius:var(--r-lg);background:var(--surface);box-shadow:var(--shadow-1);text-align:center}
 h1{font:600 1.25rem/1.4 var(--f-display)}p{color:var(--ink-2)}a{display:inline-grid;place-items:center;min-height:2.75rem;padding:0 1.25rem;border-radius:var(--r-md);background:var(--brand);color:var(--brand-ink);font-weight:600;text-decoration:none}
-</style></head><body>${block("ar")}${block("en")}</body></html>`;
+${SPLASH_CSS}</style></head><body><div id="splash" class="splash" aria-hidden="true">${splashInside(look, logo, below)}</div><script>${splashScript(`new RegExp(${JSON.stringify(splashPattern(look))}).test(location.pathname)`, look)}</script>${block("ar")}${block("en")}</body></html>`;
 
 const PUSH = `
 self.addEventListener("install", () => self.skipWaiting());
@@ -50,8 +53,8 @@ self.addEventListener("notificationclick", (event) => {
     await self.clients.openWindow(url);
   })());
 });`;
-const OPEN_PAGE = `
-const OFFLINE = ${JSON.stringify(OFFLINE)};
+const openPage = (own: Own) => `
+const OFFLINE = ${JSON.stringify(offline(own))};
 self.addEventListener("fetch", (event) => {
   if (event.request.mode !== "navigate" || event.request.method !== "GET") return;
   event.respondWith((async () => {
@@ -59,4 +62,5 @@ self.addEventListener("fetch", (event) => {
     catch { return new Response(OFFLINE, { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }); }
   })());
 });`;
-export const serviceWorker = (pushOnly = process.env.SW_PUSH_ONLY === "1") => `const PRELOAD = ${!pushOnly};${PUSH}${pushOnly ? "" : OPEN_PAGE}\n`;
+export const pushOnly = () => process.env.SW_PUSH_ONLY === "1";
+export const serviceWorker = (own: Own | null) => `const PRELOAD = ${!!own};${PUSH}${own ? openPage(own) : ""}\n`;
