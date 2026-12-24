@@ -5,6 +5,7 @@ node_modules/
 dist/
 next-env.d.ts
 public/player/
+public/encoder/
 public/icons/sprite-*.svg
 ui/generated.ts
 *.tsbuildinfo

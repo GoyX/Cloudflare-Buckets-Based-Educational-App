@@ -15,6 +15,8 @@ browser ─► host/worker.ts or host/node.ts ─► server/http/front.ts ─►
 - Videos are encrypted, and the player reads the encrypted pieces **straight from R2**, by addresses signed for six hours. The app gives out
   only the lists and the key (`core/video.ts`). If a network does not let R2 through, or R2 does not answer within five seconds, the same
   piece comes through the app, and after some minutes the direct way is tried again (`web/ui/video-source.ts`).
+- New lectures are encoded **by the admin's own browser** (`web/encoder/`, a thread of its own): the graphics card where there is one, the
+  processor otherwise. Finished pieces go straight to R2. See "How a new lecture is made".
 - `core/housekeeping.ts` runs every hour, and shortly after a file is published. Timer on Node, alarm on Workers.
 
 ## Decisions
@@ -37,14 +39,35 @@ browser ─► host/worker.ts or host/node.ts ─► server/http/front.ts ─►
 | Functions that an extension replaced are put back from a frame in which no script may run (`ui/shield.ts`); an empty Clear Key makes Chrome refuse to copy the picture | refusing whoever has an extension | Students notice nothing, the extension gets nothing. Only what cannot be removed stops the video | Dashboard → App settings → Video protection |
 | The student's number moves over the picture | nothing | No browser can stop a screen recorder; a copy now says whose it is. The super admin decides how it looks and moves (`mark/look.ts`) | Dashboard → App settings → Video protection, or `VIDEO_MARK=off` |
 | Full screen is always our player; where a browser offers only its own (iPhones, browsers inside other apps) ours fills the window (`ui/fullscreen.ts`) | the system's player | Nothing of ours can be drawn over the system's player, so the number and our messages were missing. For the same reason there is no picture-in-picture while the number is on. In Safari the address bar can stay visible | `fillWindow`, `keepOurPlayer` in `ui/player.tsx` |
+| New lectures are encoded in the browser with WebCodecs and Mediabunny | the script with ffmpeg by hand; ffmpeg.wasm; a paid encoding service | Nothing to install, the graphics card is used, and pieces are sent while others are still made. ffmpeg.wasm cannot use the graphics card and is many times slower. Mediabunny (MPL-2.0, no dependencies, about 450 KB compressed, downloaded only by admins who add a video) reads and writes the files; it is built into one file and never runs on the server | "Add from an encoded folder" on the course's page, with `scripts/encode-video.js` |
 | Nightly copy to R2 | – | The free database plan keeps no backups | `BACKUPS_ENABLED=false` |
 | One switch of the domain | moving page by page | The owner allows 30 minutes; two apps behind one address is the riskier way | `docs/deploy.md`, Going back |
+
+## How a new lecture is made
+1. The browser asks the server for a place (`core/admin/videos.ts`, collection `videouploads`). The **server** makes the id and the key, and keeps the
+   rules that were set at that moment (Dashboard → App settings → New videos).
+2. The file is cut into pieces of about six seconds, at the same moments for all versions. The plan is told once and never changes.
+3. H.264 that phones can play is copied for "original". Everything else is decoded once and encoded for each version, straight from the decoder to
+   the encoder. Every piece can be made by itself, is encrypted with AES-128 and a starting value of its own, and is sent at once.
+4. The server lists the storage, compares every piece with the plan, writes the lists itself, and only then shows the lecture.
+
+| What goes wrong | What happens |
+|---|---|
+| Tab or browser closed, computer off | The next visit to the admin area shows the lecture as not finished. Chrome and Edge remember the file: one press goes on. Others ask for the same file again, and check that it is the same. Pieces already stored are kept |
+| No network, or a slow one | Waits as long as it takes and goes on by itself; fewer pieces at a time after failures, more when it goes well |
+| The network does not let R2 through | Pieces up to 32 MB go through the app |
+| The graphics card fails, hangs for 30 seconds or draws a wrong picture (the first picture is compared) | The stretch is made again, then on the processor, then the slowest and safest way |
+| The encoder's thread dies | A new one goes on; after three times the lecture is stopped and the others continue |
+| Signed out | Stops with a link to sign in; "Try again" goes on |
+| The same upload in two tabs | Only one of them works on it |
+| An answer is lost | Every question may be asked twice; a lecture is never shown twice |
+| Given up | Cleared away after 14 days, or two minutes after "Remove" |
 
 ## What may be kept, and where
 
 | Answer | Kept by |
 |---|---|
-| Scripts, styles, fonts, player (name contains a hash or version) | everyone, one year |
+| Scripts, styles, fonts, player, encoder (name contains a hash or version) | everyone, one year |
 | Course covers | everyone, one year; a new cover gets a new name |
 | Pictures and films of "What's new" (`/news/<random name>`) | everyone, one year; the text only for those who are signed in |
 | Pictures in messages to many (`/mail/<random name>`) | everyone, one year; other sites may show them, because mail programs do |
@@ -56,10 +79,10 @@ browser ─► host/worker.ts or host/node.ts ─► server/http/front.ts ─►
 | Service worker | only offline: one page without personal content |
 
 ## Data the new app adds
-Collections `ratelimits`, `paymentrequests`, `searchmisses`, `searchvectors`; new optional fields on users, lecture progress and
-courses; settings `privacy`, `mark` and `news`, and under `main` `coversOn`, `creditText`, `creditUrl`. Nothing is renamed or removed, so the Express app runs on the same database.
+Collections `videouploads`, `ratelimits`, `paymentrequests`, `searchmisses`, `searchvectors`; new optional fields on users, lecture progress and
+courses; settings `privacy`, `mark`, `video` and `news`, and under `main` `coversOn`, `creditText`, `creditUrl`. Nothing is renamed or removed, so the Express app runs on the same database.
 
-`housekeeping` deletes: closed support tickets after 180 days, unfinished uploads, unread search phrases after 90 days, copies of
+`housekeeping` deletes: closed support tickets after 180 days, unfinished uploads (of videos after 14 days, with their pieces), unread search phrases after 90 days, copies of
 the database after 14 days, files of earlier "What's new" windows after a day.
 
 ## Limits worth knowing (Cloudflare Free)

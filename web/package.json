@@ -29,6 +29,7 @@
     "validator": "13.15.35"
   },
   "devDependencies": {
+    "@mediabunny/aac-encoder": "1.66.8",
     "@opennextjs/cloudflare": "1.21.2",
     "@types/node": "^24",
     "@types/react": "^19",
@@ -36,6 +37,7 @@
     "@types/validator": "^13",
     "@videojs/cdn": "10.7.0",
     "esbuild": "0.28.2",
+    "mediabunny": "1.66.8",
     "typescript": "^5.9",
     "wrangler": "4.177.0"
   }

@@ -8,7 +8,8 @@ import { background, log } from "../log";
 import { mfaBegin, mfaFinish, mfaOff, mfaState } from "../mfa";
 import { type Ctx, forgetAllSessions, isSuper, mustAdmin, mustSuper, revokeAll } from "../session";
 import { env } from "../env";
-import { type Settings, markLook, privacy, saveMarkLook, savePrivacy, saveSettings, settings } from "../site";
+import { RULE_LIMITS, rulesOf } from "@/encoder/rules";
+import { type Settings, markLook, privacy, saveMarkLook, savePrivacy, saveSettings, saveVideoRules, settings, videoRules } from "../site";
 import { LIMITS, TEXT_MAX, lookOf } from "@/mark/look";
 import { courseChanged } from "../courses";
 import { type Did, type Said, again, byNumber, no } from "./common";
@@ -79,7 +80,7 @@ export const unblock = async (ctx: Ctx, id: string): Promise<Did> => {
 
 export const RANGES = { maxUploadMb: [1, 500], loginMaxFailures: [3, 50], loginLockMinutes: [1, 1440] } as const;
 const isTelegram = (value: string) => { if (value.length > 200 || !URL.canParse(value)) return false; const url = new URL(value); return url.protocol === "https:" && ["t.me", "telegram.me"].includes(url.hostname) && !url.username && !url.password; };
-export const settingsPage = async (ctx: Ctx) => { await mustSuper(ctx); return { values: await settings(), fileTypes: FILE_TYPES, privacy: await privacy(), mark: await markLook() }; };
+export const settingsPage = async (ctx: Ctx) => { await mustSuper(ctx); return { values: await settings(), fileTypes: FILE_TYPES, privacy: await privacy(), mark: await markLook(), video: await videoRules() }; };
 const isWeb = (value: string) => { if (value.length > 200 || !URL.canParse(value)) return false; const url = new URL(value); return url.protocol === "https:" && url.hostname.includes(".") && !url.username && !url.password; };
 export const PRIVACY_MAX = 20_000;
 export const changePrivacy = async (ctx: Ctx, wanted: { ar: string; en: string }): Promise<Did> => {
@@ -97,6 +98,16 @@ export const changeMark = async (ctx: Ctx, wanted: Record<string, unknown>): Pro
   if (wrong.length) return { problems: wrong.map((name): Said => (name === "tint" ? ["markTint"] : name === "text" ? ["markText", { max: TEXT_MAX }] : name === "stay" && Number(wanted.stay) >= Number(wanted.every) ? ["markStay"] : [`mark_${name}`, { min: LIMITS[name][0], max: LIMITS[name][1] }])) };
   await saveMarkLook(look);
   background("adminDid", () => adminDid(me, "settings_changed", { target: adminText("ar").settings.mark.title }));
+  return { note: "saved" };
+};
+/** For the pages where videos are chosen: what is allowed is said before the work begins. */
+export const newVideoRules = async (ctx: Ctx) => { await mustAdmin(ctx); return videoRules(); };
+export const changeVideo = async (ctx: Ctx, wanted: Record<string, unknown>): Promise<Did> => {
+  const me = await mustSuper(ctx);
+  const { rules, wrong } = rulesOf(wanted);
+  if (wrong.length) return { problems: wrong.map((name): Said => (name === "none" ? ["video_none"] : name === "maxHeight" || name === "over" ? ["video_choice"] : [`video_${name}`, { min: RULE_LIMITS[name][0], max: RULE_LIMITS[name][1] }])) };
+  await saveVideoRules(rules);
+  background("adminDid", () => adminDid(me, "settings_changed", { target: adminText("ar").settings.video.title }));
   return { note: "saved" };
 };
 export const changeSettings = async (ctx: Ctx, wanted: { signupsOpen: boolean; oneDeviceLimit: boolean; coversOn: boolean; creditText: string; creditUrl: string; supportTelegramUrl: string; fileTypes: string[] } & Record<keyof typeof RANGES, string>): Promise<Did> => {

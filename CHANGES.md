@@ -1,3 +1,19 @@
+# New lectures are encoded by the browser
+
+- **Choose the videos, and that is all.** On a course's page, or while making a course: one or more files, a title for each. The admin's computer
+  encodes, encrypts and uploads at the same time, with the graphics card where there is one, and each lecture appears by itself when all of it has arrived.
+- Every lecture has a progress bar on all pages of the admin area: reading, encoding, uploading, checking, published, and the time left.
+- A closed tab, a lost network, a crash or a faulty driver costs at most the pieces that were being made. See the table in `docs/architecture.md`.
+- **Dashboard → App settings → New videos** (super admins): largest file, largest picture up to 4K, whether larger ones are made smaller or refused, whether the
+  original quality is stored, and 480p, 720p and 1080p with their quality. As delivered, new lectures get the same versions as before.
+- Published lectures cannot be written over any more. The same encoded folder can still be used in two courses.
+- The encoding scripts stay as a way out, repaired: every file they make now plays on phones, turned videos stay upright, two files with one name no longer
+  mix, and the key's file is readable by its owner only.
+
+No new environment setting and no migration. New: `mediabunny` and `@mediabunny/aac-encoder` (MPL-2.0), used by the build only.
+
+---
+
 # The number stays on the picture in full screen; scrollbars in the app's colours
 
 - iPhones opened full screen in Apple's own player, where the student's number cannot be shown. Now it is always our player: where a browser does not

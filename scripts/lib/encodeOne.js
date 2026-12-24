@@ -6,6 +6,8 @@ const { execFileSync, spawnSync } = require("child_process");
 const VIDEO_BITRATE_480P = 1_200_000;
 const AUDIO_BITRATE = 96_000;
 const SEGMENT_SECONDS = 6;
+// Pieces can only begin at a key frame.
+const KEY_FRAMES = ["-force_key_frames", `expr:gte(t,n_forced*${SEGMENT_SECONDS})`];
 
 class EncodeError extends Error {}
 
@@ -25,19 +27,24 @@ function probe(inputPath) {
     "-select_streams",
     "v:0",
     "-show_entries",
-    "format=duration,bit_rate:stream=width,height,codec_name",
+    "format=duration,bit_rate:stream=width,height,codec_name,pix_fmt:stream_side_data=rotation",
     "-of",
     "json",
     inputPath,
   ]).toString();
   const data = JSON.parse(raw);
   const stream = (data.streams && data.streams[0]) || {};
+  const rotation = Number(stream.side_data_list?.find((d) => d.rotation !== undefined)?.rotation || 0);
+  const upright = rotation % 180 !== 0;
   return {
     durationSeconds: Math.round(parseFloat(data.format?.duration || "0")),
     bitRate: parseInt(data.format?.bit_rate || "0", 10),
-    width: stream.width || null,
-    height: stream.height || null,
+    // As the picture is seen, not as it lies in the file.
+    width: (upright ? stream.height : stream.width) || null,
+    height: (upright ? stream.width : stream.height) || null,
     codecName: stream.codec_name || null,
+    // Only this plays on every phone. MPEG-TS cannot hold a rotation, so a turned picture has to be encoded too.
+    copyable: stream.codec_name === "h264" && /^yuvj?420p$/.test(stream.pix_fmt || "") && rotation === 0,
   };
 }
 
@@ -95,7 +102,9 @@ function encodeOneVideo({ inputPath, outputRoot, baseUrl, title, folderName }) {
     title || path.basename(inputPath, path.extname(inputPath));
 
   const videoId = crypto.randomUUID();
-  const videoDir = path.join(outputRoot, folderName || videoId);
+  // Two files with the same name must not write into the same folder.
+  let videoDir = path.join(outputRoot, folderName || videoId);
+  if (fs.existsSync(videoDir)) videoDir += `-${videoId.slice(0, 8)}`;
   const dir480 = path.join(videoDir, "480p");
   const dirOriginal = path.join(videoDir, "original");
   fs.mkdirSync(dir480, { recursive: true });
@@ -105,6 +114,7 @@ function encodeOneVideo({ inputPath, outputRoot, baseUrl, title, folderName }) {
   console.log(`  Output:   ${videoDir}`);
 
   const info = probe(inputPath);
+  info.audioCodec = execFileSync("ffprobe", ["-v", "error", "-select_streams", "a:0", "-show_entries", "stream=codec_name", "-of", "csv=p=0", inputPath]).toString().trim();
   if (!info.durationSeconds) {
     throw new EncodeError(
       "Could not read duration from input file — is it a valid video?",
@@ -114,10 +124,9 @@ function encodeOneVideo({ inputPath, outputRoot, baseUrl, title, folderName }) {
     `  Source:   ${info.width}x${info.height}, ${info.codecName}, ${info.durationSeconds}s, ~${Math.round(info.bitRate / 1000)} kbps`,
   );
 
-  if (info.codecName && info.codecName !== "h264") {
+  if (!info.copyable) {
     console.warn(
-      `\n  ⚠ Source codec is "${info.codecName}", not h264 — the "original quality" pass uses -c copy ` +
-        `(no re-encode), which assumes H.264/AAC for broad HLS compatibility.\n`,
+      `\n  ⚠ Phones cannot play this file as it is (${info.codecName}), so the "original quality" pass encodes it.\n`,
     );
   }
 
@@ -125,7 +134,7 @@ function encodeOneVideo({ inputPath, outputRoot, baseUrl, title, folderName }) {
   const keyHex = keyBytes.toString("hex");
   const keyPath = path.join(videoDir, "enc.key");
   const keyInfoPath = path.join(videoDir, "keyinfo.txt");
-  fs.writeFileSync(keyPath, keyBytes);
+  fs.writeFileSync(keyPath, keyBytes, { mode: 0o600 });
   fs.writeFileSync(
     keyInfoPath,
     `${baseUrl.replace(/\/$/, "")}/stream/${videoId}/key\n${keyPath}\n`,
@@ -136,8 +145,14 @@ function encodeOneVideo({ inputPath, outputRoot, baseUrl, title, folderName }) {
       "-y",
       "-i",
       inputPath,
-      "-c",
-      "copy",
+      "-map",
+      "0:v:0",
+      "-map",
+      "0:a:0?",
+      ...(info.copyable
+        ? ["-c:v", "copy"]
+        : ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", ...KEY_FRAMES]),
+      ...(info.audioCodec === "aac" ? ["-c:a", "copy"] : ["-c:a", "aac", "-b:a", "128k"]),
       "-hls_time",
       String(SEGMENT_SECONDS),
       "-hls_playlist_type",
@@ -148,7 +163,7 @@ function encodeOneVideo({ inputPath, outputRoot, baseUrl, title, folderName }) {
       path.join(dirOriginal, "seg_%03d.ts"),
       path.join(dirOriginal, "playlist.m3u8"),
     ],
-    "Pass 1/2 — original quality (remux + encrypt, no re-encode)",
+    `Pass 1/2 — original quality (${info.copyable ? "remux + encrypt, no re-encode" : "encode + encrypt"})`,
   );
   if (!originalOk)
     throw new EncodeError(
@@ -162,6 +177,13 @@ function encodeOneVideo({ inputPath, outputRoot, baseUrl, title, folderName }) {
     inputPath,
     "-vf",
     "scale=-2:480",
+    "-map",
+    "0:v:0",
+    "-map",
+    "0:a:0?",
+    "-pix_fmt",
+    "yuv420p",
+    ...KEY_FRAMES,
     "-c:v",
     useNvenc ? "h264_nvenc" : "libx264",
     ...(useNvenc ? ["-preset", "p5"] : ["-preset", "fast"]),
@@ -211,10 +233,11 @@ function encodeOneVideo({ inputPath, outputRoot, baseUrl, title, folderName }) {
       "480p pass failed on both NVENC and libx264 — see ffmpeg output above.",
     );
 
+  const resolution480 = info.width ? `${Math.round((info.width * 480) / info.height / 2) * 2}x480` : "854x480";
   const originalBandwidth = info.bitRate || VIDEO_BITRATE_480P * 4;
   const masterLines = [
     "#EXTM3U",
-    `#EXT-X-STREAM-INF:BANDWIDTH=${VIDEO_BITRATE_480P + AUDIO_BITRATE},RESOLUTION=854x480`,
+    `#EXT-X-STREAM-INF:BANDWIDTH=${VIDEO_BITRATE_480P + AUDIO_BITRATE},RESOLUTION=${resolution480}`,
     "480p/playlist.m3u8",
     `#EXT-X-STREAM-INF:BANDWIDTH=${originalBandwidth}${info.width ? `,RESOLUTION=${info.width}x${info.height}` : ""}`,
     "original/playlist.m3u8",
@@ -232,7 +255,7 @@ function encodeOneVideo({ inputPath, outputRoot, baseUrl, title, folderName }) {
         label: "480p",
         bandwidth: VIDEO_BITRATE_480P + AUDIO_BITRATE,
         playlist: "480p/playlist.m3u8",
-        resolution: "854x480",
+        resolution: resolution480,
       },
       {
         label: "original",

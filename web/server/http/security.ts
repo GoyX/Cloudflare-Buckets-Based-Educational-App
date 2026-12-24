@@ -24,10 +24,16 @@ export const policy = (nonce: string | null, development = false) =>
     ...(env().production ? ["upgrade-insecure-requests"] : []),
   ].join("; ");
 
+/**
+ * The encoder runs in a worker of its own, which has rules of its own. Only there may WebAssembly run (the sound encoder, for
+ * browsers without one). Pages never get this. On Workers the same line stands in public/_headers.
+ */
+const ENCODER = /^\/encoder\//;
+const encoderPolicy = () => `default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' ${origins()}`;
 /** Pages whose address contains a secret must never leak it to another site. */
 const SECRET_PAGE = /^\/(verify|reset-password|unsubscribe)\//;
 export const securityHeaders = (path: string, nonce: string | null, development = false): Record<string, string> => ({
-  "content-security-policy": policy(nonce, development),
+  "content-security-policy": ENCODER.test(path) ? encoderPolicy() : policy(nonce, development),
   "permissions-policy": PERMISSIONS,
   "referrer-policy": SECRET_PAGE.test(path) ? "no-referrer" : "strict-origin-when-cross-origin",
   "cross-origin-opener-policy": "same-origin",

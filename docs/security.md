@@ -12,6 +12,7 @@ against both. This page says what we protect against, how, and what is still ope
 | Videos are recorded from the screen | Cannot be prevented without DRM. The student's number moves over the picture (never beside it), also in full screen on every phone, so a copy shows whose it is | e2e: protection |
 | An admin account is taken over | Second step with an app; password again for whatever deletes or removes; roles read on each request; super admins only from the server's settings; history nobody can delete | contract: admin |
 | A harmful file is uploaded | Only super admins and admins; type, size and contents checked; opened as a download in a sandbox without scripts | contract, `inspection.test.js` |
+| An upload of a video is misused | Only admins; each upload belongs to who began it. The server makes id and key, and signs an address for one piece of the plan with its exact size. Pieces of a published lecture are never written over. WebAssembly is allowed only for the file of the encoder, never for pages | e2e: encoder, "the server trusts nothing the browser says" |
 | Guessing passwords | Slow hash (bcrypt 12); counted by account and by address, in the database, so also over several servers. Limits by address are wide, because many students share one | contract |
 | Finding out who has an account | The same answer and the same time for known and unknown addresses | contract |
 | Scripts put into a page (XSS) | Scripts only from this site and with this answer's nonce; React escapes text | contract: headers; browser tests stop at any violation |
@@ -19,7 +20,7 @@ against both. This page says what we protect against, how, and what is still ope
 | Private data in a cache | Pages, data, keys and files are `no-store`; the service worker keeps one page without personal content; no shared page cache is set up | contract: headers; e2e: signing out |
 | The server is made to call an inner address (SSRF) | It calls only R2, Resend, the model, and a fixed list of push services | `push.test.mjs` |
 | The database or bucket is copied by a stranger | Passwords and tokens are hashed, the second step's secret and the nightly copies are encrypted with `PRIVATE_KEY` | contract: backup |
-| A dependency is attacked | Nine direct dependencies, exact versions, lock file; CI refuses known serious holes and lists every part (SBOM) | "New app" in GitHub Actions |
+| A dependency is attacked | Nine direct dependencies and what the build needs, exact versions, lock file; CI refuses known serious holes and lists every part (SBOM) | "New app" in GitHub Actions |
 | Secrets in this public repository | Settings exist only at the host; logs hold no names, addresses or tokens. Cloudflare's own line for each request is off, because it would keep reset links and IP addresses | – |
 
 **Updates:** a critical hole in Next.js, React or the database driver is released within 24 hours, a serious one within a week. GitHub → Settings →

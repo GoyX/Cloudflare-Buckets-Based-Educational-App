@@ -88,6 +88,7 @@ const INDEXES: Record<string, IndexDescription[]> = {
     { key: { courseId: 1, announce: 1 }, partialFilterExpression: { announce: { $exists: true } } },
     { key: { videoId: 1, slot: 1 }, unique: true, partialFilterExpression: { slot: { $exists: true } } },
   ],
+  videouploads: [{ key: { owner: 1, state: 1, at: 1 } }, { key: { state: 1, touchedAt: 1 } }, { key: { owner: 1, chapterId: 1, "file.print": 1 }, unique: true, partialFilterExpression: { state: "open" } }],
   filedownloads: [{ key: { userId: 1, documentId: 1 }, unique: true }, { key: { courseId: 1 } }],
   notifications: [
     { key: { userId: 1, at: -1 } }, { key: { userId: 1, unread: 1 } }, { key: { courseId: 1 } }, { key: { expiresAt: 1 }, expireAfterSeconds: 0 },

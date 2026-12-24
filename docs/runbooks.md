@@ -25,6 +25,15 @@ If it began right after a release, go back first and search afterwards: `deploy.
    off under Dashboard → App settings → Video protection; it counts from the next lecture that is opened.
 7. One student: the support message contains the player's diary.
 
+## A new lecture does not finish
+The line under its progress bar says why. What was uploaded is kept, so "Try again" or "Continue" is always safe.
+1. "On the processor" although the computer has a graphics card: open `chrome://gpu` and look for "Video Encode: Hardware accelerated". Update the driver,
+   and switch on "Use graphics acceleration" in the browser's settings.
+2. "The storage refuses the upload": the CORS rule for `PUT` of the video bucket must allow our site (`node scripts/set-r2-cors.js`). If only R2 is
+   blocked, pieces go through the app by themselves.
+3. The browser cannot read the file: save it as MP4 (H.264, AAC), or use Chrome or Edge on Windows or a Mac.
+4. As a way out: `node scripts/encode-video.js lecture.mp4`, then "Add from an encoded folder" on the course's page.
+
 ## The database is gone
 1. MongoDB Atlas → cluster `ohs`. A free cluster pauses after long disuse and has limits for connections and size.
 2. Network access must allow `0.0.0.0/0`: Workers have no fixed address.

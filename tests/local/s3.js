@@ -20,7 +20,7 @@ const startS3 = (port = 0) =>
       const url = new URL(req.url, "http://s3");
       const id = decodeURIComponent(url.pathname.slice(1));
       const chunks = [];
-      for await (const chunk of req) chunks.push(chunk);
+      try { for await (const chunk of req) chunks.push(chunk); } catch { return; } // cut off half-way: nothing is stored, as in the real storage
       if (req.method === "PUT") {
         const source = req.headers["x-amz-copy-source"];
         if (source) {
