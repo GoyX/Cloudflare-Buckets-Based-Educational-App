@@ -103,7 +103,7 @@ test("on the course page: chapter, lecture, titles, details; a double click adds
   await page.locator("#ch button[type=submit]").dblclick();
   await page.locator("#content .sub h3", { hasText: "فصل جديد" }).waitFor();
   assert.equal((await course()).chapters.length, 1);
-  await page.locator("#content .sub > .docman .doc-title", { hasText: "مرجع" }).waitFor();
+  await page.locator("#content .sub > .docman .doc-title", { hasText: /^مرجع$/ }).waitFor(); // the finished file; its upload, "مرجع.docx", may still be shown beside it
   assert.equal(await page.inputValue("#chapTitle"), "");
 
   await page.setInputFiles("#videoFolder", folder);
