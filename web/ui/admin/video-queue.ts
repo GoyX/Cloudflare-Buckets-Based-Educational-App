@@ -123,8 +123,16 @@ export const addVideos = (courseId: string, chapterId: string, videos: (Picked &
   keep();
   for (const [place, { file, handle, title }] of videos.entries()) begin({ id: newId(), file, title, courseId, chapterId, batch, place }, file.name, handle);
 };
-/** Browsers with this window remember the file, so that a closed tab needs one press to go on. */
-export const canRemember = () => typeof (window as { showOpenFilePicker?: unknown }).showOpenFilePicker === "function";
+/**
+ * Browsers with this window remember the file, so that a closed tab needs one press to go on. Chromium 153 ends altogether when
+ * a private window takes a remembered file out again; in 158 that is repaired. A page cannot tell a private window, so before
+ * 158 nothing is remembered and the file is simply chosen again.
+ */
+const REPAIRED = 158;
+export const canRemember = () => {
+  const { userAgentData } = navigator as { userAgentData?: { brands: { brand: string; version: string }[] } };
+  return typeof (window as { showOpenFilePicker?: unknown }).showOpenFilePicker === "function" && Number(userAgentData?.brands.find(({ brand }) => brand === "Chromium")?.version) >= REPAIRED;
+};
 export const pickVideos = async (): Promise<Picked[]> => {
   const open = (window as unknown as { showOpenFilePicker: (o: object) => Promise<Handle[]> }).showOpenFilePicker;
   try { return await Promise.all((await open({ id: "videos", multiple: true, types: [{ description: "Video", accept: { "video/*": [".mp4", ".m4v", ".mov", ".mkv", ".webm", ".ts"] } }] })).map(async (handle) => ({ handle, file: await handle.getFile() }))); } catch (error) { if ((error as Error).name === "AbortError") return []; throw error; }

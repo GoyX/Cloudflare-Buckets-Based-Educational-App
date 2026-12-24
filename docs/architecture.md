@@ -53,7 +53,7 @@ browser ─► host/worker.ts or host/node.ts ─► server/http/front.ts ─►
 
 | What goes wrong | What happens |
 |---|---|
-| Tab or browser closed, computer off | The next visit to the admin area shows the lecture as not finished. Chrome and Edge remember the file: one press goes on. Others ask for the same file again, and check that it is the same. Pieces already stored are kept |
+| Tab or browser closed, computer off | The next visit to the admin area shows the lecture as not finished. Chrome and Edge from version 158 on remember the file: one press goes on. Others ask for the same file again, and check that it is the same. Pieces already stored are kept |
 | No network, or a slow one | Waits as long as it takes and goes on by itself; fewer pieces at a time after failures, more when it goes well |
 | The network does not let R2 through | Pieces up to 32 MB go through the app |
 | The graphics card fails, hangs for 30 seconds or draws a wrong picture (the first picture is compared) | The stretch is made again, then on the processor, then the slowest and safest way |

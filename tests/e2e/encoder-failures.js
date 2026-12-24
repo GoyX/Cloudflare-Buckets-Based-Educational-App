@@ -6,7 +6,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { at, problems, films, film, COURSE, enter, signIn, tab, send, row, step, lectures, lecture, uploads, pieces, eventually, inspect, likeness } = require("../local/making.js");
+const { at, problems, films, film, COURSE, enter, signIn, tab, choose, send, row, step, lectures, lecture, uploads, pieces, eventually, inspect, likeness } = require("../local/making.js");
 
 test("a closed tab: the next one goes on with what is missing, and never sends a piece twice", async () => {
   const page = await enter("admin");
@@ -49,7 +49,9 @@ test("where the browser remembers the file, one press is enough to go on", async
   await page.evaluate(async (data) => { const file = await (await navigator.storage.getDirectory()).getFileHandle("Remembered.mp4", { create: true }); const to = await file.createWritable(); await to.write(Uint8Array.from(atob(data), (c) => c.charCodeAt(0))); await to.close(); }, fs.readFileSync(films.Remembered).toString("base64"));
   await page.context().route(/seg_\d+\.ts/, () => new Promise(() => {}));
   await page.goto(`${at.base}/manage/${COURSE}`);
-  await page.locator("#add-videos button[type=button]").click();
+  // Older versions end altogether when a private window, as this one is, opens a remembered file: there nothing may be remembered.
+  const able = Number(page.context().browser().version().split(".")[0]) >= 158;
+  if (able) await page.locator("#add-videos button[type=button]").click(); else await choose(page, films.Remembered);
   await page.locator("#add-videos button[type=submit]").click();
   await eventually(() => uploads().findOne({ title: "Remembered", plan: { $exists: true } }));
   await page.waitForTimeout(500);
@@ -57,7 +59,11 @@ test("where the browser remembers the file, one press is enough to go on", async
   page.on("dialog", (dialog) => dialog.accept()); // "leave this page?"
   await page.reload();
   await step(page, "Remembered", "open");
-  await row(page, "Remembered").getByRole("button", { name: "متابعة" }).click();
+  if (able) await row(page, "Remembered").getByRole("button", { name: "متابعة" }).click();
+  else {
+    const [window] = await Promise.all([page.waitForEvent("filechooser"), row(page, "Remembered").getByRole("button", { name: "اختيار الملف" }).click()]);
+    await window.setFiles(films.Remembered);
+  }
   await step(page, "Remembered", "done");
   assert.ok(await lecture("Remembered"));
   await page.context().close();
