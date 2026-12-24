@@ -50,5 +50,9 @@ const light = /:root\s*\{[^}]*\}/.exec(design)[0];
 const dark = /@media \(prefers-color-scheme: dark\)\s*\{\s*:root[^{]*\{[^}]*\}/.exec(design)[0] + "}";
 const tokens = `${light}${dark}`.replace(/\s+/g, " ");
 
-writeFileSync(at("ui/generated.ts"), `// Written by scripts/assets.mjs.\nexport const SPRITE = ${JSON.stringify(sprite)};\nexport const PLAYER_JS = ${JSON.stringify(playerFile)};\nexport const PLAYER_CSS = ${JSON.stringify(playerCss)};\nexport const ENCODER_JS = ${JSON.stringify(encoderFile)};\nexport const TOKENS = ${JSON.stringify(tokens)};\nexport type IconName = ${names.map((n) => JSON.stringify(n)).join(" | ")};\n`);
+// So is the splash screen, with its own part of the styles and the icon the app comes with.
+const splash = /\/\* splash:start[\s\S]*?\*\/([\s\S]*?)\/\* splash:end/.exec(readFileSync(at("ui/styles/app.css"), "utf8"))[1].replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ").trim();
+const icon = `data:image/png;base64,${readFileSync(at("public/icons/192.png")).toString("base64")}`;
+
+writeFileSync(at("ui/generated.ts"), `// Written by scripts/assets.mjs.\nexport const SPLASH_CSS = ${JSON.stringify(splash)};\nexport const APP_ICON = ${JSON.stringify(icon)};\nexport const SPRITE = ${JSON.stringify(sprite)};\nexport const PLAYER_JS = ${JSON.stringify(playerFile)};\nexport const PLAYER_CSS = ${JSON.stringify(playerCss)};\nexport const ENCODER_JS = ${JSON.stringify(encoderFile)};\nexport const TOKENS = ${JSON.stringify(tokens)};\nexport type IconName = ${names.map((n) => JSON.stringify(n)).join(" | ")};\n`);
 console.log(`icons ${icons.length} B, player ${Math.round(player.length / 1024)} KB, encoder ${Math.round(encoder.length / 1024)} KB`);

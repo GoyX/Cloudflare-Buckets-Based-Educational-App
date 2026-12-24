@@ -8,6 +8,7 @@ import type { Did } from "@/server/core/admin/common";
 import type { CourseFields, Made, NewLecture } from "@/server/core/admin/courses";
 import { FEATURES } from "@/server/core/features";
 import type { saveSlides as saveSlidesCore } from "@/server/core/slides";
+import type { saveSplash as saveSplashCore } from "@/server/core/splash";
 import { get, words } from "@/server/page";
 import { adminText } from "@/text/admin";
 import { fill } from "@/text/fill";
@@ -45,6 +46,8 @@ export async function iconUpload(sizes: number[]): Promise<Outcome & { name?: st
 export async function setIcon(name: string) { return tell(await get("setIcon", String(name))); }
 export async function slideUpload(type: string, size: number, still: { type: string; size: number } | null): Promise<Outcome & { files?: (Place & { name: string })[] }> { const { files, ...did } = await get("slideUpload", String(type), size, still); return files ? { files } : tell(did); }
 export async function saveSlides(wanted: Parameters<typeof saveSlidesCore>[1]) { return tell(await get("saveSlides", wanted)); }
+export async function splashUpload(type: string, size: number): Promise<Outcome & { file?: Place & { name: string } }> { const { file, ...did } = await get("splashUpload", String(type), size); return file ? { file } : tell(did); }
+export async function saveSplash(wanted: Parameters<typeof saveSplashCore>[1]) { return tell(await get("saveSplash", wanted)); }
 export async function changePrivacy(_: Outcome, form: FormData) { return tell(await get("changePrivacy", { ar: field(form, "privacyAr", 25_000), en: field(form, "privacyEn", 25_000) })); }
 /** Every control of the form by its name; what is allowed is decided by the core. */
 export async function changeMark(_: Outcome, form: FormData) { return tell(await get("changeMark", { ...Object.fromEntries(Object.keys(LOOK).map((name) => [name, field(form, name, 200)])), on: ticked(form, "on"), guard: ticked(form, "guard"), uneven: ticked(form, "uneven") })); }

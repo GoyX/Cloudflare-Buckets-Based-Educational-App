@@ -1,10 +1,10 @@
-/** Pictures that everyone may see and a super admin chose: the site's icon and the slides. Their names are random and never used twice. */
+/** Pictures that everyone may see and a super admin chose: the site's icon, the slides and the one on the splash screen. Their names are random and never used twice. */
 import { StorageError, listObjects, send, sizeOf, uploadUrl } from "../http/storage";
 import { env } from "./env";
 import { log } from "./log";
 import { randomHex } from "./tokens";
 
-export type Folder = "icon" | "slides";
+export type Folder = "icon" | "slides" | "splash";
 export const PICTURES: Record<string, string> = { "image/webp": "webp", "image/jpeg": "jpg", "image/png": "png", "image/gif": "gif" };
 export const SLIDE_FILE = /^[a-f0-9]{32}\.(webp|jpg|png|gif)$/;
 export const ICON_NAME = /^[a-f0-9]{32}$/;

@@ -6,13 +6,14 @@ import { Ask, Press } from "@/ui/admin/act";
 import { Head, Panel } from "@/ui/admin/bits";
 import { IconForm } from "@/ui/admin/icon-form";
 import { MarkForm } from "@/ui/admin/mark-form";
+import { SplashForm } from "@/ui/admin/splash-form";
 import { VideoForm } from "@/ui/admin/video-form";
 import { changeFeatures, changeMark, changePrivacy, changeSettings, changeVideo } from "../../actions";
 
 export const generateMetadata = async (): Promise<Metadata> => ({ title: adminText((await words()).lang).settings.title });
 const RANGES = { maxUploadMb: [1, 500], loginMaxFailures: [3, 50], loginLockMinutes: [1, 1440] } as const;
 export default async function Page() {
-  const [{ values, fileTypes, privacy, mark, video, icon }, { lang }] = await Promise.all([get("settingsPage"), words()]);
+  const [{ values, fileTypes, privacy, mark, video, icon }, splash, { lang }] = await Promise.all([get("settingsPage"), get("splashPage"), words()]);
   const all = adminText(lang);
   const t = all.settings;
   const Whole = ({ name, label }: { name: keyof typeof RANGES; label: string }) => <div className="field"><label htmlFor={name}>{label}</label><input type="number" name={name} id={name} className="input" required step={1} min={RANGES[name][0]} max={RANGES[name][1]} defaultValue={values[name]} inputMode="numeric" /></div>;
@@ -51,6 +52,7 @@ export default async function Page() {
           <Press className="btn btn-block">{t.save}</Press>
         </Ask>
         <div style={{ marginTop: "1.75rem" }}><Panel id="icon" title={t.icon.title}><IconForm icon={icon} t={t.icon} /></Panel></div>
+        <div style={{ marginTop: "1.75rem" }}><Panel id="splash-screen" title={t.splash.title}><SplashForm now={splash} icon={icon} t={t.splash} /></Panel></div>
         <div style={{ marginTop: "1.75rem" }}><Panel id="new-videos" title={t.video.title}><VideoForm action={changeVideo} rules={video} t={t.video} /></Panel></div>
         <div style={{ marginTop: "1.75rem" }}><Panel id="video" title={t.mark.title}><MarkForm action={changeMark} look={mark} t={t.mark} /></Panel></div>
         <div style={{ marginTop: "1.75rem" }}>

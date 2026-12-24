@@ -72,7 +72,7 @@ browser ─► host/worker.ts or host/node.ts ─► server/http/front.ts ─►
 |---|---|
 | Scripts, styles, fonts, player, encoder (name contains a hash or version) | everyone, one year |
 | Course covers | everyone, one year; a new cover gets a new name |
-| The site's own icon (`/site-icon/…`) and the slides (`/slides/…`), under random names | everyone, one year |
+| The site's own icon (`/site-icon/…`), the slides (`/slides/…`) and the splash screen's picture (`/splash/…`), under random names | everyone, one year |
 | Pictures and films of "What's new" (`/news/<random name>`) | everyone, one year; the text only for those who are signed in |
 | Pictures in messages to many (`/mail/<random name>`) | everyone, one year; other sites may show them, because mail programs do |
 | Icons, built-in pictures | everyone, one week |
@@ -80,11 +80,11 @@ browser ─► host/worker.ts or host/node.ts ─► server/http/front.ts ─►
 | Playlists, video keys, files, search index, answers to actions | nobody (`no-store`) |
 | Encrypted pieces of video from R2 | at most the student's own browser, for a while; without the key they are noise |
 | Catalogue and settings | the server's memory, for seconds; the same for every visitor |
-| Service worker | only offline: one page without personal content |
+| Service worker | only offline: one page without personal content, with the splash screen and its two pictures written into it |
 
 ## Data the new app adds
 Collections `videouploads`, `ratelimits`, `paymentrequests`, `searchmisses`, `searchvectors`; new optional fields on users, lecture progress and
-courses; settings `privacy`, `mark`, `video`, `news`, `icon` and `slides`, and under `main` `coversOn`, the switches of `core/features.ts`, `creditText`, `creditUrl`. "What's new" keeps in `news.to` who sees the window and
+courses; settings `privacy`, `mark`, `video`, `news`, `icon`, `slides` and `splash`, and under `main` `coversOn`, the switches of `core/features.ts`, `creditText`, `creditUrl`. "What's new" keeps in `news.to` who sees the window and
 whether it also comes as a notification and an e-mail, and in `news.sent` what has gone out, so nothing goes twice; its e-mails are messages to many. Nothing is renamed or removed, so the Express app runs on the same database.
 
 `housekeeping` deletes: closed support tickets after 180 days, unfinished uploads (of videos after 14 days, with their pieces), unread search phrases after 90 days, copies of

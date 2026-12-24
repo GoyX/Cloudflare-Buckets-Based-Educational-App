@@ -2,6 +2,7 @@ import "server-only";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import type { Splash } from "@/splash/look";
 import { text } from "@/text";
 import { type Value, ask } from "./ask";
 import type { Core, Name } from "./core";
@@ -15,12 +16,13 @@ export const context = cache(async (): Promise<Ctx> => {
   return { token: jar.get(COOKIE)?.value, device: jar.get(DEVICE_COOKIE)?.value, ip: head.get("x-ohs-ip") ?? "", ua: head.get("user-agent") ?? "", lang: jar.get("lang")?.value === "en" ? "en" : "ar" };
 });
 export const words = cache(async () => { const { lang } = await context(); return { lang, t: text(lang) }; });
-/** The super admin's own icon for the site, or null. What is drawn around a page never waits long for it, nor fails without it. */
-export const siteIcon = cache(async (): Promise<string | null> => {
+/** The super admin's own icon for the site and the splash screen. What is drawn around a page never waits long for them, nor fails without them. */
+export const around = cache(async (): Promise<{ icon: string | null; splash: Splash | null }> => {
   const late = new Promise<null>((resolve) => setTimeout(resolve, 1000, null));
   const answer = await Promise.race([ask("appearance", await context()), late]);
-  return answer && "value" in answer ? answer.value.icon : null;
+  return answer && "value" in answer ? answer.value : { icon: null, splash: null };
 });
+export const siteIcon = async () => (await around()).icon;
 /** For drawing the menu only. It grants nothing: each page and action asks the core, which looks in the database. */
 export const looks = cache(async () => { const claims = readToken((await context()).token); return { signedIn: !!claims, admin: claims?.admin === true }; });
 
