@@ -166,6 +166,8 @@ test("files: a ZIP is unpacked, a disguised file is refused with a reason, and u
   await row.locator('[id$="-menu"]').click();
   await page.locator('.menu:popover-open [id$="-edit"]').click();
   await row.locator("input[name=title]").fill("الدرس الأول");
+  // The new title is shown at once, while its answer is still on the way: what is pressed next must count all the same.
+  await page.route(/\/admin\/documents\/[0-9a-f]+\/update$/, async (route) => { await new Promise((r) => setTimeout(r, 900)); await route.continue(); }, { times: 1 });
   await row.locator("form button[type=submit]").click();
   const renamed = place.locator(".doc-admin", { hasText: "الدرس الأول" });
   await renamed.waitFor();

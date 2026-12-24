@@ -9,6 +9,7 @@
 - **Dashboard → App settings → Adding content** (super admins): switches for new courses and for new uploads (lectures and files). What has begun is finished.
 - Uploads wait instead of stopping when the session ends, try again by themselves when the server or the storage refuses, and a course cannot be
   deleted while lectures for it are on their way.
+- Locking or hiding a course file right after renaming it counts now; before, the file could stay open with a message that it had changed.
 - Published lectures cannot be written over any more. The same encoded folder can still be used in two courses.
 - The encoding scripts stay as a way out, repaired: every file they make now plays on phones, turned videos stay upright, two files with one name no longer
   mix, and the key's file is readable by its owner only.
