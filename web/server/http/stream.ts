@@ -1,6 +1,6 @@
 /**
- * Encrypted video. Playlists and the key are checked in full every time. Our player says that it can read the pieces
- * from R2 itself ("x-video: direct") and gets a list that leads there: the usual way, without a request to the app.
+ * Encrypted video. Lists and the key are checked in full every time. Our player asks for "list" and gets it locked, with
+ * addresses that lead to R2: the usual way, without a request to the app for each piece.
  * The way through the app stays for old iPhones and for networks that do not let R2 through. There, a piece is useless
  * without the key, so once a student was let in, a signed pass of one minute stands in for the check.
  */
@@ -24,9 +24,9 @@ const holdsPass = (request: Request, videoId: string, ctx: Ctx, grace = 0) => {
   return id === videoId && Number(until) + grace * 1000 > Date.now() && !!signature && !!ctx.token && safeEqual(signature, sign("video-pass", body(videoId, Number(until), ctx)));
 };
 
-const ROUTE = /^\/stream\/([^/]+)\/(?:(master\.m3u8)|(key)|([A-Za-z0-9_-]+)\/(?:(playlist\.m3u8)|([A-Za-z0-9_.-]+\.ts)))$/;
+const ROUTE = /^\/stream\/([^/]+)\/(?:(master\.m3u8)|(key)|(list)|([A-Za-z0-9_-]+)\/(?:(playlist\.m3u8)|(list)|([A-Za-z0-9_.-]+\.ts)))$/;
 export const stream = async (request: Request, path: string, ctx: Ctx): Promise<Response> => {
-  const [, videoId, master, key, quality, list, segment] = ROUTE.exec(path) ?? [];
+  const [, videoId, master, key, qualities, quality, list, pieces, segment] = ROUTE.exec(path) ?? [];
   if (!videoId) return empty(/^\/stream\/[^/]+\/[^/]+\/[^/]+$/.test(path) ? 400 : 404);
   const file = (name: string) => `hls/${videoId}/${name}`;
   try {
@@ -34,17 +34,20 @@ export const stream = async (request: Request, path: string, ctx: Ctx): Promise<
 
     const later = () => empty(503, { "retry-after": "2" });
     const refused = (status: number) => (status === 401 ? json({ error: "signed_out", reason: ctx.token ? "revoked" : "anonymous" }, 401) : empty(status, status === 429 || status > 500 ? { "retry-after": "60" } : {}));
+    const locked = (base64: string) => new Response(new Uint8Array(Buffer.from(base64, "base64")), { headers: { ...PRIVATE, "set-cookie": givePass(videoId, ctx), "content-type": "application/octet-stream" } });
     if (key) {
+      // An old iPhone never names its brands this way; a program inside Chrome that calls itself one still does.
+      if (!request.headers.has("x-video-key") && request.headers.has("sec-ch-ua")) return empty(403);
       const answer = await ask("videoKey", ctx, videoId, request.headers.get("x-video-key"));
       if (!("value" in answer)) return later();
       if (answer.value.status !== 200) return refused(answer.value.status);
-      return new Response(new Uint8Array(Buffer.from(answer.value.key, "base64")), { headers: { ...PRIVATE, "set-cookie": givePass(videoId, ctx), "content-type": "application/octet-stream" } });
+      return locked(answer.value.key);
     }
-    if (list && request.headers.get("x-video") === "direct" && env().video.direct && !env().r2.publicUrl) {
-      const answer = await ask("videoList", ctx, videoId, quality!);
+    if (qualities || pieces) {
+      const answer = await ask("videoList", ctx, videoId, quality ?? null, request.headers.get("x-video-key"));
       if (!("value" in answer)) return later();
       if (answer.value.status !== 200) return refused(answer.value.status);
-      return m3u8(answer.value.text, { "set-cookie": givePass(videoId, ctx) });
+      return locked(answer.value.list);
     }
 
     const answer = await ask("playable", ctx, videoId);

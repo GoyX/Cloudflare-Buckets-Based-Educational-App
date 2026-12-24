@@ -104,7 +104,7 @@ export const readUrls = (keys: string[], seconds: number, now = new Date()) => {
   const day = time.slice(0, 8);
   if (signingKey.day !== day || signingKey.secret !== secret) signingKey = { day, secret, key: hmac(hmac(hmac(hmac(`AWS4${secret}`, day), "auto"), "s3"), "aws4_request") };
   const scope = `${day}/auto/s3/aws4_request`;
-  const query = `X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=${encodeURIComponent(`${keyId}/${scope}`)}&X-Amz-Date=${time}&X-Amz-Expires=${seconds}&X-Amz-SignedHeaders=host`;
+  const query = `X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=${encodeURIComponent(`${keyId}/${scope}`)}&X-Amz-Date=${time}&X-Amz-Expires=${seconds}&X-Amz-SignedHeaders=host&response-content-type=application%2Foctet-stream`; // not announced as video
   return keys.map((key) => {
     const url = objectUrl(key);
     const { host, pathname } = new URL(url);

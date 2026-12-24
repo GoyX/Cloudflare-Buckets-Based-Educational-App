@@ -3,12 +3,13 @@ import { get, words } from "@/server/page";
 import { adminText } from "@/text/admin";
 import { Ask, Press } from "@/ui/admin/act";
 import { Head, Panel } from "@/ui/admin/bits";
-import { changePrivacy, changeSettings } from "../../actions";
+import { MarkForm } from "@/ui/admin/mark-form";
+import { changeMark, changePrivacy, changeSettings } from "../../actions";
 
 export const generateMetadata = async (): Promise<Metadata> => ({ title: adminText((await words()).lang).settings.title });
 const RANGES = { maxUploadMb: [1, 500], loginMaxFailures: [3, 50], loginLockMinutes: [1, 1440] } as const;
 export default async function Page() {
-  const [{ values, fileTypes, privacy }, { lang }] = await Promise.all([get("settingsPage"), words()]);
+  const [{ values, fileTypes, privacy, mark }, { lang }] = await Promise.all([get("settingsPage"), words()]);
   const all = adminText(lang);
   const t = all.settings;
   const Whole = ({ name, label }: { name: keyof typeof RANGES; label: string }) => <div className="field"><label htmlFor={name}>{label}</label><input type="number" name={name} id={name} className="input" required step={1} min={RANGES[name][0]} max={RANGES[name][1]} defaultValue={values[name]} inputMode="numeric" /></div>;
@@ -37,6 +38,7 @@ export default async function Page() {
           </Panel>
           <Press className="btn btn-block">{t.save}</Press>
         </Ask>
+        <div style={{ marginTop: "1.75rem" }}><Panel id="video" title={t.mark.title}><MarkForm action={changeMark} look={mark} t={t.mark} /></Panel></div>
         <div style={{ marginTop: "1.75rem" }}>
           <Panel id="privacy" title={t.privacy}>
             <p className="muted small">{t.privacyAbout}</p>

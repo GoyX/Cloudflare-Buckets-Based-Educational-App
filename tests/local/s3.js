@@ -46,7 +46,7 @@ const startS3 = (port = 0) =>
       const to = range && range[2] ? Math.min(Number(range[2]), object.body.length - 1) : object.body.length - 1;
       const body = object.body.subarray(from, to + 1);
       res.writeHead(range ? 206 : 200, {
-        "content-type": object.type, "content-length": body.length, etag: object.etag, "last-modified": object.at.toUTCString(),
+        "content-type": url.searchParams.get("response-content-type") ?? object.type, "content-length": body.length, etag: object.etag, "last-modified": object.at.toUTCString(),
         ...(object.cache ? { "cache-control": object.cache } : {}),
         ...(range ? { "content-range": `bytes ${from}-${to}/${object.body.length}` } : {}),
       });
