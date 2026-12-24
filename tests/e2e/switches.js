@@ -34,7 +34,7 @@ test("private chat: sending, reading, typing, locking, taking back, and nobody e
   assert.equal(await at.db.collection("notifications").countDocuments({ kind: "chat", userId: person("super"), unread: true }), 0, "no notice while the chat is on the screen");
 
   // The same message sent twice after a lost answer is there once.
-  const same = { with: String(person("super")), text: "مرة واحدة", key: "same-key-0123456789" };
+  const same = { with: String(person("super")), text: "مرة واحدة", key: `same-${"0".repeat(16)}` };
   assert.equal((await post(admin, "/admin/chat/send", same)).status, 200);
   assert.equal((await post(admin, "/admin/chat/send", same)).status, 200);
   assert.equal(await at.db.collection("chatmessages").countDocuments({ key: same.key }), 1);
@@ -60,7 +60,7 @@ test("private chat: sending, reading, typing, locking, taking back, and nobody e
   await boss.locator('dialog[open] button[value="yes"]').click();
   await admin.locator(".chat-lock").waitFor();
   assert.equal(await admin.locator("#chat-text").count(), 0);
-  assert.deepEqual((({ status, body }) => [status, body.code])(await post(admin, "/admin/chat/send", { ...same, key: "another-key-0123456789" })), [409, "locked"]);
+  assert.deepEqual((({ status, body }) => [status, body.code])(await post(admin, "/admin/chat/send", { ...same, key: `other-${"0".repeat(16)}` })), [409, "locked"]);
   assert.equal((await post(admin, "/admin/chat/lock", { with: String(person("super")), locked: false })).status, 403);
   await say_(boss, "ما زلت أكتب");
   await admin.locator(".msg-text", { hasText: "ما زلت أكتب" }).waitFor();
