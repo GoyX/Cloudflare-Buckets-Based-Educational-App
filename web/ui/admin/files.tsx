@@ -20,6 +20,18 @@ const size = (n: number) => ltr(bytes(n));
 export const accepts = (rules: Rules, zip = true) => [...rules.extensions, ...(rules.zip && zip ? ["zip"] : [])].map((e) => `.${e}`).join(",");
 
 interface Desk { data: Data | null; failed: string; t: T; errors: AdminText["fileFaults"]; reload: () => Promise<void>; change: (key: string, work: () => Promise<unknown>) => Promise<void>; expect: (id: string, values: Partial<AdminFile>) => void; add: (place: Place, files: File[], replaces?: AdminFile) => Promise<void>; problems: Record<string, string>; good: Record<string, string>; opening: Record<string, boolean>; hidden: Set<string>; setHidden: (key: string, hidden: boolean) => void; ongoing: readonly Upload[] }
+/**
+ * Changes go to the server one after the other. Each says which state of the file it was meant for, so that two admins never
+ * undo each other. What this page itself changed a moment ago counts as known, although the list has not come back yet.
+ */
+let line: Promise<unknown> = Promise.resolve();
+const known = new Map<string, number>();
+const revise = async (file: AdminFile, values: Partial<AdminFile>, t: T) => {
+  let { revision } = file;
+  for (let next; (next = known.get(`${file.id}@${revision}`)) !== undefined; ) revision = next;
+  const { file: after } = await api<{ file: AdminFile }>(`${file.id}/update`, t, { revision, ...values });
+  known.set(`${file.id}@${revision}`, after.revision);
+};
 const DeskContext = createContext<Desk | null>(null);
 export const useFiles = () => useContext(DeskContext)!;
 
@@ -42,7 +54,9 @@ export function FileDesk({ courseId, t, errors, children }: { courseId: string; 
     const focus = document.activeElement?.id;
     setProblems((p) => ({ ...p, [key]: "" }));
     setGood((g) => ({ ...g, [key]: "" }));
-    await working.during((async () => {
+    const before = line;
+    await working.during(line = (async () => {
+      await before;
       try { await work(); } catch (error) { setProblems((p) => ({ ...p, [key]: (error as Error).message })); }
       await reload();
     })());
@@ -119,7 +133,7 @@ function Row({ file, list, at, place, pick }: { file: AdminFile; list: AdminFile
   const [editing, setEditing] = useState(false);
   const key = placeKey(place);
   const named = (text: string) => fill(text, { title: file.title });
-  const update = (values: Partial<AdminFile>) => { if (!("locked" in values || "published" in values)) expect(file.id, values); return change(key, () => api(`${file.id}/update`, t, { revision: file.revision, ...values })); };
+  const update = (values: Partial<AdminFile>) => { if (!("locked" in values || "published" in values)) expect(file.id, values); return change(key, () => revise(file, values, t)); };
   const move = (by: number) => { const ids = list.map((f) => f.id); ids.splice(at + by, 0, ...ids.splice(at, 1)); void change(key, () => api("reorder", t, { ...place, ids })); };
   const save = (event: React.FormEvent<HTMLFormElement>) => { event.preventDefault(); const form = new FormData(event.currentTarget); setEditing(false); void update({ title: String(form.get("title")), description: String(form.get("description")) }); };
   const ready = file.status === "ready";
