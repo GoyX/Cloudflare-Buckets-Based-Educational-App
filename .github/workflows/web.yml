@@ -38,8 +38,8 @@ jobs:
         if: steps.kept.outputs.cache-hit != 'true'
         timeout-minutes: 5
         run: mkdir -p .mongo && curl -fsSL --retry 4 --retry-all-errors --connect-timeout 15 --max-time 120 -o mongo.tgz https://fastdl.mongodb.org/linux/mongodb-linux-x86_64-ubuntu2404-8.0.4.tgz && tar xzf mongo.tgz -C .mongo --strip-components=1 && rm mongo.tgz
-      - name: ffmpeg, which makes the test lecture
-        if: steps.kept.outputs.cache-hit != 'true'
+      # Always: the tests of the encoder make their own films, and check with it what the browser made of them.
+      - name: ffmpeg
         timeout-minutes: 12
         run: |
           for try in 1 2 3; do
