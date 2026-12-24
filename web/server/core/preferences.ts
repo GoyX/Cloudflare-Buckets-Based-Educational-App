@@ -4,7 +4,8 @@ import { type Ctx, must } from "./session";
 
 export const CATEGORIES = ["files", "lecture", "status", "support", "payment"] as const;
 type Reader = Pick<User, "quiet"> | null | undefined;
-export const wants = (reader: Reader, kind: Notice["kind"]) => !reader?.quiet?.categories?.includes(kind);
+/** "What's new" is one of the announcements: whoever wants none of those is not disturbed by it either. */
+export const wants = (reader: Reader, kind: Notice["kind"]) => !reader?.quiet?.categories?.includes(kind === "news" ? "status" : kind);
 /** Quiet hours are whole hours in Baghdad time; "22 to 7" runs over midnight. */
 export const isQuiet = (reader: Reader, now = new Date()) => {
   const { from, to } = reader?.quiet ?? {};

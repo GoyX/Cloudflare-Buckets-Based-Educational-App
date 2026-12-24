@@ -2,7 +2,7 @@
 /** Writes "What's new": the text in both languages, a film or picture, and a look at the window before anyone else sees it. */
 import { useRef, useState } from "react";
 import { newsUpload, saveNews } from "@/app/(admin)/actions";
-import type { Media, NewsItem } from "@/server/core/news";
+import type { Media, NewsItem, Reach, Way } from "@/server/core/news";
 import type { Text } from "@/text";
 import type { AdminText } from "@/text/admin";
 import { fill } from "@/text/fill";
@@ -14,16 +14,21 @@ import { working } from "../working";
 import { say } from "./act";
 import { openFilm, openImage, picture, putFile } from "./send-file";
 
-type Now = { id: string; titleAr: string; bodyAr: string; titleEn: string; bodyEn: string; media: Media | null; live: boolean; maxMb: number };
+type Now = { id: string; titleAr: string; bodyAr: string; titleEn: string; bodyEn: string; media: Media | null; live: boolean; maxMb: number; to: Reach; sent: string[]; mails: { people: Record<keyof Reach, number>; perDay: number } };
+const GROUPS = ["students", "admins"] as const;
 export function NewsForm({ now, t, words, lang }: { now: Now; t: AdminText["news"]; words: Text["news"]; lang: "ar" | "en" }) {
   const form = useRef<HTMLFormElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const [media, setMedia] = useState(now.media);
+  const [to, setTo] = useState(now.to);
   const [sent, setSent] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>({});
   const [shown, setShown] = useState<NewsItem | null>(null);
-  const read = () => { const data = new FormData(form.current!); const value = (name: string) => String(data.get(name) ?? ""); return { titleAr: value("titleAr"), bodyAr: value("bodyAr"), titleEn: value("titleEn"), bodyEn: value("bodyEn"), media }; };
+  const read = () => { const data = new FormData(form.current!); const value = (name: string) => String(data.get(name) ?? ""); return { titleAr: value("titleAr"), bodyAr: value("bodyAr"), titleEn: value("titleEn"), bodyEn: value("bodyEn"), media, to }; };
+  const aim = (group: keyof Reach, way: Partial<Way>) => setTo((all) => ({ ...all, [group]: { ...all[group], ...way } }));
+  /** What pressing the button sends out: an e-mail cannot be taken back. */
+  const leaves = (again: boolean) => GROUPS.flatMap((group) => (["notify", "mail"] as const).filter((way) => to[group].on && to[group][way] && (again || !now.sent.includes(`${group}.${way}`))).map((way) => fill(way === "mail" ? t.sendsMail : t.sendsNotify, { who: t[group], n: now.mails.people[group] })));
   const wrong = (text: string) => setOutcome({ errors: [text] });
   const upload = async (chosen: File) => {
     setOutcome({});
@@ -47,7 +52,13 @@ export function NewsForm({ now, t, words, lang }: { now: Now; t: AdminText["news
   };
   const act = async (action: "publish" | "save" | "stop") => {
     if (action !== "stop" && !form.current!.reportValidity()) return;
-    if (action === "publish" && !(await sure({ title: t.publishSure, yes: t.publish, danger: false }))) return;
+    if (action !== "stop") {
+      const seen = GROUPS.filter((group) => to[group].on);
+      if (!seen.length) return wrong(t.nobody);
+      const sends = leaves(action === "publish");
+      const shows = fill(t.shows, { who: seen.map((group) => t[group]).join(t.and) });
+      if ((action === "publish" || sends.length) && !(await sure({ title: action === "publish" ? t.publishSure : t.sendSure, body: [...(action === "publish" ? [shows] : []), ...sends].join(" · "), yes: action === "publish" ? t.publish : t.save, danger: false }))) return;
+    }
     setBusy(true);
     const answer = await working.during(saveNews(action, read())).catch((error: unknown) => notSent(error));
     setBusy(false);
@@ -77,6 +88,18 @@ export function NewsForm({ now, t, words, lang }: { now: Now; t: AdminText["news
       <span className="hint" id="news-marks">{t.marks}</span>
       {text("titleEn", t.titleEn, "ltr")}
       {text("bodyEn", t.bodyEn, "ltr")}
+      <fieldset className="field plain" id="news-to">
+        <legend className="label">{t.to}</legend>
+        {GROUPS.map((group) => (
+          <div className="field" key={group}>
+            <label className="check"><input type="checkbox" className="switch" name={`${group}On`} checked={to[group].on} onChange={(e) => aim(group, { on: e.target.checked })} />{t[group]}</label>
+            <div className="field" style={{ paddingInlineStart: "1.5rem" }}>
+              {(["notify", "mail"] as const).map((way) => <label className="check" key={way}><input type="checkbox" className="switch" name={`${group}${way === "mail" ? "Mail" : "Notify"}`} disabled={!to[group].on} checked={to[group].on && to[group][way]} onChange={(e) => aim(group, { [way]: e.target.checked })} />{way === "mail" ? fill(t.mail, { n: now.mails.people[group] }) : t.notify}{now.live && now.sent.includes(`${group}.${way}`) && <span className="badge">{t.sent}</span>}</label>)}
+            </div>
+          </div>
+        ))}
+        <span className="hint">{fill(t.toHint, { n: now.mails.perDay })}</span>
+      </fieldset>
       <div className="cluster">
         <button type="submit" className="btn" disabled={sent !== null} aria-busy={busy || undefined}><Icon name="check" />{now.live ? t.save : t.publish}</button>
         <button type="button" className="btn btn-quiet" onClick={preview}><Icon name="eye" />{t.preview}</button>

@@ -9,7 +9,7 @@ import { evaluate } from "./files-policy";
 import { soon } from "./later";
 import { background, log } from "./log";
 import { areKeys, isPushService, sendAll } from "./push";
-import { type Ctx, type Me, must } from "./session";
+import { type Ctx, type Group, type Me, inGroup, must } from "./session";
 import { isQuiet, wants } from "./preferences";
 
 const RETENTION_MS = 90 * 86_400_000;
@@ -22,6 +22,8 @@ export const describe = (n: Pick<Notice, "kind" | "subject" | "detail" | "count"
   if (n.kind === "files") return { title: n.subject || t.filesTitle, body: latest(n.updated ? t.fileUpdated : t.fileNew, t.files) };
   if (n.kind === "lecture") return { title: n.subject || t.lecturesTitle, body: latest(t.lectureNew, t.lectures) };
   if (n.kind === "status") return { title: t.statusTitle, body: n.detail };
+  // Both languages are kept in the line: the reader may change theirs.
+  if (n.kind === "news") return { title: t.newsTitle, body: (lang === "en" && n.detail) || n.subject };
   if (n.kind === "payment") return { title: n.subject || t.paymentTitle, body: n.updated ? t.paymentActive : t.paymentDeclined };
   // Support lines written by today's app are already a full sentence.
   return { title: t.supportTitle, body: n.detail };
@@ -122,6 +124,10 @@ export const filesChanged = () => soon(QUIET_MS + 1000);
 export const lectureAdded = async (me: Me, course: { _id: ObjectId; title: string }, lecture: { _id: ObjectId; title: string }) =>
   record(await audience({ courses: course._id }, me._id), { kind: "lecture", groupKey: `lecture:${course._id}`, courseId: course._id, subject: course.title, detail: lecture.title, url: `/watch/${course._id}/${lecture._id}` });
 export const statusPublished = async (me: Me, message: string) => record(await audience({}, me._id), { kind: "status", groupKey: "status", detail: message, url: "/" });
+/** Whoever joined after the news does not see its window, so they are not told about it. */
+export const newsPublished = async (me: Me, group: Group, { titleAr, titleEn, at }: { titleAr: string; titleEn: string; at: Date }) =>
+  record(await audience({ $and: [inGroup(group), { createdAt: { $lt: at } }] }, me._id), { kind: "news", groupKey: `news:${group}`, subject: titleAr, detail: titleEn, url: "/?news=1" });
+export const newsWithdrawn = async (groups: readonly Group[]) => { if (groups.length) await (await c("notifications")).deleteMany({ groupKey: { $in: groups.map((g) => `news:${g}`) } }); };
 export const ticketUpdated = async (ticket: { _id: unknown; sender?: ObjectId; issueLabel?: string }, resolved: boolean) => {
   if (!ticket.sender) return; // sent by a visitor who was not signed in
   const reader = await (await c("users")).findOne({ _id: ticket.sender }, { projection: { lang: 1 } });

@@ -1,10 +1,16 @@
-/** "What's new": one announcement with a moving picture that each student sees once. Written by super admins only. */
+/**
+ * "What's new": one announcement with a moving picture that everyone it is for sees once. Written by super admins only, who
+ * choose for students and for admins whether they see it, and whether it also comes as a notification and as an e-mail.
+ */
+import { text } from "@/text";
 import { StorageError, listObjects, send, sizeOf, uploadUrl } from "../http/storage";
 import { adminDid } from "./activity";
+import { mailNews, newsMailReach, stopNewsMails } from "./campaigns";
 import { c } from "./db";
 import { env } from "./env";
 import { background, log } from "./log";
-import { type Ctx, type Me, mustSuper, must } from "./session";
+import { newsPublished, newsWithdrawn } from "./notify";
+import { type Ctx, GROUPS, type Group, type Me, mustSuper, must } from "./session";
 import { remembered } from "./site";
 import { randomHex } from "./tokens";
 import { type Did, type Said, no } from "./admin/common";
@@ -18,8 +24,13 @@ export const newsType = (name: string) => Object.keys(TYPES).find((type) => name
 
 export interface Media { name: string; still: string | null; width: number; height: number }
 export interface News { id: string; titleAr: string; bodyAr: string; titleEn: string; bodyEn: string; media: Media | null }
-type Stored = News & { on: boolean; at: string | null };
-const EMPTY: Stored = { id: "", on: false, at: null, titleAr: "", bodyAr: "", titleEn: "", bodyEn: "", media: null };
+/** The window, and with it a notification and an e-mail. Without the window there is neither. */
+export interface Way { on: boolean; notify: boolean; mail: boolean }
+export type Reach = Record<Group, Way>;
+/** `sent`: what has gone out for this id, as "students.mail", so that saving again tells nobody twice. */
+type Stored = News & { on: boolean; at: string | null; to: Reach; sent: string[] };
+const WINDOW: Way = { on: true, notify: false, mail: false };
+const EMPTY: Stored = { id: "", on: false, at: null, titleAr: "", bodyAr: "", titleEn: "", bodyEn: "", media: null, to: { students: WINDOW, admins: WINDOW }, sent: [] };
 
 const stored = remembered(15_000, async (): Promise<Stored> => {
   const row = await (await c("settings")).findOne({ key: "news" });
@@ -27,18 +38,19 @@ const stored = remembered(15_000, async (): Promise<Stored> => {
 });
 const live = async () => { const now = await stored(); return now.on && now.at && Date.parse(now.at) > Date.now() - DAYS * 86_400_000 ? now : null; };
 
+const isFor = (now: Stored, me: Me) => now.to[me.admin ? "admins" : "students"].on;
 /** The id of news this person has not closed yet. Whoever joined later sees the app as it is, not what changed in it. */
 export const unseenNews = async (me: Me): Promise<string | null> => {
   const now = await live().catch(() => null);
-  if (!now) return null;
+  if (!now || !isFor(now, me)) return null;
   const waits = await (await c("users")).findOne({ _id: me._id, newsSeen: { $ne: now.id }, createdAt: { $lt: new Date(now.at!) } }, { projection: { _id: 1 } });
   return waits ? now.id : null;
 };
 export interface NewsItem { id: string; title: string; body: string; media: Media | null }
 export const news = async (ctx: Ctx): Promise<NewsItem | null> => {
-  await must(ctx);
+  const me = await must(ctx);
   const now = await live();
-  if (!now) return null;
+  if (!now || !isFor(now, me)) return null;
   const english = ctx.lang === "en" && !!now.titleEn;
   return { id: now.id, title: english ? now.titleEn : now.titleAr, body: english ? now.bodyEn : now.bodyAr, media: now.media };
 };
@@ -49,7 +61,7 @@ export const newsSeen = async (ctx: Ctx, id: unknown) => {
   return true;
 };
 
-export const newsPage = async (ctx: Ctx) => { await mustSuper(ctx); stored.forget(); return { ...(await stored()), live: !!(await live()), days: DAYS, maxMb: NEWS_MB }; };
+export const newsPage = async (ctx: Ctx) => { await mustSuper(ctx); stored.forget(); return { ...(await stored()), live: !!(await live()), days: DAYS, maxMb: NEWS_MB, mails: await newsMailReach() }; };
 /** Addresses for the file and for its still picture, which stands in for it until it plays and where motion is not wanted. */
 export const newsUpload = async (ctx: Ctx, type: string, size: number, still: { type: string; size: number } | null): Promise<Did & { files?: { name: string; url: string; headers: Record<string, string> }[] }> => {
   await mustSuper(ctx);
@@ -66,8 +78,48 @@ export const newsUpload = async (ctx: Ctx, type: string, size: number, still: { 
 
 const clean = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/\r\n/g, "\n").replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, " ").trim().slice(0, max) : "");
 const arrived = async (name: string) => NEWS_FILE.test(name) && !!(await sizeOf(`news/${name}`));
-export const saveNews = async (ctx: Ctx, action: string, wanted: Partial<Record<keyof News, unknown>>): Promise<Did> => {
+const readReach = (raw: unknown, before: Reach): Reach => {
+  if (!raw || typeof raw !== "object") return before;
+  const way = (group: Group): Way => { const w = (raw as Record<string, Partial<Way> | undefined>)[group]; const on = w?.on === true; return { on, notify: on && w?.notify === true, mail: on && w?.mail === true }; };
+  return { students: way("students"), admins: way("admins") };
+};
+/** The text of the window as parts of an e-mail. Its film or picture is not kept for good, so it stays in the app. */
+const letter = (lang: "ar" | "en", title: string, body: string) => {
+  const blocks: ({ kind: "heading" | "text" | "list"; text: string })[] = [];
+  for (const line of body.split("\n")) {
+    const [, mark, said] = /^(- |# )?(.*)$/.exec(line)!;
+    const kind = mark === "- " ? "list" : mark === "# " ? "heading" : "text";
+    const last = blocks.at(-1);
+    if (last?.kind === kind && kind !== "heading") last.text += `\n${said}`; else blocks.push({ kind, text: said! });
+  }
+  // A message holds forty parts; a text in more pieces than that goes as it was written.
+  const full = blocks.filter((block) => block.text.trim());
+  const parts = full.length > 36 ? [{ kind: "text", text: body }] : full;
+  return { lang, subject: title, blocks: [{ kind: "heading", text: title }, ...parts, { kind: "button", label: text(lang).mail.newsButton, url: `${env().baseUrl}/?news=1`, wide: false }] };
+};
+/** Sends what was chosen and has not gone out yet. Marked first, so that two presses, or two servers, send once. */
+const deliver = async (me: Me) => {
+  stored.forget();
+  const now = await stored();
+  const settings = await c("settings");
+  const once = async (mark: string, work: () => Promise<unknown>) => {
+    const mine = { key: "news", id: now.id };
+    if (!(await settings.updateOne({ ...mine, sent: { $ne: mark } }, { $addToSet: { sent: mark } } as never)).modifiedCount) return;
+    try { await work(); } catch (error) { await settings.updateOne(mine, { $pull: { sent: mark } } as never); throw error; }
+  };
+  const english = !!now.titleEn;
+  for (const group of GROUPS) {
+    if (now.to[group].notify) await once(`${group}.notify`, () => newsPublished(me, group, { titleAr: now.titleAr, titleEn: now.titleEn, at: new Date(now.at!) }));
+    if (now.to[group].mail) await once(`${group}.mail`, () => mailNews(me, { id: now.id, group }, [
+      { lang: english ? "ar" : "any", design: letter("ar", now.titleAr, now.bodyAr) },
+      ...(english ? [{ lang: "en" as const, design: letter("en", now.titleEn, now.bodyEn) }] : []),
+    ]));
+  }
+  stored.forget();
+};
+export const saveNews = async (ctx: Ctx, action: string, wanted: Partial<Record<keyof News | "to", unknown>>): Promise<Did> => {
   const me = await mustSuper(ctx);
+  stored.forget();
   const before = await stored();
   const settings = await c("settings");
   const save = async (values: object) => {
@@ -77,6 +129,7 @@ export const saveNews = async (ctx: Ctx, action: string, wanted: Partial<Record<
   };
   if (action === "stop") {
     await save({ on: false });
+    await Promise.all([newsWithdrawn(GROUPS), stopNewsMails(GROUPS)]);
     background("adminDid", () => adminDid(me, "news_stopped", { target: before.titleAr }));
     return { note: "newsStopped" };
   }
@@ -85,6 +138,8 @@ export const saveNews = async (ctx: Ctx, action: string, wanted: Partial<Record<
   if (!values.titleAr) problems.push(["newsTitle"]);
   if (!values.bodyAr) problems.push(["newsBody"]);
   if (!!values.titleEn !== !!values.bodyEn) problems.push(["newsEnglish"]);
+  const to = readReach(wanted.to, before.to);
+  if (!GROUPS.some((group) => to[group].on)) problems.push(["newsNobody"]);
   let media: Media | null = null;
   const asked = wanted.media as Partial<Media> | null | undefined;
   if (asked) {
@@ -95,7 +150,12 @@ export const saveNews = async (ctx: Ctx, action: string, wanted: Partial<Record<
   }
   if (problems.length) return { problems };
   const again = action === "publish"; // a new id: everyone sees it, also those who closed the one before
-  await save({ ...values, media, ...(again ? { id: randomHex(8), on: true, at: new Date() } : {}) });
+  // What is no longer wanted is taken back: lines in the list, and e-mails that have not left. New news replaces both.
+  const quiet = GROUPS.filter((group) => again || !to[group].notify);
+  const sent = again ? [] : before.sent.filter((mark) => !quiet.some((group) => mark === `${group}.notify`));
+  await save({ ...values, media, to, sent, ...(again ? { id: randomHex(8), on: true, at: new Date() } : {}) });
+  await Promise.all([newsWithdrawn(quiet), stopNewsMails(GROUPS.filter((group) => again || !to[group].mail))]);
+  if (again || (await live())) await deliver(me);
   background("adminDid", () => adminDid(me, again ? "news_published" : "news_edited", { target: values.titleAr }));
   return { note: again ? "newsPublished" : "saved" };
 };

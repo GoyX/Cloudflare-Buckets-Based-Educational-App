@@ -31,6 +31,12 @@ export function News({ t }: { t: Text["news"] }) {
     }, 700);
     return () => { gone = true; clearTimeout(timer); };
   }, [id, busy, item]);
+  // Come from its notification or e-mail: it opens also for those who have closed it before.
+  useEffect(() => {
+    if (path !== "/" || !new URLSearchParams(location.search).has("news")) return;
+    history.replaceState(history.state, "", "/");
+    void fetch("/news").then(async (answer) => { if (answer.status === 200) setItem((await answer.json()) as NewsItem); }).catch(() => {});
+  }, [path]);
   if (!item) return null;
   const close = () => { store.set(CLOSED, item.id); void seen(item.id); setItem(null); newsWaiting.close(); };
   return <Suspense fallback={null}><Window item={item} t={t} close={close} /></Suspense>;

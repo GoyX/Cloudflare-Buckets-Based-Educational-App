@@ -21,6 +21,10 @@ const listed = (user: Role) => env().superAdmins.includes(String(user.email).toL
 export const isSuper = (user: Role | null) => !!user && user.verified === true && !user.deactivatedAt && listed(user);
 export const isAdmin = (user: Role | null) => !!user && !user.deactivatedAt && (user.admin === true || isSuper(user));
 export const isStudent = (user: Role | null) => !!user && user.admin !== true && !listed(user);
+export type Group = "students" | "admins";
+export const GROUPS: readonly Group[] = ["students", "admins"];
+/** The same two groups as a question to the database. Super admins count as admins. */
+export const inGroup = (group: Group): object => (group === "admins" ? { $or: [{ admin: true }, { email: { $in: env().superAdmins } }] } : { admin: { $ne: true }, email: { $nin: env().superAdmins } });
 /** Admins manage students, super admins also manage admins, and nobody manages a super admin but themselves. */
 export const mayManage = (actor: Me, target: Role) => actor.email === target.email || !(actor.superAdmin ? isSuper(target) : isAdmin(target));
 

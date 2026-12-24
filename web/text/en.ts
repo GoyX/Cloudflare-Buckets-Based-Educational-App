@@ -22,13 +22,13 @@ export const en: Text = {
     verifyTitle: "Confirm your email address", verifyBody: "Hello, tap the button to confirm your account. The link works for 10 minutes.", verifyButton: "Confirm account", verifyIgnore: "If you did not create an account, ignore this message.",
     resetTitle: "Reset your password", resetBody: "Hello, tap the button to choose a new password. The link works for 10 minutes.", resetButton: "Choose a new password", resetIgnore: "If you did not ask for this, ignore this message. Your password stays the same.",
     changedTitle: "Your password was changed", changedBody: "The password of your account was changed. If this was not you, reset your password now and contact support.",
-    bulkReason: "You got this message because you have an account at OHS Academy.", bulkLeave: "Unsubscribe from these messages",
+    newsButton: "Open the app", bulkReason: "You got this message because you have an account at OHS Academy.", bulkLeave: "Unsubscribe from these messages",
     supportTag: "Support", supportBody: "New support message\nFrom: {from}\nPage: {page}\nProblem: {issue}\n\n{message}\n\nFull report: {url}",
   },
   notices: {
     title: "Notifications", readAll: "Mark all as read", emptyTitle: "No notifications yet", emptyBody: "New files and lectures in your courses, and announcements, will appear here.", unread: "Unread: ", now: "Now",
     latest: "{count}, latest: {detail}", files: { one: "New file", two: "2 new files", few: "{n} new files", many: "{n} new files" }, lectures: { one: "New lecture", two: "2 new lectures", few: "{n} new lectures", many: "{n} new lectures" },
-    filesTitle: "Course files", lecturesTitle: "Course lectures", fileNew: "New file: {detail}", fileUpdated: "Updated file: {detail}", lectureNew: "New lecture: {detail}", statusTitle: "Announcement from OHS Academy", supportTitle: "Support", ticketResolved: "The problem you reported was solved: {issue}", ticketReopened: "Your report was reopened: {issue}",
+    newsTitle: "What's new", filesTitle: "Course files", lecturesTitle: "Course lectures", fileNew: "New file: {detail}", fileUpdated: "Updated file: {detail}", lectureNew: "New lecture: {detail}", statusTitle: "Announcement from OHS Academy", supportTitle: "Support", ticketResolved: "The problem you reported was solved: {issue}", ticketReopened: "Your report was reopened: {issue}",
     paymentTitle: "Your subscription", paymentActive: "The course is now active in your account. You can start.", paymentDeclined: "We have not found your payment yet. Contact us on Telegram.",
   },
   push: {

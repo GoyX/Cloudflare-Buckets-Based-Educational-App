@@ -21,13 +21,13 @@ export const ar = {
     verifyTitle: "توثيق البريد الإلكتروني", verifyBody: "مرحباً، اضغط الزر لتوثيق حسابك. الرابط صالح لمدة 10 دقائق.", verifyButton: "توثيق الحساب", verifyIgnore: "إذا لم تنشئ حساباً، تجاهل هذه الرسالة.",
     resetTitle: "إعادة تعيين كلمة المرور", resetBody: "مرحباً، اضغط الزر لاختيار كلمة مرور جديدة. الرابط صالح لمدة 10 دقائق.", resetButton: "اختيار كلمة مرور جديدة", resetIgnore: "إذا لم تطلب ذلك، تجاهل هذه الرسالة وستبقى كلمة مرورك كما هي.",
     changedTitle: "تم تغيير كلمة المرور", changedBody: "تم تغيير كلمة مرور حسابك. إذا لم تكن أنت من قام بذلك، أعد تعيين كلمة المرور فوراً وتواصل مع الدعم.",
-    bulkReason: "وصلتك هذه الرسالة لأن لديك حساباً في OHS Academy.", bulkLeave: "إلغاء الاشتراك في هذه الرسائل",
+    newsButton: "فتح التطبيق", bulkReason: "وصلتك هذه الرسالة لأن لديك حساباً في OHS Academy.", bulkLeave: "إلغاء الاشتراك في هذه الرسائل",
     supportTag: "دعم", supportBody: "رسالة دعم جديدة\nالمرسل: {from}\nالصفحة: {page}\nالمشكلة: {issue}\n\n{message}\n\nالتقرير الكامل: {url}",
   },
   notices: {
     title: "الإشعارات", readAll: "تحديد الكل كمقروء", emptyTitle: "لا توجد إشعارات بعد", emptyBody: "ستظهر هنا الملفات والمحاضرات الجديدة في دوراتك، وإعلانات المنصة.", unread: "غير مقروء: ", now: "الآن",
     latest: "{count}، آخرها: {detail}", files: { one: "ملف جديد", two: "ملفان جديدان", few: "{n} ملفات جديدة", many: "{n} ملفاً جديداً" }, lectures: { one: "محاضرة جديدة", two: "محاضرتان جديدتان", few: "{n} محاضرات جديدة", many: "{n} محاضرة جديدة" },
-    filesTitle: "ملفات الدورة", lecturesTitle: "محاضرات الدورة", fileNew: "ملف جديد: {detail}", fileUpdated: "تحديث ملف: {detail}", lectureNew: "محاضرة جديدة: {detail}", statusTitle: "إعلان من OHS Academy", supportTitle: "الدعم الفني", ticketResolved: "تم حل المشكلة التي أبلغت عنها: {issue}", ticketReopened: "أُعيد فتح بلاغك: {issue}",
+    newsTitle: "ما الجديد", filesTitle: "ملفات الدورة", lecturesTitle: "محاضرات الدورة", fileNew: "ملف جديد: {detail}", fileUpdated: "تحديث ملف: {detail}", lectureNew: "محاضرة جديدة: {detail}", statusTitle: "إعلان من OHS Academy", supportTitle: "الدعم الفني", ticketResolved: "تم حل المشكلة التي أبلغت عنها: {issue}", ticketReopened: "أُعيد فتح بلاغك: {issue}",
     paymentTitle: "اشتراكك", paymentActive: "فُعِّلت الدورة في حسابك. يمكنك البدء الآن.", paymentDeclined: "لم نجد دفعتك بعد. تواصل معنا عبر تيليغرام.",
   },
   push: {

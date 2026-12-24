@@ -6,7 +6,7 @@ import { Send } from "@/ui/form";
 import { Icon, type IconName } from "@/ui/icon";
 import { Empty } from "@/ui/parts";
 
-const ICONS: Record<string, IconName> = { files: "download", lecture: "play-circle", status: "info", support: "mail", payment: "check-circle" };
+const ICONS: Record<string, IconName> = { files: "download", lecture: "play-circle", status: "info", support: "mail", payment: "check-circle", news: "bell" };
 export const generateMetadata = async (): Promise<Metadata> => ({ title: (await words()).t.notices.title });
 export default async function Page() {
   const [{ items }, { t, lang }] = await Promise.all([get("notifications"), words()]);
