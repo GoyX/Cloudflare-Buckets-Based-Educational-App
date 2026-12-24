@@ -21,7 +21,9 @@ If it began right after a release, go back first and search afterwards: `deploy.
 4. One student, "could not play" after opening very many lectures: the limit against copying programs (`video.too_many` in the logs). It ends by itself
    within the hour; `VIDEO_PER_HOUR` and `VIDEO_PER_DAY` change it.
 5. One lecture: its stored files are missing or were never finished. Upload it again as a new lecture.
-6. One student: the support message contains the player's diary.
+6. "A browser extension is recording the player": the student turns the extension off. If students without one see it, switch "Keep out extensions"
+   off under Dashboard → App settings → Video protection; it counts from the next lecture that is opened.
+7. One student: the support message contains the player's diary.
 
 ## The database is gone
 1. MongoDB Atlas → cluster `ohs`. A free cluster pauses after long disuse and has limits for connections and size.

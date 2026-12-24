@@ -10,8 +10,9 @@
   of lectures no longer fetches them.
 - Storage: a slow answer is overtaken by a second request after 1.5 seconds; failures are repeated with growing pauses. While the database does not
   answer, whoever is watching goes on. During a release, questions and pages are asked again instead of showing an error.
-- The video key arrives locked for the page that asks. Very many different lectures in a short time are refused. The student's number moves over
-  the picture.
+- The video key and the lists of pieces arrive locked for the page that asks: an extension that looks for videos in the traffic finds none. Extensions
+  that record inside the page are put out, and Chrome refuses to copy the picture. What cannot be put out stops the video with an explanation. Very many different lectures in a short time are refused. The student's number moves over
+  the picture. Dashboard → App settings → Video protection: its text, colour, strength, size, angle, copies, place, animation and times, with a preview.
 
 New settings, all optional: `VIDEO_DIRECT`, `VIDEO_MARK`, `VIDEO_PER_HOUR`, `VIDEO_PER_DAY`. No migration, no new dependency.
 

@@ -1,6 +1,7 @@
 /** What the super admin sets in the app itself, and the notice shown on every student's home page. */
 import { c } from "./db";
 import { env } from "./env";
+import { type Look, lookOf } from "@/mark/look";
 
 export interface Settings { signupsOpen: boolean; oneDeviceLimit: boolean; supportTelegramUrl: string; maxUploadMb: number; disabledFileTypes: string[]; loginMaxFailures: number; loginLockMinutes: number; coversOn: boolean; creditText: string; creditUrl: string }
 export const LEVELS = ["info", "warning", "maintenance"] as const;
@@ -48,6 +49,14 @@ export const savePrivacy = async (values: Privacy) => {
 };
 /** The notice in the reader's language, or in the other one when only that is written. */
 export const privacyPage = async (ctx: { lang: string }) => { const now = await privacy(); return { text: ctx.lang === "en" ? now.en || now.ar : now.ar || now.en }; };
+
+/** The number over the videos. */
+export const markLook = remembered(15_000, async (): Promise<Look> => lookOf((await (await c("settings")).findOne({ key: "mark" })) ?? {}).look);
+export const saveMarkLook = async (values: Look) => {
+  const now = new Date();
+  await (await c("settings")).updateOne({ key: "mark" }, { $set: { ...values, updatedAt: now }, $setOnInsert: { createdAt: now, __v: 0 } }, { upsert: true });
+  markLook.forget();
+};
 
 export const status = remembered(15_000, async (): Promise<AppStatus> => {
   const row = await (await c("appstatuses")).findOne({ key: "main" });

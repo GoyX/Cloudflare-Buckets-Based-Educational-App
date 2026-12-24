@@ -12,13 +12,15 @@ import { Icon } from "./icon";
 import { store } from "./store";
 import { type VideoElement, videoSource } from "./video-source";
 import { videoMark } from "./video-mark";
+import { noCapture, shield } from "./shield";
+import type { Look } from "@/mark/look";
 import { measure } from "./vitals";
 import { watching } from "./watching";
 
 declare module "react" { namespace JSX { interface IntrinsicElements { "video-player": React.HTMLAttributes<HTMLElement> & React.Attributes; "video-skin": React.HTMLAttributes<HTMLElement>; "hlsjs-video": React.HTMLAttributes<HTMLElement> & { src?: string; playsInline?: boolean; ref?: React.Ref<HTMLVideoElement> } } } }
 type Neighbour = { id: string; title: string } | null;
-interface Lecture { id: string; courseId: string; videoId: string; title: string; course: string; position: number; positionAt: number; previous: Neighbour; next: Neighbour; mark: string | null }
-export type Words = Pick<Text["watch"], "resumed" | "restart" | "nextLecture" | "startsIn" | "playNow" | "cancel" | "autoNext" | "signedOutTitle" | "signedOutBody" | "failedTitle" | "failedBody" | "retry"> & { login: string };
+interface Lecture { id: string; courseId: string; videoId: string; title: string; course: string; position: number; positionAt: number; previous: Neighbour; next: Neighbour; mark: { number: string; look: Look } | null; guard: boolean }
+export type Words = Pick<Text["watch"], "resumed" | "restart" | "nextLecture" | "startsIn" | "playNow" | "cancel" | "autoNext" | "signedOutTitle" | "signedOutBody" | "failedTitle" | "failedBody" | "blockedTitle" | "blockedBody" | "retry"> & { login: string };
 
 const AUTO = "ohs:v1:autonext";
 /** The place on this device, for when the connection was gone while watching. The account's copy wins unless this one is newer. */
@@ -42,7 +44,7 @@ export function Player({ lecture: given, t, children }: { lecture: Lecture; t: W
   const tries = useRef(0);
   const [resumedAt, setResumedAt] = useState<number | null>(null);
   const [left, setLeft] = useState<number | null>(null);
-  const [trouble, setTrouble] = useState<"signedOut" | "failed" | null>(null);
+  const [trouble, setTrouble] = useState<"signedOut" | "failed" | "blocked" | null>(null);
   const [auto, setAuto] = useState(true);
   useEffect(() => setAuto(store.get<boolean>(AUTO) ?? true), []);
   const autoNow = useRef(auto);
@@ -62,7 +64,8 @@ export function Player({ lecture: given, t, children }: { lecture: Lecture; t: W
     const loading = import(/* webpackIgnore: true */ /* turbopackIgnore: true */ PLAYER_JS).catch((e: Error) => { diary.note("error", `player did not load: ${e.message}`); if (!off.signal.aborted) setTrouble("failed"); });
 
     /* ---------- shape and place ---------- */
-    const fit = () => { const inner = video.videoWidth ? video : ((video as Element).querySelector?.("video") ?? video.shadowRoot?.querySelector("video")); if (inner?.videoWidth && inner.videoHeight) box.current?.style.setProperty("--ar", String(Math.round((inner.videoWidth / inner.videoHeight) * 1000) / 1000)); };
+    const innerVideo = () => (video as Element).querySelector?.("video") ?? video.shadowRoot?.querySelector("video");
+    const fit = () => { const inner = video.videoWidth ? video : innerVideo(); if (inner?.videoWidth && inner.videoHeight) box.current?.style.setProperty("--ar", String(Math.round((inner.videoWidth / inner.videoHeight) * 1000) / 1000)); };
     on("loadedmetadata loadeddata resize canplay", fit);
     const resume = () => {
       if (place.current.resumed || !length()) return;
@@ -73,7 +76,7 @@ export function Player({ lecture: given, t, children }: { lecture: Lecture; t: W
       if (wanted) void video.play()?.catch(() => {}); // a browser may still want a tap: then the play button waits
     };
     on("loadedmetadata durationchange canplay", resume);
-    void loading.then(() => customElements.whenDefined("hlsjs-video")).then(() => { if (off.signal.aborted) return; (video as VideoElement).source = videoSource(video as VideoElement, lecture.videoId); fit(); resume(); });
+    void loading.then(() => customElements.whenDefined("hlsjs-video")).then(() => { if (off.signal.aborted) return; if (lecture.guard) { if (!shield()) return setTrouble("blocked"); const inner = innerVideo(); if (inner) void noCapture(inner); } (video as VideoElement).source = videoSource(video as VideoElement, lecture.videoId); fit(); resume(); });
     on("playing", () => { measure.VIDEO ??= performance.now() - opened; tries.current = 0; setTrouble(null); });
 
     /* ---------- what was watched: told every two minutes, at a longer pause, at the end and when leaving ---------- */
@@ -164,7 +167,7 @@ export function Player({ lecture: given, t, children }: { lecture: Lecture; t: W
     };
   }, [attempt, lecture, router]);
 
-  useEffect(() => { const skin = media.current?.parentElement; if (lecture.mark && skin) return videoMark(skin, lecture.mark); }, [attempt, lecture]);
+  useEffect(() => { const skin = media.current?.parentElement; if (lecture.mark && skin) return videoMark(skin, lecture.mark.number, lecture.mark.look); }, [attempt, lecture]);
 
   useEffect(() => {
     if (left === null) return;
@@ -189,8 +192,8 @@ export function Player({ lecture: given, t, children }: { lecture: Lecture; t: W
         )}
         {trouble && (
           <div className="player-overlay" role="alert">
-            <strong>{trouble === "signedOut" ? t.signedOutTitle : t.failedTitle}</strong><p className="small">{trouble === "signedOut" ? t.signedOutBody : t.failedBody}</p>
-            {trouble === "signedOut" ? <a className="btn btn-sm" href={`/login?next=/watch/${lecture.courseId}/${lecture.id}`}>{t.login}</a> : <button type="button" className="btn btn-sm" onClick={again}><Icon name="refresh" />{t.retry}</button>}
+            <strong>{t[`${trouble}Title`]}</strong><p className="small">{t[`${trouble}Body`]}</p>
+            {trouble === "signedOut" ? <a className="btn btn-sm" href={`/login?next=/watch/${lecture.courseId}/${lecture.id}`}>{t.login}</a> : <button type="button" className="btn btn-sm" onClick={trouble === "blocked" ? () => location.reload() : again}><Icon name="refresh" />{t.retry}</button>}
           </div>
         )}
       </div>

@@ -195,53 +195,6 @@ test("video: the playlist leads to a key and pieces that decrypt to real video",
   assert.match(segment.headers.get("cache-control"), /private/);
 });
 
-const keyPair = () => { const pair = crypto.createECDH("prime256v1"); pair.generateKeys(); return pair; };
-const unlocked = (pair, videoId, bytes) => {
-  const lock = Buffer.from(crypto.hkdfSync("sha256", pair.computeSecret(bytes.subarray(0, 65)), "", `ohs-video-key ${videoId}`, 32));
-  const box = crypto.createDecipheriv("aes-256-gcm", lock, bytes.subarray(65, 77)).setAuthTag(bytes.subarray(-16));
-  return Buffer.concat([box.update(bytes.subarray(77, -16)), box.final()]);
-};
-test("video: our player reads the pieces from the storage, with a key locked for it alone", { skip: !NEW }, async () => {
-  const c = await signedIn("student");
-  const videoId = uuidOf("video-accounting-0-0");
-  const list = await c.get(`/stream/${videoId}/480p/playlist.m3u8`, { "x-video": "direct" });
-  assert.match(list.headers.get("cache-control"), /no-store/);
-  const pieces = list.text.split("\n").filter((line) => line && !line.startsWith("#"));
-  assert.ok(pieces.length > 1);
-  for (const piece of pieces) { assert.ok(piece.startsWith(`${world.s3.url}/files/hls/${videoId}/480p/`), piece.slice(0, 80)); assert.match(piece, /X-Amz-Expires=21600&.*X-Amz-Signature=[0-9a-f]{64}$/); }
-  const address = list.text.match(/URI="([^"]+)"/)[1];
-  assert.equal(address, `/stream/${videoId}/key`);
-
-  const mine = keyPair();
-  const key = await c.get(address, { "x-video-key": mine.getPublicKey("base64url") });
-  assert.equal(key.status, 200);
-  assert.match(key.headers.get("cache-control"), /no-store/);
-  const plain = unlocked(mine, videoId, key.bytes);
-  assert.throws(() => unlocked(keyPair(), videoId, key.bytes), "nobody else can open it");
-  const iv = list.text.match(/IV=0x([0-9a-f]+)/i);
-  const segment = Buffer.from(await (await fetch(pieces[0])).arrayBuffer());
-  const decipher = crypto.createDecipheriv("aes-128-cbc", plain, iv ? Buffer.from(iv[1], "hex") : Buffer.alloc(16));
-  assert.equal(Buffer.concat([decipher.update(segment), decipher.final()])[0], 0x47);
-
-  // Without the player: no key. With nonsense, or for a video of another course: neither.
-  assert.equal((await c.get(address)).status, 403);
-  assert.equal((await c.get(address, { "x-video-key": "x" })).status, 400);
-  assert.equal((await c.get(address, { "x-video-key": `B${"A".repeat(86)}` })).status, 400);
-  const other = uuidOf("video-anatomy-0-0");
-  assert.equal((await c.get(`/stream/${other}/key`, { "x-video-key": mine.getPublicKey("base64url") })).status, 403);
-  assert.equal((await c.get(`/stream/${other}/480p/playlist.m3u8`, { "x-video": "direct" })).status, 403);
-  assert.equal((await client().get(`/stream/${videoId}/480p/playlist.m3u8`, { "x-video": "direct" })).status, 401);
-});
-
-test("video: a program that collects one lecture after another is stopped; watching the same ones again is not", { skip: !NEW }, async () => {
-  const c = createClient(await world.start(APP, { VIDEO_PER_HOUR: "2", VIDEO_DIRECT: "off" }));
-  await c.signIn("student");
-  const take = async (id) => (await c.get(`/stream/${uuidOf(`video-accounting-${id}`)}/key`, { "x-video-key": keyPair().getPublicKey("base64url") })).status;
-  assert.deepEqual([await take("0-0"), await take("1-0"), await take("1-1"), await take("0-0"), await take("1-0")], [200, 200, 429, 200, 200]);
-  const list = await c.get(`/stream/${uuidOf("video-accounting-0-0")}/480p/playlist.m3u8`, { "x-video": "direct" });
-  assert.match(list.text, /^\/stream\//m, "and the direct way can be switched off");
-});
-
 test("watching is recorded: a visit, the seconds, and completion", async () => {
   const c = await signedIn("student");
   const courseId = String(idOf("course-accounting"));

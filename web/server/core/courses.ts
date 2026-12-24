@@ -6,7 +6,7 @@ import { evaluate } from "./files-policy";
 import { env } from "./env";
 import { background } from "./log";
 import { type Ctx, type Me, identify, must } from "./session";
-import { covers, notice, privacy, remembered, settings } from "./site";
+import { covers, markLook, notice, privacy, remembered, settings } from "./site";
 
 export interface Card { id: string; title: string; price: number; cover?: string | null; students: number; hours: number; lectures: number }
 export interface LectureItem { id: string; title: string; seconds: number }
@@ -155,13 +155,14 @@ export const lecture = async (ctx: Ctx, id: string, lectureId?: string) => {
   const at = all.findIndex(({ v }) => String(v._id) === next);
   const now = all[at];
   if (!now) return lectureId ? null : { empty: true as const, title: found.title, files: (await visibleFiles(found, { chapterId: null })).map((f) => f.item) };
-  const [row, files] = await Promise.all([
+  const [look, row, files] = await Promise.all([
+    markLook(),
     c("lectureprogresses").then((p) => p.findOne({ userId: me._id, lectureId: now.v._id }, PROGRESS)),
     visibleFiles(found, { $or: [{ videoId: now.v._id }, { chapterId: now.ch._id, videoId: null }, { chapterId: null }] }).catch(() => []),
   ]);
   const link = (i: number) => { const x = all[i]?.v; return x ? { id: String(x._id), title: x.title } : null; };
   return {
-    empty: false as const, courseId: id, ...lectureItem(now.v), videoId: now.v.videoId, mark: env().video.mark ? String(me.userId ?? me.id.slice(-6)) : null, chapter: now.ch.chapTitle, course: found.title, number: at + 1, total: all.length,
+    empty: false as const, courseId: id, ...lectureItem(now.v), videoId: now.v.videoId, mark: env().video.mark && look.on ? { number: String(me.userId ?? me.id.slice(-6)), look } : null, guard: look.guard, chapter: now.ch.chapTitle, course: found.title, number: at + 1, total: all.length,
     previous: at > 0 ? link(at - 1) : null, next: link(at + 1), position: isDone(row ?? undefined) && !row?.position ? 0 : (row?.position ?? 0), positionAt: row?.positionAt?.getTime() ?? 0,
     files: { lecture: files.filter((f) => f.file.videoId).map((f) => f.item), chapter: files.filter((f) => f.file.chapterId && !f.file.videoId).map((f) => f.item), course: files.filter((f) => !f.file.chapterId).map((f) => f.item) },
   };

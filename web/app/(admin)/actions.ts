@@ -1,5 +1,6 @@
 "use server";
 /** Everything an admin can change. Each function asks the core, which looks up in the database who it is and what they may do. */
+import { LOOK } from "@/mark/look";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import type { Did } from "@/server/core/admin/common";
@@ -36,6 +37,8 @@ export async function changeSettings(_: Outcome, form: FormData) {
   return tell(await get("changeSettings", { signupsOpen: ticked(form, "signupsOpen"), oneDeviceLimit: ticked(form, "oneDeviceLimit"), coversOn: ticked(form, "coversOn"), creditText: field(form, "creditText", 200), creditUrl: field(form, "creditUrl", 300), supportTelegramUrl: field(form, "supportTelegramUrl", 300), fileTypes: form.getAll("fileTypes").map(String), maxUploadMb: field(form, "maxUploadMb", 10), loginMaxFailures: field(form, "loginMaxFailures", 10), loginLockMinutes: field(form, "loginLockMinutes", 10) }));
 }
 export async function changePrivacy(_: Outcome, form: FormData) { return tell(await get("changePrivacy", { ar: field(form, "privacyAr", 25_000), en: field(form, "privacyEn", 25_000) })); }
+/** Every control of the form by its name; what is allowed is decided by the core. */
+export async function changeMark(_: Outcome, form: FormData) { return tell(await get("changeMark", { ...Object.fromEntries(Object.keys(LOOK).map((name) => [name, field(form, name, 200)])), on: ticked(form, "on"), guard: ticked(form, "guard"), uneven: ticked(form, "uneven") })); }
 type Place = { url: string; headers: Record<string, string> };
 /** The browser makes the pictures and sends them to the storage; what it says about them is checked again before it counts. */
 export async function coverUpload(id: string, type: string, sizes: number[]): Promise<Outcome & { name?: string; pass?: string; files?: Place[] }> { const { files, name, pass, ...did } = await get("coverUpload", String(id), String(type), sizes); return files ? { files, name, pass } : tell(did); }

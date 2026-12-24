@@ -224,4 +224,10 @@ main > *, .stack > *, .panel > * { min-width: 0; }
 
 /* ---------- the student's number over the picture ---------- */
 /* Seen on white slides and on dark film alike, because it takes the opposite of what is under it. */
-.video-mark { position: absolute; z-index: 1; font: 600 0.875rem/1 var(--f-body); color: var(--ink); opacity: 0.3; mix-blend-mode: difference; pointer-events: none; user-select: none; }
+/* White, whatever the page's mode: its difference to the picture is the opposite of the picture. */
+.video-mark { position: absolute; z-index: 1; font: 600 0.875rem/1 var(--f-body); color-scheme: light; color: Canvas; mix-blend-mode: difference; white-space: nowrap; pointer-events: none; user-select: none; }
+.player.mark-preview { width: 100%; --ar: 2; }
+/* Half dark, half white like a slide, whatever the page's own mode is. */
+.mark-preview::before { content: ""; position: absolute; inset-block: 0; inset-inline-end: 0; width: 50%; color-scheme: light; background: Canvas; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 1rem; align-items: start; }
+.input[type="color"] { padding: 0.25rem; }

@@ -13,16 +13,16 @@ const ready = fs.existsSync(path.join(web, "node_modules/esbuild"));
 const skip = !ready && "the new app is not installed (npm ci --prefix web)";
 const real = globalThis.fetch;
 const R2 = { id: "key-id", secret: "made-up-secret", endpoint: "https://account.example.test/files" };
-let storage, lists, video, AwsClient, dir;
+let storage, lists, video, look, AwsClient, dir;
 before(async () => {
   if (skip) return;
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "ohs-video-"));
   const from = createRequire(path.join(web, "package.json"));
-  const entry = ["server/http/storage.ts", "server/http/playlists.ts", "server/core/video.ts"].map((file, i) => `export * as m${i} from ${JSON.stringify(path.join(web, file))};`).join("\n");
+  const entry = ["server/http/storage.ts", "server/http/playlists.ts", "server/core/video.ts", "mark/look.ts"].map((file, i) => `export * as m${i} from ${JSON.stringify(path.join(web, file))};`).join("\n");
   await from("esbuild").build({ stdin: { contents: `${entry}\nexport { AwsClient } from "aws4fetch";`, resolveDir: web }, bundle: true, platform: "node", format: "esm", external: ["mongodb"], outfile: path.join(dir, "video.mjs"), logLevel: "error", alias: { "@": web }, banner: { js: "" } });
   fs.symlinkSync(path.join(web, "node_modules"), path.join(dir, "node_modules"));
   Object.assign(process.env, { PRIVATE_KEY: "local-only-local-only-local-only-local-only-0123456789", MONGO_URI: "mongodb://unused", LOCAL_TEST: "1", BASE_URL: "https://example.test", LOG_LEVEL: "error", R2_ENDPOINT: R2.endpoint, R2_BUCKET: "files", R2_ACCESS_KEY_ID: R2.id, R2_SECRET_ACCESS_KEY: R2.secret });
-  ({ m0: storage, m1: lists, m2: video, AwsClient } = await import(pathToFileURL(path.join(dir, "video.mjs"))));
+  ({ m0: storage, m1: lists, m2: video, m3: look, AwsClient } = await import(pathToFileURL(path.join(dir, "video.mjs"))));
 });
 after(() => { globalThis.fetch = real; if (dir) fs.rmSync(dir, { recursive: true, force: true }); });
 beforeEach(() => { globalThis.fetch = real; });
@@ -33,6 +33,7 @@ test("a signed address is the one another program computes for the same file, ti
   assert.ok(url.startsWith(`${R2.endpoint}/files/hls/0-1/480p/seg_000.ts?`), "the endpoint's own path stays");
   const other = new URL(url.split("?")[0]);
   other.searchParams.set("X-Amz-Expires", "21600");
+  other.searchParams.set("response-content-type", "application/octet-stream");
   const signed = await new AwsClient({ accessKeyId: R2.id, secretAccessKey: R2.secret, region: "auto", service: "s3" }).sign(other.href, { method: "GET", aws: { signQuery: true, datetime: "20261224T100000Z" } });
   const sorted = (address) => [...new URL(address).searchParams].sort();
   assert.deepEqual(sorted(url), sorted(signed.url));
@@ -101,4 +102,11 @@ test("a locked key opens with the private half of who asked, and with no other",
   assert.deepEqual(open(mine, "v"), key);
   assert.throws(() => open(other, "v"));
   assert.throws(() => open(mine, "another video"));
+});
+
+test("the look of the number: a stored one that is damaged or older still gives a complete one", { skip }, () => {
+  assert.deepEqual(look.lookOf({}), { look: look.LOOK, wrong: [] });
+  const { look: now, wrong } = look.lookOf({ opacity: "500", motion: "explode", tint: "#FFAA00", text: " a\u202eb ", size: 20.5, on: "yes" });
+  assert.deepEqual(wrong.sort(), ["opacity", "size"]);
+  assert.deepEqual([now.opacity, now.motion, now.tint, now.text, now.size, now.on], [look.LOOK.opacity, "none", "#ffaa00", "a b", look.LOOK.size, true]);
 });

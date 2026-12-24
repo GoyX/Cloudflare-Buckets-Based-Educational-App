@@ -1,11 +1,12 @@
 /**
  * How the player gets a video. The encrypted pieces come straight from the storage, by addresses signed for a few hours;
  * where a network does not let the storage through, or an address has run out, the same piece comes through the app. The
- * key arrives locked for this page alone and is opened in memory: it is never in an address, a file or the page itself.
+ * lists and the key arrive locked for this page alone and are opened in memory, so whoever reads the traffic finds
+ * neither a playlist nor a key.
  */
 import { diary } from "./diary";
 
-interface Loading { keyInfo?: unknown; url: string }
+interface Loading { keyInfo?: unknown; url: string; responseType?: string }
 interface Answered { data?: ArrayBuffer | string | object; url: string }
 interface Callbacks { onSuccess: (response: Answered, stats: unknown, context: Loading, details: unknown) => void; onError: (error: { code: number; text: string }, context: Loading, details: unknown, stats: unknown) => void }
 interface Loader { load: (context: Loading, config: unknown, callbacks: Callbacks) => void }
@@ -16,6 +17,7 @@ export type VideoElement = HTMLVideoElement & { engine?: Engine | null; source: 
 const curve = { name: "ECDH", namedCurve: "P-256" };
 const encoded = (bytes: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const PIECE = /\/hls\/([0-9a-f-]{36}\/[\w-]+\/[\w.-]+\.ts)$/i;
+const LIST = /\/(?:master|playlist)\.m3u8$/;
 /** After trouble with the direct way the app's own way is used, and the direct one is tried again later. */
 const REST_MS = 5 * 60_000;
 /** Signed addresses last six hours (server/core/video.ts). */
@@ -31,20 +33,21 @@ export const videoSource = (video: VideoElement, videoId: string) => {
   pair.catch(() => {}); publicKey.catch(() => {}); // told where they are used
   const opened = Date.now();
 
-  const unlock = async (answer: ArrayBuffer) => {
+  const unlock = async (answer: ArrayBuffer, what: "key" | "list") => {
     const ours = (await pair).privateKey;
     const theirs = await crypto.subtle.importKey("raw", answer.slice(0, 65), curve, false, []);
     const shared = await crypto.subtle.importKey("raw", await crypto.subtle.deriveBits({ name: "ECDH", public: theirs }, ours, 256), "HKDF", false, ["deriveKey"]);
-    const lock = await crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(), info: new TextEncoder().encode(`ohs-video-key ${videoId}`) }, shared, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
-    return crypto.subtle.decrypt({ name: "AES-GCM", iv: answer.slice(65, 77) }, lock, answer.slice(77));
+    const lock = await crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(), info: new TextEncoder().encode(`ohs-video-${what} ${videoId}`) }, shared, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+    const opened = await crypto.subtle.decrypt({ name: "AES-GCM", iv: answer.slice(65, 77) }, lock, answer.slice(77));
+    return what === "key" ? opened : new Response(new Blob([opened]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
   };
 
   /** Runs before every request, also before a repeated one, and decides which way it takes. */
   const xhrSetup = async (xhr: XMLHttpRequest, address: string) => {
     const url = new URL(address, location.href);
     if (url.origin === location.origin) {
-      if (/\/key$/.test(url.pathname)) { const mine = await publicKey; xhr.open("GET", address, true); xhr.setRequestHeader("x-video-key", mine); }
-      else if (/\.m3u8$/.test(url.pathname)) { xhr.open("GET", address, true); xhr.setRequestHeader("x-video", "direct"); }
+      // hls.js goes on calling a list by its usual name; the address that is asked is another one.
+      if (/\/key$/.test(url.pathname) || LIST.test(url.pathname)) { const mine = await publicKey; xhr.open("GET", url.pathname.replace(LIST, "/list"), true); xhr.setRequestHeader("x-video-key", mine); }
       return;
     }
     const piece = PIECE.exec(url.pathname)?.[1];
@@ -68,15 +71,20 @@ export const videoSource = (video: VideoElement, videoId: string) => {
   const shouldRetry = (_: unknown, count: number, __: boolean, response: { code?: number; url?: string } | undefined, usual: boolean) =>
     usual || (count < TRIES && (response?.code === 0 || (!!response?.code && Date.now() >= restUntil && PIECE.test((response.url ?? "").split("?")[0]!))));
 
-  /** hls.js's own loader; only the key's answer is opened before it is passed on. */
+  /** hls.js's own loader; only the lists and the key are opened before they are passed on. */
   const loader = function (config: unknown) {
     const Base = video.engine!.constructor.DefaultConfig.loader;
     const own = new Base(config);
     const load = own.load.bind(own);
-    own.load = (context, settings, callbacks) => load(context, settings, !context.keyInfo ? callbacks : {
-      ...callbacks,
-      onSuccess: (response, stats, about, details) => { unlock(response.data as ArrayBuffer).then((data) => callbacks.onSuccess({ ...response, data }, stats, about, details), () => callbacks.onError({ code: 0, text: "the key did not open" }, about, details, stats)); },
-    });
+    own.load = (context, settings, callbacks) => {
+      const what = context.keyInfo ? "key" : LIST.test(context.url) ? "list" : null;
+      if (!what) return load(context, settings, callbacks);
+      context.responseType = "arraybuffer";
+      load(context, settings, {
+        ...callbacks,
+        onSuccess: (response, stats, about, details) => { unlock(response.data as ArrayBuffer, what).then((data) => callbacks.onSuccess({ ...response, url: context.url, data }, stats, about, details), () => callbacks.onError({ code: 0, text: `the ${what} did not open` }, about, details, stats)); },
+      });
+    };
     return own;
   };
   const retry = (maxNumRetry: number, retryDelayMs: number, maxRetryDelayMs: number) => ({ maxNumRetry, retryDelayMs, maxRetryDelayMs, backoff: "exponential" as const, shouldRetry });

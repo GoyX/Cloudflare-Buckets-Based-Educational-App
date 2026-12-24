@@ -33,8 +33,9 @@ browser ─► host/worker.ts or host/node.ts ─► server/http/front.ts ─►
 | A check that a person signs up (Cloudflare Turnstile, free) | limits by address only | Programs used strangers' addresses; Gmail then refused all our mail | Remove `TURNSTILE_SECRET` |
 | What became of each message is kept (`mails`, 180 days), and messages to many (`mailcampaigns`) | Resend's own pages | The app never learned that mail was turned away. Resend's broadcasts would need every student's address copied there | Unset `RESEND_WEBHOOK_SECRET`; leave the pages unused |
 | Pieces of video straight from R2 | through the app | One request to the app for every six seconds of video was 70% of all requests (14,400 of 20,500 on 24 December 2026). R2 allows ten million reads a month and does not charge for traffic. The pieces are encrypted, so a signed address alone is worthless | `VIDEO_DIRECT=off` |
-| The key travels locked for one player (ECDH P-256, AES-GCM) | plain, for whoever has the cookie | Download programs and browser extensions copy the list and the key; now they get a key they cannot open. Only iPhones before iOS 17.1, which play by themselves, get it plain | `videoKey` in `core/video.ts` |
-| The student's number moves over the picture | nothing | No browser can stop a screen recorder; a copy now says whose it is | `VIDEO_MARK=off` |
+| The key travels locked for one player (ECDH P-256, AES-GCM) | plain, for whoever has the cookie | Download programs and browser extensions copy the list and the key; now they get a key they cannot open. Only iPhones before iOS 17.1, which play by themselves, get it plain. The lists travel locked in the same way, under an address and a type that say nothing of video, so an extension that watches the traffic finds none | `videoKey`, `videoList` in `core/video.ts` |
+| Functions that an extension replaced are put back from a frame in which no script may run (`ui/shield.ts`); an empty Clear Key makes Chrome refuse to copy the picture | refusing whoever has an extension | Students notice nothing, the extension gets nothing. Only what cannot be removed stops the video | Dashboard → App settings → Video protection |
+| The student's number moves over the picture | nothing | No browser can stop a screen recorder; a copy now says whose it is. The super admin decides how it looks and moves (`mark/look.ts`) | Dashboard → App settings → Video protection, or `VIDEO_MARK=off` |
 | Nightly copy to R2 | – | The free database plan keeps no backups | `BACKUPS_ENABLED=false` |
 | One switch of the domain | moving page by page | The owner allows 30 minutes; two apps behind one address is the riskier way | `docs/deploy.md`, Going back |
 
@@ -55,7 +56,7 @@ browser ─► host/worker.ts or host/node.ts ─► server/http/front.ts ─►
 
 ## Data the new app adds
 Collections `ratelimits`, `paymentrequests`, `searchmisses`, `searchvectors`; new optional fields on users, lecture progress and
-courses; settings `privacy` and `news`, and under `main` `coversOn`, `creditText`, `creditUrl`. Nothing is renamed or removed, so the Express app runs on the same database.
+courses; settings `privacy`, `mark` and `news`, and under `main` `coversOn`, `creditText`, `creditUrl`. Nothing is renamed or removed, so the Express app runs on the same database.
 
 `housekeeping` deletes: closed support tickets after 180 days, unfinished uploads, unread search phrases after 90 days, copies of
 the database after 14 days, files of earlier "What's new" windows after a day.
