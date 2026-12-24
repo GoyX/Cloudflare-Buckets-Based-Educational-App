@@ -110,10 +110,10 @@ export const changeVideo = async (ctx: Ctx, wanted: Record<string, unknown>): Pr
   background("adminDid", () => adminDid(me, "settings_changed", { target: adminText("ar").settings.video.title }));
   return { note: "saved" };
 };
-export const changeSettings = async (ctx: Ctx, wanted: { signupsOpen: boolean; oneDeviceLimit: boolean; coversOn: boolean; creditText: string; creditUrl: string; supportTelegramUrl: string; fileTypes: string[] } & Record<keyof typeof RANGES, string>): Promise<Did> => {
+export const changeSettings = async (ctx: Ctx, wanted: { signupsOpen: boolean; coursesOpen: boolean; uploadsOpen: boolean; oneDeviceLimit: boolean; coversOn: boolean; creditText: string; creditUrl: string; supportTelegramUrl: string; fileTypes: string[] } & Record<keyof typeof RANGES, string>): Promise<Did> => {
   const me = await mustSuper(ctx);
   const values: Settings = {
-    signupsOpen: wanted.signupsOpen === true, oneDeviceLimit: wanted.oneDeviceLimit === true, coversOn: wanted.coversOn === true, creditText: wanted.creditText.replace(/[\u0000-\u001f\u007f]/g, " ").trim(), creditUrl: wanted.creditUrl.trim(), supportTelegramUrl: wanted.supportTelegramUrl.trim(), disabledFileTypes: FILE_TYPES.filter((type) => !wanted.fileTypes.includes(type)),
+    signupsOpen: wanted.signupsOpen === true, coursesOpen: wanted.coursesOpen === true, uploadsOpen: wanted.uploadsOpen === true, oneDeviceLimit: wanted.oneDeviceLimit === true, coversOn: wanted.coversOn === true, creditText: wanted.creditText.replace(/[\u0000-\u001f\u007f]/g, " ").trim(), creditUrl: wanted.creditUrl.trim(), supportTelegramUrl: wanted.supportTelegramUrl.trim(), disabledFileTypes: FILE_TYPES.filter((type) => !wanted.fileTypes.includes(type)),
     maxUploadMb: Number(wanted.maxUploadMb), loginMaxFailures: Number(wanted.loginMaxFailures), loginLockMinutes: Number(wanted.loginLockMinutes),
   };
   const problems: Said[] = isTelegram(values.supportTelegramUrl) ? [] : [["telegramLink"]];

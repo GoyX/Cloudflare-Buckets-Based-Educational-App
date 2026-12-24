@@ -44,12 +44,12 @@ const files = () => c("coursedocuments");
 const PLACES = { projection: { title: 1, documentsLocked: 1, "chapters._id": 1, "chapters.documentsLocked": 1, "chapters.videos._id": 1, "chapters.videos.documentsLocked": 1 } } as const;
 const places = async (id: ObjectId) => (await c("courses")).findOne({ _id: id }, PLACES) as Promise<Course | null>;
 
-const whyOff = (): "offPublic" | "offScan" | null => (!env().documents.private ? "offPublic" : env().documents.scanRequired && !env().documents.scanHost ? "offScan" : null);
+const whyOff = (open: boolean): "offPublic" | "offScan" | "offUploads" | null => (!env().documents.private ? "offPublic" : env().documents.scanRequired && !env().documents.scanHost ? "offScan" : !open ? "offUploads" : null);
 export interface Rules { extensions: string[]; zip: boolean; maxBytes: number; maxPerLecture: number; off: string | null }
 export const rules = async (lang: "ar" | "en"): Promise<Rules> => {
-  const { disabledFileTypes, maxUploadMb } = await settings();
+  const { disabledFileTypes, maxUploadMb, uploadsOpen } = await settings();
   const on = FILE_TYPES.filter((type) => !disabledFileTypes.includes(type));
-  const off = whyOff();
+  const off = whyOff(uploadsOpen);
   return { extensions: on.filter((type) => type !== "zip"), zip: on.includes("zip"), maxBytes: maxUploadMb * MB, maxPerLecture: MAX_PER_LECTURE, off: off && adminText(lang).fileFaults[off] };
 };
 
@@ -104,8 +104,8 @@ const insertInSlot = async (record: FileRecord) => {
 };
 
 const reserve = async (ctx: Ctx, me: Me, input: Record<string, unknown>) => {
-  const off = whyOff();
-  if (off) throw new Fault(503, off);
+  const off = whyOff((await settings()).uploadsOpen);
+  if (off) throw new Fault(off === "offUploads" ? 403 : 503, off);
   const courseId = need(input.courseId);
   let chapterId = maybe(input.chapterId);
   let videoId = maybe(input.lectureId);

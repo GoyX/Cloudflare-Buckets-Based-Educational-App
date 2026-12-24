@@ -32,13 +32,15 @@ const planOf = (film: Film, renditions: Rendition[]): Plan => {
 export const runJob = async (order: Order, sender: Sender, tell: Tell, outer: AbortSignal): Promise<void> => {
   const end = new AbortController();
   const control = AbortSignal.any([outer, end.signal]);
-  const offline = (now: boolean) => tell({ offline: now });
+  const offline = (now: boolean, signedOut = false) => tell({ offline: now, signedOut });
   let film: Film | null = null;
-  let leave: (() => void) | null = null;
   let sound: ReturnType<typeof soundFor> | null = null;
+  // The place in the queue is taken now, but the server hears of the lecture at once: also what is still waiting survives a
+  // closed tab, and is not affected by anything that is switched off meanwhile.
+  const ticket = myTurn(control);
+  const leave = () => void ticket.then((go) => go(), () => {});
+  ticket.catch(() => {});
   try {
-    leave = await myTurn(control);
-    tell({ step: "preparing" });
     const print = await fingerprint(order.file);
     if (order.print && order.print !== print) throw new Stop("fileOther", true);
     const start = () => ask<Begun>("start", { courseId: order.courseId, chapterId: order.chapterId, title: order.title, batch: order.batch, place: order.place, file: { name: order.file.name, size: order.file.size, print } }, control, offline);
@@ -49,6 +51,8 @@ export const runJob = async (order: Order, sender: Sender, tell: Tell, outer: Ab
     const locked = new Promise<boolean>((go) => { void navigator.locks.request(lockOf(begun.videoId), { ifAvailable: true }, (got) => { go(!!got); return got ? lock.promise : undefined; }).catch(() => go(true)); });
     try {
       if (!(await locked)) throw new Stop("elsewhere", true);
+      await ticket;
+      tell({ step: "preparing" });
       const made = (source: Parameters<typeof renditionsOf>[0]) => renditionsOf(source, begun.rules);
       film = await readFilm(order.file, (source) => { const all = made(source); return all !== "refused" && all.some((r) => r.copy); });
       const renditions = made(film);
@@ -58,13 +62,13 @@ export const runJob = async (order: Order, sender: Sender, tell: Tell, outer: Ab
       // Cut differently than last time (another version of the app, say)? Old and new pieces do not fit together.
       if (JSON.stringify([begun.plan.durations, begun.plan.qualities.map((q) => [q.label, q.width, q.height])]) !== JSON.stringify([plan.durations, plan.qualities.map((q) => [q.label, q.width, q.height])])) throw new Stop("incomplete", false);
       sound = soundFor(film);
-      await produce(film, renditions, begun, sound, order.file, sender, tell, control, end, () => { leave?.(); leave = null; });
+      await produce(film, renditions, begun, sound, order.file, sender, tell, control, end, leave);
       tell({ step: "done", encoded: 1, sent: 1, offline: false });
     } finally { lock.resolve(); }
   } catch (error) {
     if (!outer.aborted) end.abort(error);
     throw outer.aborted ? outer.reason : await fileTrouble(error, order.file);
-  } finally { end.abort(new Stop("stopped")); leave?.(); sound?.end(); film?.input.dispose(); }
+  } finally { end.abort(new Stop("stopped")); leave(); sound?.end(); film?.input.dispose(); }
 };
 export const lockOf = (videoId: string) => `ohs-video-${videoId}`;
 
@@ -95,7 +99,7 @@ const produce = async (film: Film, renditions: Rendition[], begun: Begun, sound:
     control.throwIfAborted();
     made.get(label)!.add(n);
     report();
-    sender.add({ videoId: begun.videoId, q: label, n, body, control, offline: (now) => tell({ offline: now }), done: () => { sent.get(label)!.add(n); report(); news(); }, failed });
+    sender.add({ videoId: begun.videoId, q: label, n, body, control, offline: (now, signedOut = false) => tell({ offline: now, signedOut }), done: () => { sent.get(label)!.add(n); report(); news(); }, failed });
   };
 
   const copy = async (label: string) => {
@@ -188,7 +192,7 @@ const produce = async (film: Film, renditions: Rendition[], begun: Begun, sound:
     } catch (error) { throw broken ? (broken as { error: unknown }).error : error; }
     if (broken) throw (broken as { error: unknown }).error;
     tell({ step: "publishing", encoded: 1, sent: 1, secondsLeft: undefined });
-    try { await ask("finish", { videoId: begun.videoId }, control, (now) => tell({ offline: now })); return; } catch (error) {
+    try { await ask("finish", { videoId: begun.videoId }, control, (now, signedOut = false) => tell({ offline: now, signedOut })); return; } catch (error) {
       if (!(error instanceof Refused) || error.trouble !== "incomplete" || round >= 2) throw error;
       // The storage lacks something it had confirmed: make exactly that again.
       const have = error.answer.have as Record<string, number[]>;

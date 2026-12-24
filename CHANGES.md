@@ -6,6 +6,9 @@
 - A closed tab, a lost network, a crash or a faulty driver costs at most the pieces that were being made. See the table in `docs/architecture.md`.
 - **Dashboard → App settings → New videos** (super admins): largest file, largest picture up to 4K, whether larger ones are made smaller or refused, whether the
   original quality is stored, and 480p, 720p and 1080p with their quality. As delivered, new lectures get the same versions as before.
+- **Dashboard → App settings → Adding content** (super admins): switches for new courses and for new uploads (lectures and files). What has begun is finished.
+- Uploads wait instead of stopping when the session ends, try again by themselves when the server or the storage refuses, and a course cannot be
+  deleted while lectures for it are on their way.
 - Published lectures cannot be written over any more. The same encoded folder can still be used in two courses.
 - The encoding scripts stay as a way out, repaired: every file they make now plays on phones, turned videos stay upright, two files with one name no longer
   mix, and the key's file is readable by its owner only.

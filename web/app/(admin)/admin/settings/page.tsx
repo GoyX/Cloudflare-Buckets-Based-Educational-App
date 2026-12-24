@@ -26,6 +26,12 @@ export default async function Page() {
             <Whole name="loginMaxFailures" label={t.failures} />
             <Whole name="loginLockMinutes" label={t.minutes} />
           </Panel>
+          <Panel id="adding" title={t.adding}>
+            <label className="check"><input type="checkbox" name="coursesOpen" className="switch" defaultChecked={values.coursesOpen} aria-describedby="courses-open" />{t.coursesOpen}</label>
+            <p className="muted small" id="courses-open">{t.coursesOpenHint}</p>
+            <label className="check"><input type="checkbox" name="uploadsOpen" className="switch" defaultChecked={values.uploadsOpen} aria-describedby="uploads-open" />{t.uploadsOpen}</label>
+            <p className="muted small" id="uploads-open">{t.uploadsOpenHint}</p>
+          </Panel>
           <Panel id="support" title={t.support}><div className="field"><label htmlFor="supportTelegramUrl">{t.telegram}</label><input type="url" name="supportTelegramUrl" id="supportTelegramUrl" className="input" dir="ltr" required maxLength={200} defaultValue={values.supportTelegramUrl} aria-describedby="telegram-hint" /><span className="hint" id="telegram-hint">{t.telegramHint}</span></div></Panel>
           <Panel id="files" title={t.files}>
             <Whole name="maxUploadMb" label={t.maxMb} />

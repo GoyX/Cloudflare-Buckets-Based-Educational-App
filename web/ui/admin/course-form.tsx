@@ -20,7 +20,7 @@ interface NewLecture { key: number; title: string; video: Video | null; files: F
 interface NewChapter { key: number; title: string; files: File[]; videos: Chosen[]; lectures: NewLecture[] }
 type Create = (input: CourseFields & { chapters: { title: string; lectures: (Video & { title: string })[] }[] }) => Promise<Outcome & { made?: Made }>;
 
-export function CourseForm({ action, rules, t, manage, video, newVideos, videoRules }: { newVideos: AdminText["newVideos"]; videoRules: VideoRules; action: Create; rules: Rules; t: AdminText["add"]; manage: Pick<AdminText["manage"], "lectureTitle" | "folder" | "folderHint" | "lectureFiles">; video: AdminText["video"] }) {
+export function CourseForm({ uploads, action, rules, t, manage, video, newVideos, videoRules }: { /** lectures and files may be added now */ uploads: boolean; newVideos: AdminText["newVideos"]; videoRules: VideoRules; action: Create; rules: Rules; t: AdminText["add"]; manage: Pick<AdminText["manage"], "lectureTitle" | "folder" | "folderHint" | "lectureFiles">; video: AdminText["video"] }) {
   const router = useRouter();
   const [chapters, setChapters] = useState<NewChapter[]>([]);
   const [outcome, setOutcome] = useState<Outcome>({});
@@ -72,7 +72,7 @@ export function CourseForm({ action, rules, t, manage, video, newVideos, videoRu
             <div className="subhead"><h3 style={{ fontSize: "1rem" }}>{fill(t.chapter, { n: i + 1 })}</h3><button type="button" className="btn btn-danger btn-sm btn-icon" aria-label={fill(t.removeChapter, { n: i + 1 })} onClick={() => unless(!ch.title && !ch.lectures.length && !ch.videos.length, () => setChapters((all) => all.filter((x) => x.key !== ch.key)))}><Icon name="trash" /></button></div>
             <div className="field"><label htmlFor={`c${ch.key}`}>{t.chapterTitle}</label><input id={`c${ch.key}`} className="input" required maxLength={256} value={ch.title} onChange={(e) => change(ch.key, { title: e.target.value })} /></div>
             <Later id={`cf${ch.key}`} label={t.chapterFiles} rules={rules} onFiles={(list) => change(ch.key, { files: list })} />
-            <VideoPicker label={newVideos.inCourse} hint={newVideos.inCourseHint} rules={videoRules} t={newVideos} value={ch.videos} onChange={(videos) => { touched.current = true; change(ch.key, { videos }); }} />
+            {!uploads ? <p className="muted small">{newVideos.troubles.uploadsOff}</p> : <VideoPicker label={newVideos.inCourse} hint={newVideos.inCourseHint} rules={videoRules} t={newVideos} value={ch.videos} onChange={(videos) => { touched.current = true; change(ch.key, { videos }); }} />}
             {ch.lectures.map((l, n) => (
               <div className="sub sub-plain" key={l.key} role="group" aria-label={fill(t.lecture, { n: n + 1 })}>
                 <div className="subhead"><h4 style={{ fontSize: "1rem" }}>{fill(t.lecture, { n: n + 1 })}</h4><button type="button" className="btn btn-danger btn-sm btn-icon" aria-label={fill(t.removeLecture, { n: n + 1 })} onClick={() => unless(!l.title && !l.video && !busy.has(l.key), () => { working(l.key, false); change(ch.key, { lectures: ch.lectures.filter((x) => x.key !== l.key) }); })}><Icon name="trash" /></button></div>
@@ -81,7 +81,7 @@ export function CourseForm({ action, rules, t, manage, video, newVideos, videoRu
                 <Later id={`lf${l.key}`} label={fill(manage.lectureFiles, { max: rules.maxPerLecture })} rules={rules} onFiles={(list) => changeLecture(ch.key, l.key, () => ({ files: list }))} />
               </div>
             ))}
-            <div><button type="button" className="btn btn-quiet btn-sm" onClick={() => change(ch.key, { lectures: [...ch.lectures, { key: ++last.current, title: "", video: null, files: [] }] })}><Icon name="plus" />{t.addLecture}</button></div>
+            {uploads && <div><button type="button" className="btn btn-quiet btn-sm" onClick={() => change(ch.key, { lectures: [...ch.lectures, { key: ++last.current, title: "", video: null, files: [] }] })}><Icon name="plus" />{t.addLecture}</button></div>}
           </div>
         ))}
       </section>

@@ -17,8 +17,10 @@ export const pause = (tries: number, control: AbortSignal, least = 0) => new Pro
   if (control.aborted) quit(); else control.addEventListener("abort", quit, { once: true });
 });
 
-export type Offline = (now: boolean) => void;
-const KNOWN: Trouble[] = ["badRequest", "missing", "tooBig", "tooTall", "tooMany", "titleBad", "chapterMissing", "incomplete"];
+export type Offline = (now: boolean, signedOut?: boolean) => void;
+/** The session ended. Signing in again, in any tab, is enough: nothing that was made is thrown away for it. */
+const signIn = (control: AbortSignal, offline: Offline) => { offline(true, true); return pause(4, control); };
+const KNOWN: Trouble[] = ["badRequest", "missing", "tooBig", "tooTall", "tooMany", "titleBad", "chapterMissing", "incomplete", "uploadsOff"];
 /** Asks the app. Without a network it waits as long as it takes; when the app itself is unwell, for some minutes. Every question may be asked twice. */
 export const ask = async <T>(what: string, body: unknown, control: AbortSignal, offline: Offline = () => {}): Promise<T> => {
   for (let tries = 0, unwell = 0; ; tries++) {
@@ -28,9 +30,10 @@ export const ask = async <T>(what: string, body: unknown, control: AbortSignal, 
       response = await fetch(`/admin/videos/${what}`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(body), signal: AbortSignal.any([control, AbortSignal.timeout(APP_MS)]) });
       answer = (await response.json().catch(() => null)) ?? {};
     } catch { control.throwIfAborted(); offline(true); await pause(tries, control); continue; }
+    if (response.status === 401) { await signIn(control, offline); continue; }
     offline(false);
     if (response.ok) return answer as T;
-    if (response.status === 401 || response.status === 403) throw new Stop("signedOut", true);
+    if (response.status === 403) throw new Stop("signedOut", true);
     const trouble = KNOWN.find((code) => code === answer.code);
     if (trouble) throw new Refused(trouble, answer);
     if (response.status === 429) { await pause(3, control, Number(response.headers.get("retry-after") ?? 10) * 1000); continue; }
@@ -99,7 +102,8 @@ export class Sender {
       this.well = 0;
       this.width = Math.max(1, Math.ceil(this.width / 2));
       if (!status) { unreachable++; piece.offline(true); }
-      else if (around && status === 401) throw new Stop("signedOut", true);
+      else if (around && status === 401) { await signIn(control, piece.offline); continue; }
+      else if (around && status === 403) throw new Stop("signedOut", true);
       else if (around && status === 404) throw new Stop("missing");
       else if (status === 403 || (status >= 400 && status < 500 && status !== 408 && status !== 429)) { this.urls.delete(piece); if (++refused > 4) throw new Stop("storage", true); }
       else if (++refused > 10) throw new Stop("storage", true);

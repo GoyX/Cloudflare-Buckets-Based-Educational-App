@@ -7,8 +7,8 @@ const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
-const { idOf } = require("../local/seed.js");
-const { at, problems, films, film, COURSE, enter, send, row, step, lectures, lecture, uploads, likeness, pieces, eventually, inspect } = require("../local/making.js");
+const { PASSWORD, idOf } = require("../local/seed.js");
+const { at, problems, films, film, COURSE, enter, tab, send, row, step, lectures, lecture, uploads, likeness, pieces, eventually, inspect } = require("../local/making.js");
 
 test("chosen videos are encoded here, sent, and appear as lectures in their order; a student can watch them", async () => {
   const page = await enter();
@@ -115,6 +115,68 @@ test("the super admin decides about size, picture and versions; what is refused 
   assert.match(await row(page, "Bigger").locator(".dl-status").innerText(), /720p/);
   assert.equal((await uploads().findOne({ title: "Bigger" })).state, "dropped");
   await at.db.collection("settings").deleteOne({ key: "video" });
+  await Promise.all([boss.context().close(), page.context().close()]);
+});
+
+test("the super admin stops new courses and new uploads; what has begun is finished, and its course cannot be deleted meanwhile", async () => {
+  const boss = await enter("super");
+  const allow = async (on) => {
+    await boss.goto(`${at.base}/admin/settings`);
+    for (const name of ["coursesOpen", "uploadsOpen"]) await boss.locator(`#adding [name=${name}]`).setChecked(on, { force: true });
+    await boss.locator("form:has(#adding) > button[type=submit], form:has(#adding) button.btn-block").last().click();
+    assert.ok(await eventually(async () => { const row = await at.db.collection("settings").findOne({ key: "main" }); return row?.coursesOpen === on && row.uploadsOpen === on; }));
+    await boss.waitForTimeout(process.env.E2E_APP === "worker" ? 15_500 : 0); // a second copy of the app may remember the old values for a moment
+  };
+  const page = await enter();
+  // One is being made and one waits for its turn when it is switched off.
+  let hold = true;
+  await page.context().route(/seg_\d+\.ts/, async (route) => { while (hold) await new Promise((r) => setTimeout(r, 100)); await route.continue().catch(() => {}); });
+  await send(page, film("Begun", 30), film("Chosen", 8));
+  assert.ok(await eventually(async () => (await uploads().countDocuments({ title: { $in: ["Begun", "Chosen"] }, state: "open" })) === 2), "the server knows of both at once");
+  const form = await tab(page.context());
+  await form.goto(`${at.base}/admin/add-course`);
+  await allow(false);
+
+  const said = "متوقف";
+  await form.fill("#courseTitle", "A course that is late");
+  await form.fill("#courseDescription", "Written before it was switched off");
+  await form.fill("#courseLang", "English");
+  await form.fill("#courseHours", "1");
+  await form.fill("#coursePrice", "1");
+  await form.locator('[name="learnPoint"]').first().fill("Nothing");
+  await form.locator("#chapters-title + button").click();
+  await form.locator("section[aria-labelledby=chapters-title] > .sub input:not([type=file])").first().fill("One");
+  await form.locator(".form-actions button").click();
+  await form.locator("#told", { hasText: said }).waitFor();
+  assert.equal(await at.db.collection("courses").countDocuments({ title: "A course that is late" }), 0);
+  await form.goto(`${at.base}/admin/add-course`);
+  await form.locator("main .notice", { hasText: said }).waitFor();
+  assert.equal(await form.locator("#courseTitle").count(), 0);
+  await form.goto(`${at.base}/manage/${COURSE}`);
+  await form.locator("#vid", { hasText: said }).waitFor();
+  assert.equal(await form.locator("#add-videos, #vid input[type=file], .docman input[type=file]").count(), 0);
+  const ask = (path, body) => form.evaluate(async ([p, b]) => { const r = await fetch(p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }); return [r.status, await r.json()]; }, [path, body]);
+  const chapterId = String((await at.db.collection("courses").findOne({ _id: COURSE })).chapters[0]._id);
+  const late = await ask("/admin/videos/start", { courseId: String(COURSE), chapterId, title: "Late", batch: "late", place: 0, file: { name: "a.mp4", size: 1000, print: crypto.randomBytes(32).toString("hex") } });
+  assert.deepEqual([late[0], late[1].code], [409, "uploadsOff"]);
+  assert.equal((await ask("/admin/videos/upload-urls", { videoId: crypto.randomUUID(), files: ["master.m3u8"] }))[1].code, "uploadsOff");
+  assert.equal((await ask("/admin/documents/uploads", { courseId: String(COURSE), filename: "a.pdf", size: 10 }))[0], 403);
+
+  // The course they are for stays, with the right password too.
+  await boss.goto(`${at.base}/manage/${COURSE}`);
+  await boss.fill("#danger [name=password]", PASSWORD);
+  await boss.locator("#danger button.btn-danger").click();
+  await boss.locator("dialog[open] button.btn-danger").click();
+  await boss.locator("#danger #told", { hasText: "يجري الآن رفع محاضرات" }).waitFor();
+  assert.ok(await at.db.collection("courses").findOne({ _id: COURSE }));
+
+  hold = false;
+  await step(page, "Begun", "done");
+  await step(page, "Chosen", "done");
+  assert.ok((await lecture("Begun")) && (await lecture("Chosen")));
+  await allow(true);
+  await form.goto(`${at.base}/manage/${COURSE}`);
+  await form.locator("#add-videos").waitFor();
   await Promise.all([boss.context().close(), page.context().close()]);
 });
 
