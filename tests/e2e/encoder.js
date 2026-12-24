@@ -97,9 +97,9 @@ test("a graphics card is used when there is one, by the way that is quicker on i
 test("the super admin decides about size, picture and versions; what is refused leaves nothing behind", async () => {
   const boss = await enter("super");
   const save = async (change) => { await boss.goto(`${at.base}/admin/settings`); await change(boss.locator("#new-videos")); await boss.locator("#new-videos button[type=submit]").click(); await boss.locator(".toast, #new-videos #told", { hasText: /\S/ }).first().waitFor(); };
-  await save(async (form) => { for (const name of ["original", "q480"]) await form.locator(`[name=${name}]`).uncheck({ force: true }); });
+  await save(async (form) => { await form.locator("[name=original]").waitFor(); for (const name of ["original", "q480"]) await form.locator(`[name=${name}]`).uncheck({ force: true }); });
   assert.match(await boss.locator("#new-videos #told").innerText(), /نسخة واحدة على الأقل/);
-  await save(async (form) => { await form.locator("[name=original]").uncheck({ force: true }); await form.locator("[name=q720]").check({ force: true }); await form.locator("[name=maxHeight]").selectOption("720"); await form.locator("[name=maxGb]").fill("2"); });
+  await save(async (form) => { await form.locator("[name=original]").waitFor(); await form.locator("[name=original]").uncheck({ force: true }); await form.locator("[name=q720]").check({ force: true }); await form.locator("[name=maxHeight]").selectOption("720"); await form.locator("[name=maxGb]").fill("2"); });
   assert.ok(await eventually(async () => (await at.db.collection("settings").findOne({ key: "video" }))?.maxGb === 2));
   const page = await enter();
   await page.waitForTimeout(process.env.E2E_APP === "worker" ? 15_500 : 0); // a second copy of the app may remember the old values for a moment
@@ -107,7 +107,7 @@ test("the super admin decides about size, picture and versions; what is refused 
   await page.locator("#add-videos", { hasText: "حتى 2 غيغابايت و720p" }).waitFor();
   await step(page, "Big", "done");
   assert.deepEqual((await lecture("Big")).qualities.map((q) => [q.label, q.resolution]), [["480p", "854x480"], ["720p", "1280x720"]]);
-  await save(async (form) => { await form.locator("[name=over]").selectOption("refuse"); });
+  await save(async (form) => { await form.locator("[name=original]").waitFor(); await form.locator("[name=over]").selectOption("refuse"); });
   await eventually(async () => (await at.db.collection("settings").findOne({ key: "video" }))?.over === "refuse");
   await page.waitForTimeout(process.env.E2E_APP === "worker" ? 15_500 : 0);
   await send(page, film("Bigger", 8, { size: "2560x1440" }));
@@ -118,10 +118,11 @@ test("the super admin decides about size, picture and versions; what is refused 
   await Promise.all([boss.context().close(), page.context().close()]);
 });
 
-test("the super admin stops new courses and new uploads; what has begun is finished, and its course cannot be deleted meanwhile", async () => {
+test("the super admin stops new courses and new uploads; what has begun is finished, and its course cannot be deleted meanwhile", async (t) => {
   const boss = await enter("super");
   const allow = async (on) => {
     await boss.goto(`${at.base}/admin/settings`);
+    await boss.locator("#adding [name=coursesOpen]").waitFor(); // the page arrives in parts, and "force" does not wait for them to be shown
     for (const name of ["coursesOpen", "uploadsOpen"]) await boss.locator(`#adding [name=${name}]`).setChecked(on, { force: true });
     await boss.locator("form:has(#adding) > button[type=submit], form:has(#adding) button.btn-block").last().click();
     assert.ok(await eventually(async () => { const row = await at.db.collection("settings").findOne({ key: "main" }); return row?.coursesOpen === on && row.uploadsOpen === on; }));
@@ -130,6 +131,7 @@ test("the super admin stops new courses and new uploads; what has begun is finis
   const page = await enter();
   // One is being made and one waits for its turn when it is switched off.
   let hold = true;
+  t.after(() => { hold = false; }); // a failure here must not keep the other tests waiting
   await page.context().route(/seg_\d+\.ts/, async (route) => { while (hold) await new Promise((r) => setTimeout(r, 100)); await route.continue().catch(() => {}); });
   await send(page, film("Begun", 30), film("Chosen", 8));
   assert.ok(await eventually(async () => (await uploads().countDocuments({ title: { $in: ["Begun", "Chosen"] }, state: "open" })) === 2), "the server knows of both at once");
