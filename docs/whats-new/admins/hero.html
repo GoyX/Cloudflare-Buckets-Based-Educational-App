@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-mode="ward">
+<head>
+<meta charset="utf-8">
+<title>ما الجديد: للمشرفين</title>
+<!-- The app's own stylesheets, so every colour, font, radius and component is the real one. Served by render.mjs. -->
+<link rel="stylesheet" href="/css/fonts.css"><link rel="stylesheet" href="/css/ohs.css"><link rel="stylesheet" href="/css/app.css">
+<style>
+  /* Only sizes and places here; colours come from the app's tokens. The window shows 640px at about 65%, so all is large. */
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+  html { font-size: 20px; }
+  body { margin: 0; width: 640px; height: 400px; min-height: 0; padding: 0; overflow: hidden; background: var(--bg); }
+  #film { position: relative; width: 640px; height: 400px; overflow: hidden; background: var(--bg); color: var(--ink); font: 400 1rem/1.4 var(--f-body); }
+  /* The window's buttons lie over the two left corners (about 84px each): nothing that matters goes there. */
+  .scene, #bento { position: absolute; inset: 0; opacity: 0; }
+  .top { position: absolute; top: 18px; right: 28px; left: 96px; display: flex; align-items: center; gap: 14px; }
+  .top b { font: 700 32px/1.4 var(--f-display); white-space: nowrap; }
+  .top .tile-icon { width: 56px; height: 56px; }
+  .top .i, .cell .i { width: 30px; height: 30px; }
+  .stage { position: absolute; left: 28px; right: 28px; top: 90px; height: 226px; display: flex; gap: 16px; }
+  .card { position: relative; box-sizing: border-box; padding: 16px; border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-1); display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .fill { flex: 1; }
+  .row { display: flex; align-items: center; gap: 12px; }
+  .mid { justify-content: center; }
+  .end { margin-inline-start: auto; }
+  .bar { display: block; height: 10px; border-radius: 99px; background: var(--sunken); }
+  .strong { font: 600 21px/1.4 var(--f-display); white-space: nowrap; }
+  .seg { flex-wrap: nowrap; gap: 8px; }
+  .seg a { min-height: 42px; padding: 0 12px; gap: 6px; font-size: 18px; }
+  .btn { min-height: 44px; font-size: 19px; }
+  .badge { min-height: 34px; padding: 0 14px; font-size: 18px; }
+  .meter { height: 12px; }
+  .status { margin: 0; padding: 10px 14px; align-items: center; }
+  .status .i { margin: 0; }
+  .face { display: grid; place-items: center; flex: none; width: 46px; height: 46px; border-radius: 50%; background: var(--brand-tint); color: var(--brand-text); font: 600 20px/1 var(--f-display); }
+  .abs { position: absolute; }
+  .doc-icon { width: 46px; height: 46px; margin: 0; align-self: center; }
+  img { border-radius: 50%; }
+  #line { position: absolute; left: 100px; right: 32px; top: 350px; }
+  #line .stitch { height: 14px; }
+  #line .stitch > span::after { width: 14px; height: 14px; }
+  .cell { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-1); }
+  .cell .tile-icon { width: 46px; height: 46px; }
+  .cell b { font: 600 18px/1.4 var(--f-body); white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="film"></div>
+<script>
+const film = document.getElementById("film");
+// The dark theme's own tokens for the player, which is always dark in the app.
+for (const sheet of document.styleSheets) for (const rule of sheet.cssRules) if (rule.selectorText?.includes('body[data-mode="theatre"]') && rule.style.getPropertyValue("--bg")) { document.styleSheets[3].insertRule(`.theatre { ${rule.style.cssText} }`, 0); break; }
+
+const i = (name, size = "") => `<svg class="i ${size}" aria-hidden="true"><use href="/icons.svg#i-${name}"/></svg>`;
+const bar = (w, style = "") => `<span class="bar" style="width:${w}px;${style}"></span>`;
+const clamp = (x) => Math.min(1, Math.max(0, x));
+const out = (x) => 1 - (1 - clamp(x)) ** 3;
+const both = (x) => { x = clamp(x); return x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2; };
+/** 0 before `a`, 1 after `b`, eased between. */
+const go = (t, a, b) => both((t - a) / (b - a));
+const come = (t, a, d = 0.35) => out((t - a) / d);
+const pop = (el, p, y = 14) => { el.style.opacity = p; el.style.transform = `translateY(${(1 - p) * y}px)`; };
+/** One thing gives way to another in the same place. */
+const swap = (a, b, p) => { a.style.opacity = 1 - clamp(p * 2); b.style.opacity = clamp(p * 2 - 1); };
+const press = (el, t, at) => { el.style.transform = `scale(${1 - 0.07 * Math.sin(Math.PI * clamp((t - at) / 0.3))})`; };
+
+// A picture that looks like a QR code and says nothing.
+const qr = () => {
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const n = 21, eye = (x, y) => [[0, 0], [n - 7, 0], [0, n - 7]].find(([a, b]) => x >= a - 1 && x <= a + 7 && y >= b - 1 && y <= b + 7);
+  let d = "";
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const e = eye(x, y); let on = rnd() < 0.48;
+    if (e) { const r = Math.max(Math.abs(x - e[0] - 3), Math.abs(y - e[1] - 3)); on = r === 3 || r <= 1; }
+    if (on) d += `M${x} ${y}h1v1h-1z`;
+  }
+  return `<svg viewBox="0 0 ${n} ${n}" width="147" height="147" shape-rendering="crispEdges" style="fill:var(--ink)"><path d="${d}"/></svg>`;
+};
+
+const scenes = [
+  { icon: "info", title: "الحالة والإعلانات", html: `
+      <div class="card" style="width:304px;gap:14px">
+        <div class="seg"><a>${i("info", "i-sm")}إعلان</a><a>${i("alert", "i-sm")}تنبيه</a><a>${i("wrench", "i-sm")}صيانة</a></div>
+        <div style="flex:1;border-radius:var(--r-md);box-shadow:inset 0 0 0 1px var(--field);padding:14px;display:grid;gap:10px;align-content:start">${bar(0)}${bar(0)}</div>
+        <div class="row"><input type="checkbox" class="switch" checked>${i("bell")}<span class="btn end">${i("check")}نشر</span></div>
+      </div>
+      <div class="card fill" style="overflow:hidden;background:var(--bg)"><div class="abs" data-home style="right:16px;top:18px;display:grid;gap:14px">${bar(130)}${bar(200)}${bar(170)}</div>
+        <div class="status status-maintenance">${i("wrench", "i-lg")}<strong class="strong">صيانة</strong><span class="end">${i("bell")}</span></div>
+        <div data-news class="card" style="padding:0;gap:0;overflow:hidden;flex:1;box-shadow:var(--shadow-2)">
+          <div style="flex:1;display:grid;place-items:center;background:var(--brand-tint);color:var(--brand-text)">${i("play-circle", "i-xl")}</div>
+          <div class="row" style="padding:10px 14px"><b class="strong">ما الجديد</b><span class="btn end" style="min-height:32px;font-size:16px;padding:0 12px">متابعة</span></div>
+        </div>
+      </div>`,
+    draw(t, q, all) {
+      const picked = t < 0.6 ? 0 : 2;
+      all("a").forEach((a, n) => (n === picked ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
+      const [a, b] = all(".bar"); a.style.width = `${go(t, 0.5, 0.85) * 236}px`; b.style.width = `${go(t, 0.75, 1) * 150}px`;
+      press(q(".btn"), t, 1);
+      q("[data-home]").style.opacity = 1 - clamp((t - 1.1) / 0.2); pop(q(".status"), come(t, 1.15), -30); pop(q("[data-news]"), come(t, 1.45), 40);
+    } },
+  { icon: "mail-open", title: "رسائل جماعية", html: `
+      <div class="card" style="width:226px"><b class="strong">دورة جديدة</b>${bar(190)}${bar(150)}${bar(172)}<span class="btn" style="margin-top:auto">${i("send")}إرسال</span></div>
+      <div class="card fill" style="gap:14px"><div class="row" style="gap:10px">${["س", "ع", "م", "ن", "ر"].map((x) => `<span class="face" data-to style="position:relative">${x}<span data-ok class="abs" style="left:-9px;bottom:-11px;display:grid;place-items:center;width:23px;height:23px;border-radius:50%;background:var(--ok-tint);color:var(--ok-text)">${i("check", "i-sm")}</span></span>`).join("")}</div>
+        <div class="row" style="margin-top:auto"><b class="num" style="font:700 38px/1.2 var(--f-display)">0</b><span style="color:var(--ink-2);font-size:20px">وصلت</span><span class="badge badge-ok end">اكتملت</span></div>
+        <span class="meter"><span></span></span></div>
+      ${[0, 1, 2, 3, 4].map(() => `<span data-fly class="abs" style="left:0;top:0;color:var(--brand)">${i("mail", "i-lg")}</span>`).join("")}`,
+    draw(t, q, all) {
+      press(q(".btn"), t, 0.4);
+      all("[data-fly]").forEach((el, n) => {
+        const at = 0.55 + n * 0.13, p = both((t - at) / 0.5);
+        const from = [450, 180], to = [288 - n * 56, 26];
+        const x = from[0] + (to[0] - from[0]) * p, y = from[1] + (to[1] - from[1]) * p - Math.sin(Math.PI * p) * 34;
+        el.style.transform = `translate(${x}px,${y}px)`; el.style.opacity = p > 0 && p < 1 ? Math.min(1, p * 8, (1 - p) * 6) : 0;
+        const ok = all("[data-ok]")[n]; const done = come(t, at + 0.45, 0.25); ok.style.opacity = done; ok.style.transform = `scale(${0.5 + done / 2})`;
+      });
+      const p = go(t, 0.7, 1.55); q(".meter > span").style.width = `${p * 100}%`; q(".num").textContent = Math.round(p * 240);
+      pop(q(".badge"), come(t, 1.5, 0.25), 0);
+    } },
+  { icon: "chat", title: "محادثة المشرفين", html: `
+      <div class="card fill" style="padding:0;gap:0;overflow:hidden;background:var(--bg)">
+        <div class="row" style="padding:9px 16px;background:var(--surface);border-bottom:1px solid var(--line)"><span class="face" style="position:relative">م<span class="abs" style="left:0;bottom:0;width:13px;height:13px;border:2px solid var(--surface);border-radius:50%;background:var(--ok-text)"></span></span><b class="strong">مشرف</b><span style="font-size:18px;color:var(--brand-text)">متصل الآن</span></div>
+        <div style="position:relative;flex:1">
+          <div class="abs" data-a style="left:16px;top:14px;padding:9px 16px;border-radius:var(--r-lg);border-end-end-radius:4px;background:var(--brand-tint);font-size:21px" ><span class="row" style="gap:10px">هل اكتمل الفصل؟<span data-tick style="display:flex">${i("checks")}</span></span></div>
+          <div class="abs row" data-dots style="right:16px;top:86px;height:46px;gap:7px;padding:0 18px;border-radius:var(--r-lg);background:var(--surface);box-shadow:var(--shadow-1)">${[0, 1, 2].map(() => `<span style="width:10px;height:10px;border-radius:50%;background:var(--ink-3)"></span>`).join("")}</div>
+          <div class="abs" data-b style="right:16px;top:84px;padding:9px 16px;border-radius:var(--r-lg);border-end-start-radius:4px;background:var(--surface);box-shadow:var(--shadow-1);font-size:21px">نعم، رُفع كله</div>
+        </div>
+      </div>`,
+    draw(t, q, all) {
+      pop(q("[data-a]"), come(t, 0.3), 18); q("[data-tick]").style.color = t > 0.75 ? "var(--brand-text)" : "var(--ink-3)";
+      q("[data-dots]").style.opacity = come(t, 0.8, 0.2) * (1 - clamp((t - 1.3) / 0.12));
+      [...q("[data-dots]").children].forEach((el, n) => (el.style.transform = `translateY(${-5 * Math.max(0, Math.sin((t - 0.8) * 11 - n * 0.9))}px)`));
+      pop(q("[data-b]"), come(t, 1.38), 14);
+    } },
+  { icon: "globe", title: "فحص الاتصال", html: `
+      <div class="abs" data-hub style="right:20px;top:56px;display:grid;justify-items:center;gap:8px"><span class="tile-icon" style="width:88px;height:88px;border-radius:var(--r-lg);background:var(--brand);color:var(--brand-ink)">${i("refresh", "i-xl")}</span></div>
+      ${[["التخزين", "video", 24, 2], ["قاعدة البيانات", "list", 126, 1]].map(([name, icon, y]) => `
+        <span class="abs stitch" data-way style="right:122px;width:96px;top:${y + 36}px;height:10px"><span></span></span>
+        <div class="card abs" data-box style="left:0;width:356px;top:${y}px;height:84px;padding:0 16px;flex-direction:row;align-items:center;gap:12px"><span class="tile-icon" style="width:46px;height:46px">${i(icon)}</span><span><b class="strong" style="display:block;line-height:1.3">${name}</b><span style="font-size:17px;color:var(--ink-2)"><span class="num" data-ms></span> مللي ثانية</span></span><span class="badge badge-ok end">${i("check", "i-sm")}سليم</span></div>`).join("")}`,
+    draw(t, q, all) {
+      q("[data-hub] svg").style.transform = `rotate(${go(t, 0.3, 1.5) * 360}deg)`;
+      all("[data-way]").forEach((el, n) => { const a = 0.4 + n * 0.3; el.firstElementChild.style.width = `${go(t, a, a + 0.5) * 100}%`; el.firstElementChild.style.opacity = t > a ? 1 : 0;
+        const p = go(t, a + 0.35, a + 0.75); all("[data-ms]")[n].textContent = Math.round(p * [42, 18][n]);
+        pop(all(".badge")[n], come(t, a + 0.7, 0.3), 0); });
+    } },
+  { icon: "key", title: "التحقق بخطوتين", html: `
+      <div class="card" style="width:200px;align-items:center;justify-content:center;gap:0;overflow:hidden">${qr()}<span class="abs" data-scan style="left:22px;right:22px;height:4px;border-radius:9px;background:var(--brand)"></span></div>
+      <div class="card fill" style="gap:12px;justify-content:center"><div class="row" dir="ltr"><span class="tile-icon" style="width:46px;height:46px">${i("shield")}</span><b class="strong" style="font-size:21px">Google Authenticator</b></div>
+        <div dir="ltr" class="num" data-code style="display:flex;justify-content:center;gap:9px;height:58px;align-items:center;border-radius:var(--r-md);font:600 34px/1 var(--f-display)">${"284617".split("").map((x) => `<span>${x}</span>`).join("")}</div>
+        <div style="position:relative;height:44px"><span class="btn abs" style="inset:0">تفعيل</span><span class="badge badge-ok abs" style="inset:0;justify-content:center;font-size:20px">${i("check-circle")}مفعّل</span></div></div>`,
+    draw(t, q, all) {
+      const s = q("[data-scan]"); s.style.top = `${38 + 146 * (0.5 - 0.5 * Math.cos(Math.PI * 2 * clamp((t - 0.2) / 0.7)))}px`; s.style.opacity = Math.min(1, clamp((t - 0.2) * 8), clamp((0.95 - t) * 8));
+      q("[data-code]").style.boxShadow = `inset 0 0 0 ${t > 0.8 ? 2 : 1}px var(${t > 0.8 ? "--focus" : "--field"})`;
+      all("[data-code] > span").forEach((el, n) => (el.style.opacity = come(t, 0.85 + n * 0.08, 0.1)));
+      press(q(".btn"), t, 1.4); swap(q(".btn"), q(".badge"), clamp((t - 1.55) / 0.25));
+    } },
+  { icon: "paperclip", title: "ملفات الدورات", html: `
+      <div class="card fill" style="padding:0;gap:0;overflow:hidden">${[["pdf", "file-pdf", "ملخص الفصل", "PDF"], ["word", "file-word", "تمارين المحاضرة", "Word"], ["sheet", "file-sheet", "حلول التمارين", "Excel"]].map(([kind, icon, name, type], n) => `
+        <div data-file class="row" style="flex:1;padding:0 18px;${n ? "border-top:1px solid var(--line)" : ""}"><span class="doc-icon" data-kind="${kind}">${i(icon, "i-lg")}</span><b class="strong" style="font-family:var(--f-body)">${name}</b><span style="font-size:17px;color:var(--ink-3)">${type}</span>
+          <span class="end" style="position:relative;width:118px;height:44px">${n < 2 ? `<span class="btn btn-quiet abs" style="inset:0;padding:0">${i("download")}تنزيل</span>` : `<span class="badge abs" style="inset:4px 0;justify-content:center">${i("lock", "i-sm")}مقفل</span>`}${n ? "" : `<span class="badge badge-ok abs" style="inset:0;justify-content:center">${i("check")}</span>`}</span></div>`).join("")}
+        <span class="abs" data-dl style="right:0;top:0;height:5px;background:var(--brand)"></span></div>`,
+    draw(t, q, all) {
+      all("[data-file]").forEach((el, n) => pop(el, come(t, 0.15 + n * 0.17), 18));
+      press(q(".btn"), t, 0.9);
+      const d = q("[data-dl]"); d.style.top = "70px"; d.style.width = `${go(t, 1, 1.55) * 100}%`; d.style.opacity = 1 - clamp((t - 1.55) / 0.2);
+      swap(q(".btn"), q(".badge-ok"), clamp((t - 1.5) / 0.25));
+    } },
+  { icon: "upload", title: "رفع من المتصفح", html: `
+      <div class="card fill" style="padding:0;gap:0;overflow:hidden">
+        <div class="row" dir="ltr" style="height:40px;padding:0 16px;gap:8px;background:var(--surface-2)">${[0, 1, 2].map(() => `<span style="width:11px;height:11px;border-radius:50%;background:var(--ink-3)"></span>`).join("")}<span style="flex:1;height:22px;margin-left:10px;border-radius:99px;background:var(--surface)"></span></div>
+        <div style="flex:1;position:relative;padding:20px;display:flex;flex-direction:column;justify-content:center;gap:20px">
+          <div class="row"><span class="tile-icon" data-video>${i("video", "i-lg")}</span><span><b class="strong" style="display:block">المحاضرة 1</b><span dir="ltr" style="display:block;text-align:right;font-size:17px;color:var(--ink-3)">MP4</span></span>
+            <span class="end" style="position:relative;width:210px;height:44px"><span class="badge badge-brand abs" data-s style="left:0;top:0;height:42px">${i("sliders", "i-sm")}الترميز <span class="num" dir="ltr"></span></span><span class="badge badge-brand abs" data-s style="left:0;top:0;height:42px">${i("upload", "i-sm")}الرفع <span class="num" dir="ltr"></span></span><span class="badge badge-ok abs" data-s style="left:0;top:0;height:42px">${i("check-circle", "i-sm")}نُشرت</span></span></div>
+          <span class="meter" style="height:16px"><span></span></span>
+        </div></div>`,
+    draw(t, q, all) {
+      const v = q("[data-video]"), p = come(t, 0.15, 0.4); v.style.opacity = p; v.style.transform = `translateY(${(1 - p) * -44}px)`;
+      const e = go(t, 0.4, 1), u = go(t, 1, 1.6), [a, b, c] = all("[data-s]");
+      a.style.opacity = t < 1 ? 1 : 0; b.style.opacity = t >= 1 && t < 1.62 ? 1 : 0; c.style.opacity = come(t, 1.62, 0.2); c.style.transform = `scale(${0.9 + 0.1 * come(t, 1.62, 0.2)})`;
+      a.querySelector(".num").textContent = `${Math.round(e * 100)}%`; b.querySelector(".num").textContent = `${Math.round(u * 100)}%`;
+      const m = q(".meter > span"); m.style.width = `${(e * 0.5 + u * 0.5) * 100}%`;
+    } },
+  { icon: "chart", title: "تحليلات كاملة", html: `
+      <div style="width:176px;display:grid;gap:14px">${["طلاب نشطون", "مشاهدات"].map((x) => `<div class="card" data-stat style="justify-content:center;gap:0;padding:0 18px"><span style="font-size:18px;color:var(--ink-2)">${x}</span><b class="num" style="font:700 38px/1.25 var(--f-display);text-align:right">0</b></div>`).join("")}</div>
+      <div class="card fill"><svg viewBox="0 0 360 194" width="360" height="194" style="overflow:hidden"><g style="stroke:var(--line);stroke-width:1.5">${[20, 70, 120, 170].map((y) => `<path d="M0 ${y}H360"/>`).join("")}</g><g transform="matrix(-1 0 0 1 360 0)"><clipPath id="grow"><rect x="0" y="0" height="194" width="0"/></clipPath><g clip-path="url(#grow)"><path d="M0 150C40 140 60 104 100 112S160 142 200 96S270 72 300 58S345 34 360 30V170H0Z" style="fill:var(--brand-tint)"/><path d="M0 150C40 140 60 104 100 112S160 142 200 96S270 72 300 58S345 34 360 30" style="fill:none;stroke:var(--brand);stroke-width:4"/></g></g></svg></div>`,
+    draw(t, q, all) {
+      all("[data-stat] .num").forEach((el, n) => (el.textContent = Math.round(go(t, 0.25, 1.4) * [86, 540][n])));
+      q("#grow rect").setAttribute("width", go(t, 0.25, 1.5) * 360);
+    } },
+  { icon: "sliders", title: "المزايا والمظهر", html: `
+      <div class="card" style="width:318px;padding:0 18px;gap:0">${["شاشة البداية", "شرائح الرئيسية", "أغلفة الدورات"].map((x, n) => `<div class="row" style="flex:1;${n ? "border-top:1px solid var(--line)" : ""}"><b class="strong" style="font-family:var(--f-body)">${x}</b><input type="checkbox" class="switch end"></div>`).join("")}</div>
+      <div class="card fill" style="padding:0;gap:0;overflow:hidden;background:var(--bg)">
+        <div class="row" style="height:44px;padding:0 14px;gap:10px;background:var(--surface);border-bottom:1px solid var(--line)"><img src="/icons/192.png" width="28" height="28" alt="">${bar(92)}</div>
+        <div style="padding:12px 14px;display:flex;flex-direction:column;gap:12px;flex:1">
+          <div style="flex:1;position:relative;border-radius:var(--r-md);background:var(--surface-2);overflow:hidden"><div class="abs" data-slide style="inset:0;background:var(--brand);color:var(--brand-ink);display:grid;place-items:center">${i("play-circle", "i-lg")}<span class="abs row" style="bottom:7px;gap:6px">${[18, 6, 6].map((w, n) => `<i style="width:${w}px;height:6px;border-radius:9px;background:currentColor;opacity:${n ? 0.6 : 1}"></i>`).join("")}</span></div></div>
+          <div class="row" style="height:62px;padding:0 8px;border-radius:var(--r-md);background:var(--surface);box-shadow:var(--shadow-1)"><span style="position:relative;width:66px;height:46px;border-radius:var(--r-sm);background:var(--surface-2);overflow:hidden"><span class="abs" data-cover style="inset:0;display:grid;place-items:center;background:var(--brand-tint);color:var(--brand-text)">${i("book", "i-lg")}</span></span><span style="display:grid;gap:9px">${bar(104)}${bar(70)}</span></div></div>
+        <div class="abs" data-splash style="inset:0;display:grid;place-items:center;background:var(--bg)"><img src="/icons/192.png" width="92" height="92" alt=""></div>
+      </div>`,
+    draw(t, q, all) {
+      all(".switch").forEach((el, n) => (el.checked = t > [0.4, 1.1, 1.5][n]));
+      const splash = q("[data-splash]"), on = come(t, 0.42, 0.25); splash.style.opacity = on * (1 - clamp((t - 0.88) / 0.2)); splash.firstElementChild.style.transform = `scale(${0.8 + 0.2 * on})`;
+      q("[data-slide]").style.transform = `translateX(${(come(t, 1.14) - 1) * 100}%)`;
+      const cover = q("[data-cover]"), p = come(t, 1.54, 0.3); cover.style.opacity = p; cover.style.transform = `scale(${0.7 + 0.3 * p})`;
+    } },
+  { icon: "shield", title: "حماية الفيديو", html: `
+      <div class="card fill" style="padding:0"><div class="theatre abs" style="inset:0;overflow:hidden;border-radius:var(--r-lg);background:var(--surface);box-shadow:var(--shadow-1);color:var(--ink)">
+        <div class="abs" style="right:40px;top:44px;display:grid;gap:14px">${bar(210, "height:18px;background:var(--ink-3)")}${[160, 184, 128].map((w) => bar(w, "background:var(--surface-2)")).join("")}</div>
+        <svg class="abs" style="left:52px;top:34px" width="190" height="130" viewBox="0 0 190 130"><g style="fill:var(--brand-tint)"><rect x="10" y="70" width="34" height="52" rx="6"/><rect x="58" y="44" width="34" height="78" rx="6"/><rect x="106" y="58" width="34" height="64" rx="6"/></g><rect x="154" y="16" width="34" height="106" rx="6" style="fill:var(--brand)"/></svg>
+        <div class="abs row" style="left:20px;right:20px;bottom:14px" dir="ltr">${i("pause")}<span class="meter" style="flex:1;height:7px;background:var(--surface-2)"><span></span></span></div>
+        <b class="abs num" data-mark dir="ltr" style="left:0;top:0;font:600 30px/1 var(--f-body)">104217</b>
+      </div></div>`,
+    draw(t, q) {
+      // The lights go down and come up again: a dark picture at once would be a flash.
+      q(".theatre").style.opacity = Math.min(1, clamp((t + 0.03) / 0.5), clamp((EACH - 0.05 - t) / 0.45));
+      q(".meter > span").style.width = `${30 + t * 6}%`;
+      // As "auto" does it: the mark changes its place, fading out and in.
+      const spots = [[70, 34], [400, 132], [250, 84]], n = Math.min(2, Math.floor(t / 0.75)), p = t - n * 0.75, m = q("[data-mark]");
+      m.style.transform = `translate(${spots[n][0]}px,${spots[n][1]}px)`; m.style.opacity = 0.8 * Math.min(1, clamp(p / 0.2), n < 2 ? clamp((0.75 - p) / 0.15) : 1);
+    } },
+  { icon: "users", title: "إدارة الحسابات", html: `
+      <div class="card fill" style="padding:0;gap:0;overflow:hidden">
+        <div class="row" style="flex:1.1;padding:0 18px"><span class="face">س</span><b class="strong">سارة أحمد</b><span class="end" style="position:relative;width:196px;height:36px"><span class="badge badge-warn abs" style="left:0">بريد غير موثّق</span><span class="badge badge-ok abs" style="left:0">${i("check", "i-sm")}بريد موثّق</span></span></div>
+        <div class="row" style="flex:1;padding:0 18px;border-top:1px solid var(--line)"><span style="color:var(--ink-3)">${i("key")}</span><span style="font-size:20px">رابط كلمة مرور</span><span class="end" style="position:relative;width:112px;height:44px"><span class="btn btn-quiet abs" style="inset:0;padding:0">${i("copy")}نسخ</span><span class="badge badge-ok abs" data-copied style="inset:0;justify-content:center">${i("check")}نُسخ</span></span></div>
+        <div class="row" style="flex:1;padding:0 18px;border-top:1px solid var(--line)"><span style="color:var(--ink-3)">${i("globe")}</span><span data-dev style="font-size:20px">جهاز آخر</span><span class="end" style="position:relative;width:112px;height:44px"><span class="btn btn-danger abs" style="inset:0;padding:0">إنهاء</span><span class="badge abs" data-ended style="inset:0;justify-content:center">انتهت</span></span></div>
+      </div>`,
+    draw(t, q) {
+      swap(q(".badge-warn"), q(".badge-ok"), clamp((t - 0.5) / 0.25));
+      press(q(".btn-quiet"), t, 0.8); swap(q(".btn-quiet"), q("[data-copied]"), clamp((t - 0.98) / 0.25));
+      press(q(".btn-danger"), t, 1.25); swap(q(".btn-danger"), q("[data-ended]"), clamp((t - 1.43) / 0.25)); q("[data-dev]").style.opacity = 1 - 0.45 * go(t, 1.43, 1.7);
+    } },
+];
+
+/* ---------- the film: everything new, each thing by itself, everything again ---------- */
+const HELD = 0.7, EACH = 2.2, FIRST = HELD + 0.3, LAST = FIRST + EACH * scenes.length;
+const SECONDS = LAST + 2.8;
+window.film = { seconds: SECONDS };
+
+for (const s of scenes) {
+  s.el = document.createElement("section"); s.el.className = "scene";
+  s.el.innerHTML = `<div class="top"><span class="tile-icon">${i(s.icon)}</span><b>${s.title}</b></div><div class="stage">${s.html}</div>`;
+  film.append(s.el);
+}
+film.insertAdjacentHTML("beforeend", `<div id="line"><div class="stitch"><span></span></div></div>`);
+const bento = document.createElement("section"); bento.id = "bento";
+const cells = scenes.map((s, n) => {
+  // Four, four, and three beside the window's button at the bottom left.
+  const row = Math.floor(n / 4), col = n % 4, w = row < 2 ? 139 : 163, right = 24 + col * (w + 12);
+  return `<div class="cell" style="right:${right}px;top:${88 + row * 101}px;width:${w}px;height:91px"><span class="tile-icon">${i(s.icon)}</span><b>${s.title}</b></div>`;
+});
+bento.innerHTML = `<div class="top" style="right:24px"><img src="/icons/192.png" width="54" height="54" alt=""><b>ما الجديد</b><span class="badge badge-brand">للمشرفين</span></div>${cells.join("")}`;
+film.append(bento);
+const cellEls = [...bento.querySelectorAll(".cell")], head = bento.querySelector(".top");
+
+window.draw = (time) => {
+  const t = (((time % SECONDS) + SECONDS) % SECONDS) + 1e-6; // 7.6 is stored as a little less: a scene must not get one frame too many
+  const leaving = t < LAST;
+  bento.style.opacity = t < FIRST + 0.15 || t >= LAST ? 1 : 0;
+  [head, ...cellEls].forEach((el, n) => {
+    const p = leaving ? 1 - both((t - HELD - n * 0.012) / 0.26) : come(t, LAST - 0.14 + n * 0.075, 0.4);
+    el.style.opacity = p; el.style.transform = p === 1 ? "" : leaving ? `translateX(${(1 - p) * 26}px)` : `translateY(${(1 - p) * 20}px) scale(${0.94 + 0.06 * p})`;
+  });
+  scenes.forEach((s, n) => {
+    const own = t - FIRST - n * EACH, on = own >= 0 && own < EACH;
+    s.el.style.display = on ? "" : "none";
+    if (!on) return;
+    // Arabic reads to the left, so what is next comes from there.
+    // The first frame is already half there: an empty one between two scenes would be seen as a blink.
+    const inn = out((own + 0.07) / 0.36), gone = clamp((own - EACH + 0.17) / 0.17) ** 2;
+    s.el.style.opacity = Math.min(inn, 1 - gone); s.el.style.transform = `translateX(${(inn - 1) * 34 + gone * 22}px)`;
+    s.draw(own, (x) => s.el.querySelector(`.stage ${x}`), (x) => [...s.el.querySelectorAll(x.split(",").map((y) => `.stage ${y}`).join(","))]);
+  });
+  const line = document.getElementById("line"), step = clamp((t - FIRST) / (LAST - FIRST)) * scenes.length, whole = Math.floor(step);
+  line.style.opacity = Math.min(clamp((t - FIRST + 0.1) / 0.3), 1 - clamp((t - LAST) / 0.25));
+  line.querySelector("span").style.width = `${Math.max(0.3, (Math.min(scenes.length, whole + both((step - whole) * EACH / 0.6))) / scenes.length * 100)}%`;
+};
+draw(0);
+</script>
+</body>
+</html>
