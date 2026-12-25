@@ -50,7 +50,7 @@ test("without a connection it stands before the offline page, with its pictures"
 
 test("a super admin changes its words, place, picture and screens; nonsense is refused", async () => {
   const boss = await open("super");
-  await boss.goto(`${at.base}/admin/settings`);
+  await boss.goto(`${at.base}/admin/settings#splash-screen`);
   await boss.waitForLoadState("networkidle");
   const form = boss.locator("#splash-screen");
   // Written as text, whatever it is.

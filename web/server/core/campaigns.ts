@@ -198,10 +198,11 @@ export const mailNews = async (me: Me, news: { id: string; group: Group }, desig
   soon(500);
 };
 /** What has not left yet stays here. */
-export const stopNewsMails = async (groups: readonly Group[]) => {
+export const stopNewsMails = async (id: string, groups: readonly Group[]) => {
+  if (!groups.length) return;
   const all = await table();
   const now = new Date();
-  for (const { _id } of await all.find({ "news.group": { $in: [...groups] }, status: { $in: ["preparing", "sending", "paused"] } }, { projection: { _id: 1 } }).toArray()) {
+  for (const { _id } of await all.find({ "news.id": id, "news.group": { $in: [...groups] }, status: { $in: ["preparing", "sending", "paused"] } }, { projection: { _id: 1 } }).toArray()) {
     await all.updateOne({ _id }, { $set: { status: "stopped", why: "hand", detail: "", finishedAt: now } });
     await (await c("mails")).updateMany({ campaignId: _id, status: "queued" }, { $set: { status: "skipped" } });
   }

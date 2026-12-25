@@ -3,6 +3,7 @@ import { Name } from "@/ui/name";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Text } from "@/text";
 import { bytes, fill } from "@/text/fill";
+import { Go } from "./go";
 import { Icon, type IconName } from "./icon";
 import * as d from "./downloads";
 
@@ -48,7 +49,7 @@ function Row({ x, t }: { x: d.Download; t: Text["downloads"] }) {
           {x.state === "paused" && <Act label={t.resume} icon="play" run={() => d.retry(x.id)} />}
           {(x.state === "interrupted" || x.state === "unavailable" || (x.state === "failed" && x.canRetry)) && <Act label={t.retry} run={() => d.retry(x.id)} />}
           {done && x.canSave && <Act label={t.saveFile} run={() => void d.save(x.id)} />}
-          {x.state === "expired" && <a className="dl-act is-text" href="/login">{t.login}</a>}
+          {x.state === "expired" && <Go className="dl-act is-text" href="/login">{t.login}</Go>}
           {waiting || measuring || x.state === "interrupted" || x.state === "unavailable" ? <Act label={t.cancel} icon="x" run={() => d.cancel(x.id)} /> : <Act label={t.hide} icon="x" run={() => d.remove(x.id)} />}
         </div>
       </div>

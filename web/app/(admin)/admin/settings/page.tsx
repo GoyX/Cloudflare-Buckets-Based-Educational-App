@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import { FEATURES } from "@/server/core/features";
 import { get, words } from "@/server/page";
 import { adminText } from "@/text/admin";
+import { fill } from "@/text/fill";
 import { Ask, Press } from "@/ui/admin/act";
-import { Head, Panel } from "@/ui/admin/bits";
+import { Badge, Drawer, Group, Head } from "@/ui/admin/bits";
 import { IconForm } from "@/ui/admin/icon-form";
 import { MarkForm } from "@/ui/admin/mark-form";
+import { OpenAt } from "@/ui/admin/open-at";
 import { SplashForm } from "@/ui/admin/splash-form";
 import { VideoForm } from "@/ui/admin/video-form";
 import { changeFeatures, changeMark, changePrivacy, changeSettings, changeVideo } from "../../actions";
@@ -20,43 +22,63 @@ export default async function Page() {
   return (
     <main id="main" className="wrap">
       <Head title={t.title} up={[{ href: "/dashboard", label: all.back }]} />
-      <div style={{ maxWidth: "34rem" }}>
-        <div style={{ marginBottom: "1.75rem" }}>
-          <Panel id="features" title={t.features}>
+      <div className="stack settings groups">
+        <OpenAt />
+        <Group id="g-app" title={t.groups.app}>
+          <Drawer id="features" icon="sliders" title={t.features} hint={t.hints.features} beside={<Badge>{fill(t.onCount, { n: FEATURES.filter((name) => values[name]).length, total: FEATURES.length })}</Badge>}>
             <p className="muted small">{t.featuresAbout}</p>
             <Ask action={changeFeatures}>
               {FEATURES.map((name) => <div key={name} className="stack" style={{ gap: "0.375rem" }}><label className="check"><input type="checkbox" name={name} className="switch" defaultChecked={values[name]} aria-describedby={`${name}-hint`} />{t.switches[name].name}</label><p className="muted small" id={`${name}-hint`}>{t.switches[name].hint}</p></div>)}
               <Press>{t.featuresSave}</Press>
             </Ask>
-          </Panel>
-        </div>
-        <Ask action={changeSettings}>
-          <Panel id="access" title={t.access}>
+          
+          </Drawer>
+          <Drawer id="access" icon="user" title={t.access} hint={t.hints.access}>
+              <Ask action={changeSettings} hidden={{ part: "access" }}>
             <label className="check"><input type="checkbox" name="signupsOpen" className="switch" defaultChecked={values.signupsOpen} />{t.signups}</label>
             <label className="check"><input type="checkbox" name="oneDeviceLimit" className="switch" defaultChecked={values.oneDeviceLimit} aria-describedby="one-device" />{t.oneDevice}</label>
             <p className="muted small" id="one-device">{t.oneDeviceHint}</p>
             <Whole name="loginMaxFailures" label={t.failures} />
             <Whole name="loginLockMinutes" label={t.minutes} />
-          </Panel>
-          <Panel id="support" title={t.support}><div className="field"><label htmlFor="supportTelegramUrl">{t.telegram}</label><input type="url" name="supportTelegramUrl" id="supportTelegramUrl" className="input" dir="ltr" required maxLength={200} defaultValue={values.supportTelegramUrl} aria-describedby="telegram-hint" /><span className="hint" id="telegram-hint">{t.telegramHint}</span></div></Panel>
-          <Panel id="files" title={t.files}>
+          
+                <Press>{t.save}</Press>
+              </Ask>
+          </Drawer>
+        </Group>
+        <Group id="g-content" title={t.groups.content}>
+          <Drawer id="new-videos" icon="video" title={t.video.title} hint={t.hints.video}><VideoForm action={changeVideo} rules={video} t={t.video} /></Drawer>
+          <Drawer id="video" icon="shield" title={t.mark.title} hint={t.hints.mark}><MarkForm action={changeMark} look={mark} t={t.mark} /></Drawer>
+          <Drawer id="files" icon="paperclip" title={t.files} hint={t.hints.files}>
+              <Ask action={changeSettings} hidden={{ part: "files" }}>
             <Whole name="maxUploadMb" label={t.maxMb} />
             <fieldset className="field plain"><legend className="label">{t.types}</legend><div className="cluster" style={{ columnGap: "1.25rem" }}>{fileTypes.map((type) => <label className="check" key={type}><input type="checkbox" name="fileTypes" value={type} defaultChecked={!values.disabledFileTypes.includes(type)} /><span dir="ltr">{type}</span></label>)}</div><span className="hint">{t.typesHint}</span></fieldset>
-          </Panel>
-          <Panel id="look" title={t.look}>
+          
+                <Press>{t.save}</Press>
+              </Ask>
+          </Drawer>
+        </Group>
+        <Group id="g-look" title={t.groups.look}>
+          <Drawer id="icon" icon="globe" title={t.icon.title} hint={t.hints.icon}><IconForm icon={icon} t={t.icon} /></Drawer>
+          <Drawer id="splash-screen" icon="play-circle" title={t.splash.title} hint={t.hints.splash}><SplashForm now={splash} icon={icon} t={t.splash} /></Drawer>
+          <Drawer id="look" icon="eye" title={t.look} hint={t.hints.look}>
+              <Ask action={changeSettings} hidden={{ part: "look" }}>
             <label className="check"><input type="checkbox" name="coversOn" className="switch" defaultChecked={values.coversOn} aria-describedby="covers-hint" />{t.covers}</label>
             <p className="muted small" id="covers-hint">{t.coversHint}</p>
             <div className="field"><label htmlFor="creditUrl">{t.creditUrl}</label><input type="url" name="creditUrl" id="creditUrl" className="input" dir="ltr" maxLength={200} defaultValue={values.creditUrl} placeholder="https://" aria-describedby="credit-hint" /><span className="hint" id="credit-hint">{t.creditHint}</span></div>
             <div className="field"><label htmlFor="creditText">{t.creditText}</label><input name="creditText" id="creditText" className="input" dir="auto" maxLength={60} defaultValue={values.creditText} /></div>
-          </Panel>
-          <Press className="btn btn-block">{t.save}</Press>
-        </Ask>
-        <div style={{ marginTop: "1.75rem" }}><Panel id="icon" title={t.icon.title}><IconForm icon={icon} t={t.icon} /></Panel></div>
-        <div style={{ marginTop: "1.75rem" }}><Panel id="splash-screen" title={t.splash.title}><SplashForm now={splash} icon={icon} t={t.splash} /></Panel></div>
-        <div style={{ marginTop: "1.75rem" }}><Panel id="new-videos" title={t.video.title}><VideoForm action={changeVideo} rules={video} t={t.video} /></Panel></div>
-        <div style={{ marginTop: "1.75rem" }}><Panel id="video" title={t.mark.title}><MarkForm action={changeMark} look={mark} t={t.mark} /></Panel></div>
-        <div style={{ marginTop: "1.75rem" }}>
-          <Panel id="privacy" title={t.privacy}>
+          
+                <Press>{t.save}</Press>
+              </Ask>
+          </Drawer>
+        </Group>
+        <Group id="g-words" title={t.groups.words}>
+          <Drawer id="support" icon="help" title={t.support} hint={t.hints.support}>
+              <Ask action={changeSettings} hidden={{ part: "support" }}>
+<div className="field"><label htmlFor="supportTelegramUrl">{t.telegram}</label><input type="url" name="supportTelegramUrl" id="supportTelegramUrl" className="input" dir="ltr" required maxLength={200} defaultValue={values.supportTelegramUrl} aria-describedby="telegram-hint" /><span className="hint" id="telegram-hint">{t.telegramHint}</span></div>
+                <Press>{t.save}</Press>
+              </Ask>
+          </Drawer>
+          <Drawer id="privacy" icon="lock" title={t.privacy} hint={t.hints.privacy}>
             <p className="muted small">{t.privacyAbout}</p>
             <Ask action={changePrivacy}>
               <div className="field"><label htmlFor="privacyAr">{t.privacyAr}</label><textarea name="privacyAr" id="privacyAr" className="textarea" dir="rtl" rows={10} maxLength={20000} defaultValue={privacy.ar} aria-describedby="privacy-marks" /></div>
@@ -64,8 +86,9 @@ export default async function Page() {
               <span className="hint" id="privacy-marks">{all.news.marks}</span>
               <Press>{t.privacySave}</Press>
             </Ask>
-          </Panel>
-        </div>
+          
+          </Drawer>
+        </Group>
       </div>
     </main>
   );

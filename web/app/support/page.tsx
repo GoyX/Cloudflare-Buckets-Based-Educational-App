@@ -23,7 +23,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         <section className="stack" id="video-help" aria-labelledby="video-help-title" style={{ gap: ".875rem" }}>
           <div><h2 className="section-title" id="video-help-title">{s.videoTitle}</h2><p className="muted">{s.videoLede}</p></div>
           <div className="chapters">{help.map((x, i) => <details className="chapter" key={i} open={i === 0}><summary><span>{x.title}<span className="chapter-sub">{x.hint}</span></span><Icon name="chevron-down" /></summary><div className="help-body"><ul>{x.steps.map((line) => <li key={line}>{line}</li>)}</ul></div></details>)}</div>
-          <p className="muted small">{s.stillBroken} <a className="link" href="/support?page=watch&issue=video-not-playing#report">{s.stillBrokenLink}</a></p>
+          <p className="muted small">{s.stillBroken} <Go className="link" href="/support?page=watch&issue=video-not-playing#report">{s.stillBrokenLink}</Go></p>
         </section>
         <section className="stack" id="subscribe" aria-labelledby="subscribe-title" style={{ gap: ".875rem" }}>
           <h2 className="section-title" id="subscribe-title">{s.subscribeTitle}</h2>

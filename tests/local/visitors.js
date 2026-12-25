@@ -44,8 +44,9 @@ const eventually = async (what, check) => { for (let n = 0; n < 60; n++) { if (a
 /** On Workers a second copy of the app may remember the old values for up to 15 seconds. */
 const settled = () => new Promise((r) => setTimeout(r, process.env.E2E_APP === "worker" ? 15_500 : 0));
 const features = async (page, values) => {
-  await page.goto(`${base}/admin/settings`);
-  await page.locator("#features [name=chatOpen]").waitFor();
+  await page.goto("about:blank"); // the same address with a # would not load the page anew
+  await page.goto(`${base}/admin/settings#features`);
+  await page.locator("#features[open] [name=chatOpen]").waitFor();
   await page.waitForLoadState("networkidle");
   for (const [name, on] of Object.entries(values)) await page.locator(`#features [name=${name}]`).setChecked(on, { force: true });
   await page.locator("#features button[type=submit]").click();

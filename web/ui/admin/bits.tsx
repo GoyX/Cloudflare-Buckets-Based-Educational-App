@@ -1,4 +1,5 @@
 import { Name } from "@/ui/name";
+import Form from "next/form";
 import type { ReactNode } from "react";
 import type { AdminText } from "@/text/admin";
 import { fill } from "@/text/fill";
@@ -18,6 +19,14 @@ export const Panel = ({ id, title, beside, children, className = "panel stack", 
     {children}
   </section>
 );
+/** A part of a long page that is opened when it is wanted. It works without the script, and ui/admin/open-at.tsx opens the one an address names. */
+export const Drawer = ({ id, icon, title, hint, beside, open, level = 3, children }: { level?: 2 | 3; id: string; icon: IconName; title: string; hint?: string; beside?: ReactNode; open?: boolean; children: ReactNode }) => (
+  <details className="chapter drawer" id={id} open={open}>
+    <summary><span className="tile-icon"><Icon name={icon} /></span><span className="grow"><span className="drawer-title" role="heading" aria-level={level} id={`${id}-title`}>{title}</span>{hint && <span className="chapter-sub">{hint}</span>}</span>{beside}<Icon name="chevron-down" /></summary>
+    <div className="drawer-in stack">{children}</div>
+  </details>
+);
+export const Group = ({ id, title, children }: { id: string; title: string; children: ReactNode }) => <section aria-labelledby={id} className="stack group"><h2 className="section-title" id={id}>{title}</h2><div className="drawers">{children}</div></section>;
 export const Meter = ({ percent, label }: { percent: number; label?: string }) => <span className="meter" role={label ? "img" : undefined} aria-label={label}><span style={{ width: `${percent}%` }} /></span>;
 export const Mail = ({ children }: { children: string }) => <p className="small muted"><bdi dir="ltr" className="anywhere">{children}</bdi></p>;
 export const Badge = ({ kind, icon, children }: { kind?: "ok" | "warn" | "brand"; icon?: IconName; children: ReactNode }) => <span className={kind ? `badge badge-${kind}` : "badge"}>{icon && <Icon name={icon} size="sm" />}{children}</span>;
@@ -35,11 +44,11 @@ export const Views = ({ label, items }: { label: string; items: { href: string; 
 );
 /** A search that is an ordinary address, so it can be shared, reloaded and gone back to. */
 export const Find = ({ action, value, label, t, hint, id = "q" }: { action: string; value: string; label: string; t: { search: string }; hint?: string; id?: string }) => (
-  <form action={action} className="form" role="search">
+  <Form action={action} prefetch={false} className="form" role="search">
     <div className="field">
       <label htmlFor={id}>{label}</label>
       <div className="cluster joined"><input id={id} name="q" type="search" className="input grow" defaultValue={value} maxLength={80} autoComplete="off" aria-describedby={hint ? `${id}-hint` : undefined} /><button type="submit" className="btn"><Icon name="search" />{t.search}</button></div>
       {hint && <span className="hint" id={`${id}-hint`}>{hint}</span>}
     </div>
-  </form>
+  </Form>
 );

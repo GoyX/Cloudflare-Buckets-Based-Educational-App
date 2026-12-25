@@ -6,6 +6,8 @@ import { type User, c, isId, oid } from "../db";
 import { background } from "../log";
 import { paymentAnswered, statusPublished } from "../notify";
 import { type Ctx, mustAdmin } from "../session";
+import { deskChanged } from "../shell";
+import { changed as tellChanged } from "../live";
 import { LEVELS, saveStatus, status } from "../site";
 import { type Did, PAGE, literally, no, pageOf } from "./common";
 import { enrol } from "./students";
@@ -29,8 +31,8 @@ export const setStatus = async (ctx: Ctx, clear: boolean, level: string, typed: 
   const me = await mustAdmin(ctx);
   const before = await status();
   if (clear) {
-    if (before.active) { await saveStatus({ active: false }); background("adminDid", () => adminDid(me, "status_cleared", { target: before.message })); }
-    return { redirect: "/dashboard?status=cleared#app-status" };
+    if (before.active) { await saveStatus({ active: false }); tellChanged("status"); background("adminDid", () => adminDid(me, "status_cleared", { target: before.message })); }
+    return { note: "statusCleared" };
   }
   const message = typed.trim();
   if (!LEVELS.includes(level as never)) return no("statusLevel");
@@ -40,10 +42,11 @@ export const setStatus = async (ctx: Ctx, clear: boolean, level: string, typed: 
   const tell = notify && (changed || !before.notified);
   if (changed || tell) {
     await saveStatus({ active: true, level: level as (typeof LEVELS)[number], message, notified: changed ? tell : true });
+    if (changed) tellChanged("status");
     background("adminDid", () => adminDid(me, "status_published", { target: message }));
     if (tell) background("statusPublished", () => statusPublished(me, message));
   }
-  return { redirect: "/dashboard?status=published#app-status" };
+  return { note: "statusPublished" };
 };
 
 /** "I have paid": the longest wait first. */
@@ -75,6 +78,7 @@ export const answerPayment = async (ctx: Ctx, id: string, activate: boolean): Pr
   if (activate) return enrol(me, student, course, true).then(() => ({ note: "activated" }));
   await requests.updateOne({ _id: request._id, status: "waiting" }, { $set: { status: "declined", answeredAt: new Date(), answeredBy: me.userName } });
   background("adminDid", () => adminDid(me, "payment_declined", { target: student.userName, targetId: student._id, courseId: course._id }));
+  deskChanged();
   background("paymentAnswered", () => paymentAnswered(student._id, course, false));
   courseChanged(course._id);
   return { note: "declined" };

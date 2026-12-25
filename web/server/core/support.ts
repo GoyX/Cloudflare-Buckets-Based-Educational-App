@@ -2,6 +2,7 @@
 import { text } from "@/text";
 import { ObjectId, c } from "./db";
 import { minutes, throttle } from "./limits";
+import { deskChanged } from "./shell";
 import { background, log } from "./log";
 import { supportMail } from "./mail";
 import { type Ctx, identify } from "./session";
@@ -57,6 +58,7 @@ export const report = async (ctx: Ctx, fields: Record<string, string | undefined
     pageKey: page.key, pageLabel: page.label, issueKey: issue.key, issueLabel: issue.label, message, reportedFrom: cleanFrom(fields.from), status: "open",
     ip: ctx.ip.slice(0, 80), userAgent: ctx.ua.slice(0, 400), clientContext: context, clientLog: browserLog, serverLog: [], createdAt: now, updatedAt: now, __v: 0,
   });
+  deskChanged();
   log.info("support.received", { ticket: String(_id), issue: issue.key });
   background("supportMail", () => supportMail({ id: String(_id), from: me ? `${me.userName} (${me.userId})` : `${guestName} - ${guestContact}`, page: page.label, issue: issue.label, message }));
   return { ref: String(_id).slice(-6).toUpperCase() };

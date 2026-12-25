@@ -1,3 +1,23 @@
+# Everything at once: live updates, a tidier dashboard, several announcements
+
+- **Live.** Chat messages, who is online, typing, all badges and announcements arrive the moment they happen, over one open connection. Nothing is asked for
+  every few seconds any more. An open page changes in place when what it shows has changed.
+- **No page is loaded again** after an action. The one exception is the button shown when a browser extension has blocked the video.
+- **Dashboard:** what waits for an answer is on top, the rest in four groups. **App settings:** sections that open, in four groups, each with its own save.
+- **Account:** a small arrow opens Dashboard and Private chat, for admins, on phones too.
+- **Under the video:** "finished", previous and next, and three dots for the rest.
+- **A course one has:** progress and "Continue" come first, then the lectures; what the course is about is folded away.
+- **The bars** at the top and bottom have a layer of their own, and nothing in a page can come out over them.
+- **What's new:** up to six at once, each for students, admins or both, listed with stop and delete. The one that is on now is taken over.
+- **Greetings** (super admins, Dashboard → Greetings): own words for each part of the day in both languages. The ready-made phrases are gone; one plain
+  greeting remains for each part where nothing is written.
+- **App settings → Features:** files have a switch of their own. It starts as the switch for uploads stood.
+- **Private chat:** a super admin can clear all messages of a chat, for both sides.
+
+No new environment setting and no migration. Going back to the version before: announcements made since then are not shown there.
+
+---
+
 # Splash screen
 
 - When the app is opened, its icon stands in the middle for a moment and then fades into the page, with or without a connection. Not again while

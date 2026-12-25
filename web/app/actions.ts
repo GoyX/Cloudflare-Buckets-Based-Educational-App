@@ -70,6 +70,8 @@ export async function language(form: FormData) {
 export async function theme(form: FormData) { const wanted = field(form, "theme", 10); await keepTheme(wanted === "light" || wanted === "dark" ? wanted : "device"); redirect("/profile?tab=settings"); }
 /** From the link at the foot of a message to many. It works without signing in. */
 export async function mailChoice(form: FormData) { const [id, key] = [field(form, "id", 24) ?? "", field(form, "key", 43) ?? ""]; await get("setMailChoice", id, key, field(form, "off", 5) === "yes"); redirect(`/unsubscribe/${encodeURIComponent(id)}/${encodeURIComponent(key)}`); }
+/** Marks it as read and goes where it leads. */
+export async function openNotice(id: string) { redirect(await get("openNotification", String(id))); }
 export async function readAll() { await get("readAll"); redirect("/notifications"); }
 export async function iHavePaid(form: FormData) { redirect((await get("requestActivation", field(form, "course", 40) ?? "")).redirect); }
 export async function savePush(_: Outcome, form: FormData): Promise<Outcome> {

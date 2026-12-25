@@ -4,6 +4,7 @@ import { get, words } from "@/server/page";
 import { Ago } from "@/ui/ago";
 import { Send } from "@/ui/form";
 import { Icon, type IconName } from "@/ui/icon";
+import { NoticeLink } from "@/ui/notice-link";
 import { Empty } from "@/ui/parts";
 
 const ICONS: Record<string, IconName> = { files: "download", lecture: "play-circle", status: "info", support: "mail", payment: "check-circle", news: "bell", chat: "chat" };
@@ -19,12 +20,11 @@ export default async function Page() {
       {items.length === 0 ? <Empty panel icon="bell" title={t.notices.emptyTitle} body={t.notices.emptyBody} /> : (
         <ul className="notif-list">
           {items.map((n) => (
-            // A plain link: opening one marks it as read, so it must never be fetched in advance.
-            <li key={n.id}><a className={`notif${n.unread ? " is-unread" : ""}`} href={`/notifications/${n.id}/open`}>
+            <li key={n.id}><NoticeLink id={n.id} className={`notif${n.unread ? " is-unread" : ""}`}>
               <span className="notif-icon" aria-hidden="true"><Icon name={ICONS[n.kind] ?? "bell"} /></span>
               <span className="grow">{n.unread && <span className="sr-only">{t.notices.unread}</span>}<span className="notif-title" dir="auto">{n.title}</span><span className="notif-body" dir="auto">{n.body}</span><Ago at={n.at} lang={lang} now={t.notices.now} /></span>
               {n.unread && <span className="notif-dot" aria-hidden="true" />}
-            </a></li>
+            </NoticeLink></li>
           ))}
         </ul>
       )}

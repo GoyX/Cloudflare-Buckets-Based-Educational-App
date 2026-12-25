@@ -9,12 +9,12 @@
   "scripts": {
     "assets": "node scripts/assets.mjs",
     "dev": "npm run assets && npm run build:host && node dist/node.mjs --dev",
-    "build:host": "esbuild host/node.ts --bundle --platform=node --format=esm --target=node22 --external:next --external:mongodb --outfile=dist/node.mjs --log-level=warning",
+    "build:host": "esbuild host/node.ts --bundle --platform=node --format=esm --target=node22 --external:next --external:mongodb --external:ws --outfile=dist/node.mjs --log-level=warning",
     "build": "npm run assets && NEXT_TELEMETRY_DISABLED=1 next build && npm run build:host",
     "start": "node dist/node.mjs",
     "build:worker": "npm run assets && NEXT_TELEMETRY_DISABLED=1 opennextjs-cloudflare build",
     "deploy": "npm run build:worker && wrangler deploy",
-    "restore": "esbuild host/restore.ts --bundle --platform=node --format=esm --target=node22 --external:mongodb --outfile=dist/restore.mjs --log-level=warning && node dist/restore.mjs",
+    "restore": "esbuild host/restore.ts --bundle --platform=node --format=esm --target=node22 --external:mongodb --external:ws --outfile=dist/restore.mjs --log-level=warning && node dist/restore.mjs",
     "typecheck": "npm run assets && tsc --noEmit"
   },
   "dependencies": {
@@ -26,7 +26,8 @@
     "react-dom": "19.3.1",
     "server-only": "0.0.1",
     "uqr": "0.1.3",
-    "validator": "13.15.35"
+    "validator": "13.15.35",
+    "ws": "8.23.1"
   },
   "devDependencies": {
     "@mediabunny/aac-encoder": "1.66.8",
@@ -35,6 +36,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/validator": "^13",
+    "@types/ws": "^8.18.2",
     "@videojs/cdn": "10.7.0",
     "esbuild": "0.28.2",
     "mediabunny": "1.66.8",

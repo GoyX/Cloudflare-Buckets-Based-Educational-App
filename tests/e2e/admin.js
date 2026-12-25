@@ -223,7 +223,7 @@ test("a cover is put on a course once a super admin allows covers", async () => 
   await at(page, "/");
   await page.goto(`${base}/manage/${idOf("course-empty")}`);
   assert.equal(await page.locator("#cover").count(), 0);
-  await page.goto(`${base}/admin/settings`);
+  await page.goto(`${base}/admin/settings#look`);
   await page.locator("label:has([name=coversOn])").click();
   await page.locator("form:has([name=coversOn]) button[type=submit]").click();
   await page.locator(".toast").waitFor();
@@ -243,13 +243,13 @@ test("a cover is put on a course once a super admin allows covers", async () => 
 test("the window about what is new: published with a picture, shown once, and closed for good in either way", async () => {
   const page = await open("super");
   await at(page, "/");
-  await page.goto(`${base}/admin/news`, { waitUntil: "networkidle" });
+  await page.goto(`${base}/admin/news/new`, { waitUntil: "networkidle" });
   const publish = async (title) => {
     await page.fill("#titleAr", title);
     await page.fill("#bodyAr", "أضفنا:\n- بحث أسرع\n- نوافذ أوضح");
     await page.locator('main form button[type="submit"]').click();
     await page.locator(".window-ask button[value=yes]").click();
-    return eventually(() => db.collection("settings").findOne({ key: "news", titleAr: title, on: true }));
+    return eventually(() => db.collection("announcements").findOne({ titleAr: title, on: true }));
   };
   await page.setInputFiles("main input[type=file]", path.join(__dirname, "../../web/public/icons/512.png"));
   await page.locator("main .news-film").waitFor();
@@ -268,17 +268,18 @@ test("the window about what is new: published with a picture, shown once, and cl
     assert.equal(await reader.locator(".window-news[open]").count(), 0, who);
     await reader.context().close();
   }
-  await db.collection("settings").updateOne({ key: "news" }, { $set: { on: false } });
+  await db.collection("announcements").deleteMany({});
   await page.context().close();
 });
 
 test("what is new reaches only those it is for, as a window, a notification and an e-mail, each of them once", async () => {
   const page = await open("super");
   await at(page, "/");
-  const go = () => page.goto(`${base}/admin/news`, { waitUntil: "networkidle" });
+  let place = "new";
+  const go = () => page.goto(`${base}/admin/news/${place}`, { waitUntil: "networkidle" });
   const way = async (name, on) => { const it = page.locator(`#news-to [name=${name}]`); await it.waitFor(); await it.setChecked(on, { force: true }); }; // the switch is drawn by its label
   const press = async (ask = true) => { await page.locator('main form button[type="submit"]').click(); if (ask) await page.locator(".window-ask button[value=yes]").click(); };
-  const saved = (match) => eventually(() => db.collection("settings").findOne({ key: "news", ...match }));
+  const saved = (match) => eventually(() => db.collection("announcements").findOne(match));
   const lines = (who) => db.collection("notifications").countDocuments({ kind: "news", userId: idOf(`user-${who}`) });
   const mails = () => world.mail.messages.filter((m) => m.subject === "للمشرفين فقط").map((m) => String(m.to));
   await go();
@@ -292,6 +293,7 @@ test("what is new reaches only those it is for, as a window, a notification and 
   for (const name of ["adminsOn", "adminsNotify", "adminsMail"]) await way(name, true);
   await press();
   const now = await saved({ titleAr: "للمشرفين فقط", on: true, sent: { $all: ["admins.notify", "admins.mail"] } });
+  place = String(now._id);
   assert.deepEqual(now.to, { students: { on: false, notify: false, mail: false }, admins: { on: true, notify: true, mail: true } });
   assert.ok(await eventually(() => mails().length === 2, 40_000), "both admins");
   assert.deepEqual(mails().sort(), ["admin@example.test", "super@example.test"]);
@@ -386,13 +388,25 @@ test("a message to many: written from parts, with a picture, in its own colours,
 test("the dashboard is one step away: under the profile tab for admins, and only for them", async () => {
   const page = await open("admin");
   await at(page, "/");
-  await page.hover('.topnav a[href="/profile"]');
-  await page.locator('.nav-list a[href="/dashboard"]').click();
+  await page.locator(".topnav .nav-arrow").click();
+  assert.deepEqual(await page.locator(".menu:popover-open a").evaluateAll((all) => all.map((a) => a.getAttribute("href"))), ["/dashboard", "/admin/chat"]);
+  await page.locator('.menu:popover-open a[href="/dashboard"]').click();
   await at(page, "/dashboard");
+  // On a phone: big enough for a finger, inside the screen, and closed again by a touch elsewhere.
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.locator(".tabbar .nav-arrow").click();
+  const menu = page.locator(".menu:popover-open");
+  await menu.waitFor();
+  await page.waitForTimeout(300);
+  const box = await menu.boundingBox();
+  assert.ok(box.x >= 0 && box.x + box.width <= 360 && box.y >= 0 && box.y + box.height <= 740, JSON.stringify(box));
+  const rows = await menu.locator("a").evaluateAll((all) => all.map((a) => a.getBoundingClientRect()).map((r) => ({ top: r.top, bottom: r.bottom, height: r.height })));
+  assert.ok(rows.every((r) => r.height >= 48) && rows[1].top - rows[0].bottom >= 4, JSON.stringify(rows));
+  await page.mouse.click(180, 60);
+  await menu.waitFor({ state: "hidden" });
   const student = await open("student");
   await at(student, "/");
-  await student.hover('.topnav a[href="/profile"]');
-  assert.equal(await student.locator('.nav-list, a[href="/dashboard"]').count(), 0);
+  assert.equal(await student.locator('.nav-arrow, a[href="/dashboard"]').count(), 0);
   await student.context().close();
   await page.context().close();
 });

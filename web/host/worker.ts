@@ -19,6 +19,8 @@ import bcrypt from "bcryptjs";
 // @ts-ignore: made by the build
 import pages from "../.open-next/worker.js";
 import { type Answer, run } from "../server/core";
+import { ENDED, type Who, type Wire, useWires } from "../server/core/live";
+import { enter, greet, heard, left, sweep } from "../server/core/lines";
 import { forgetDb } from "../server/core/db";
 import { housekeeping } from "../server/core/housekeeping";
 import { log, onBackgroundWork } from "../server/core/log";
@@ -26,7 +28,7 @@ import { useEmbedder } from "../server/core/meaning";
 import { onSoon } from "../server/core/later";
 import { useHasher } from "../server/core/passwords";
 import { type PushJob, sendBatch, useDelivery } from "../server/core/push";
-import { front } from "../server/http/front";
+import { LIVE, front, liveCookie, liveDoor } from "../server/http/front";
 
 interface Bindings { LOCAL_TEST?: string; CORE_NAME?: string; PAGES_IN?: string; AI?: { run(model: string, input: { text: string[] }): Promise<{ data: number[][] }> }; CORE: Room<Core>; HELPER: Room<Helper>; ASSETS: { fetch(request: Request): Promise<Response> } }
 interface Room<T> { getByName(name: string): T }
@@ -59,7 +61,15 @@ const draw = async (request: Request, page: Page, settings: unknown, ctx: unknow
   return answer;
 };
 
+/** An open connection as the runtime gives it. It outlives the object's memory, so who it belongs to is written on it. */
+interface Socket { readyState: number; send(message: string): void; close(code?: number, reason?: string): void; accept(): void; serializeAttachment(value: unknown): void; deserializeAttachment(): { who: Who; at: number } }
+interface Runtime { acceptWebSocket(socket: Socket): void; getWebSockets(): Socket[]; setWebSocketAutoResponse(pair: unknown): void; getWebSocketAutoResponseTimestamp(socket: Socket): Date | null }
+declare const WebSocketPair: new () => { 0: Socket; 1: Socket };
+declare const WebSocketRequestResponsePair: new (request: string, response: string) => unknown;
+
 export class Core extends DurableObject {
+  private lines = new Map<Socket, Wire>();
+  private sweeping: ReturnType<typeof setInterval> | undefined;
   constructor(ctx: never, settings: never) {
     super(ctx, settings);
     forgetDb();
@@ -70,17 +80,56 @@ export class Core extends DurableObject {
     const ai = env.LOCAL_TEST ? undefined : env.AI; // the tests bring their own
     if (ai) useEmbedder(async (text) => (await ai.run("@cf/baai/bge-m3", { text })).data);
     onSoon((ms) => { void this.wake(ms); });
+    // "ping" is answered by the runtime, without waking or billing the object.
+    this.runtime.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+    useWires(() => this.open());
+    if (this.runtime.getWebSockets().length) this.watch();
     void this.wake(5000);
   }
+  private get runtime() { return this.ctx as unknown as Runtime; }
+  private line(socket: Socket): Wire {
+    let wire = this.lines.get(socket);
+    if (wire) return wire;
+    const kept = socket.deserializeAttachment();
+    wire = {
+      who: kept.who, keep: () => socket.serializeAttachment({ who: wire!.who, at: Date.now() }), send: (message) => socket.send(message),
+      close: (code) => { this.lines.delete(socket); socket.close(code); },
+      silent: () => Date.now() - Math.max(kept.at, this.runtime.getWebSocketAutoResponseTimestamp(socket)?.getTime() ?? 0),
+    };
+    this.lines.set(socket, wire);
+    return wire;
+  }
+  private open() { return this.runtime.getWebSockets().filter((socket) => socket.readyState === 1).map((socket) => this.line(socket)); }
+  private watch() {
+    this.sweeping ??= setInterval(() => { sweep(); if (!this.open().length) { clearInterval(this.sweeping); this.sweeping = undefined; } }, 30_000);
+  }
+  /** Opens a connection for whoever the door let in; someone who is signed out is told so and hung up on. */
+  private async connect(asked: string): Promise<Response> {
+    const { 0: theirs, 1: ours } = new WebSocketPair();
+    const entry = await enter(JSON.parse(asked));
+    const headers = new Headers(entry?.token ? { "set-cookie": liveCookie(entry.token) } : {});
+    if (entry) {
+      this.runtime.acceptWebSocket(ours);
+      ours.serializeAttachment({ who: entry.who, at: Date.now() });
+      this.watch();
+      waitUntil(greet(this.line(ours)).catch((err) => log.warn("live.greet_failed", { err })));
+    } else { ours.accept(); ours.close(ENDED.out); }
+    return new Response(null, { status: 101, headers, webSocket: theirs } as ResponseInit);
+  }
+  webSocketMessage(socket: Socket, message: unknown) { return heard(this.line(socket), message); }
+  webSocketClose(socket: Socket) { const { who } = this.line(socket); this.lines.delete(socket); left(who); }
+  webSocketError(socket: Socket) { this.webSocketClose(socket); }
   /** Brings the next round of housekeeping forward, never back. */
   private async wake(ms: number) {
     const at = await this.ctx.storage.getAlarm();
     if (at === null || at > Date.now() + ms) await this.ctx.storage.setAlarm(Date.now() + ms);
   }
   run(name: string, args: unknown[]): Promise<Answer<unknown>> { return run(name, args); }
-  /** Draws a page. Only the Worker below can reach this. */
+  /** Draws a page, or opens a connection. Only the Worker below can reach this. */
   fetch(request: Request): Promise<Response> {
     const headers = new Headers(request.headers);
+    const asked = headers.get("x-ohs-live");
+    if (asked) return this.connect(asked);
     const page = JSON.parse(headers.get("x-ohs-page")!) as Page;
     headers.delete("x-ohs-page");
     return inside.run(true, () => draw(new Request(request, { headers }), page, env, this.ctx));
@@ -106,7 +155,13 @@ export default {
       if (pathname.startsWith("/_next/")) return await pages.fetch(request, settings, ctx);
       const headers = new Headers(request.headers);
       for (const name of [...headers.keys()]) if (name.startsWith("x-ohs-")) headers.delete(name);
-      const outcome = await front(request, request.headers.get("cf-connecting-ip") ?? "");
+      const ip = request.headers.get("cf-connecting-ip") ?? "";
+      if (pathname === LIVE) {
+        const door = liveDoor(request, ip);
+        if ("response" in door) return door.response;
+        return await core().fetch(new Request(request.url, { headers: { upgrade: "websocket", "x-ohs-live": JSON.stringify(door.ctx) } }));
+      }
+      const outcome = await front(request, ip);
       if ("response" in outcome) return outcome.response;
       if (env.PAGES_IN === "worker") return await draw(new Request(request, { headers }), outcome.page, settings, ctx);
       headers.set("x-ohs-page", JSON.stringify(outcome.page));

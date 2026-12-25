@@ -4,7 +4,7 @@ import { adminText } from "@/text/admin";
 import { fill } from "@/text/fill";
 import { Badge, Head, Panel } from "@/ui/admin/bits";
 import { when } from "@/ui/admin/when";
-import { Icon } from "@/ui/icon";
+import { Again } from "@/ui/again";
 import { Notice } from "@/ui/parts";
 
 export const generateMetadata = async (): Promise<Metadata> => ({ title: adminText((await words()).lang).health.title });
@@ -25,7 +25,7 @@ export default async function Page() {
         <Notice kind={worst === "broken" ? "error" : worst === "allGood" ? "ok" : undefined}>{t[worst]}</Notice>
         {parts.map((p) => <Panel key={p.id} id={p.id} title={p.title} beside={<Badge kind={p.state === "good" ? "ok" : "warn"}>{t[p.state]}</Badge>}><dl className="kv kv-tight"><dt>{t.typical}</dt><dd>{fill(t.ms, { n: p.typical })}</dd><dt>{t.worst}</dt><dd>{fill(t.ms, { n: p.worst })}</dd></dl></Panel>)}
         <Panel id="direct" title={t.direct}>{!data.direct ? <p className="muted small">{t.noDirect}</p> : !data.direct.allowed ? <Notice kind="error">{t.cors}</Notice> : <p>{fill(t.ms, { n: data.direct.ms })}</p>}</Panel>
-        <div className="between"><p className="small faint">{when(data.at, lang)}</p><a className="btn btn-sm btn-quiet" href="/admin/diagnostics"><Icon name="refresh" />{t.again}</a></div>
+        <div className="between"><p className="small faint">{when(data.at, lang)}</p><Again label={t.again} /></div>
       </div>
     </main>
   );

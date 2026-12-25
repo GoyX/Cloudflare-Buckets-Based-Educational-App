@@ -5,9 +5,11 @@ import { adminDid } from "../activity";
 import { courseChanged } from "../courses";
 import { type Course, type User, c, isId, oid, same } from "../db";
 import { env } from "../env";
+import { changed as tellChanged } from "../live";
 import { background, log } from "../log";
 import { forgetDevice, paymentAnswered } from "../notify";
 import { type Ctx, type Me, isAdmin, isStudent, isSuper, mayManage, mustAdmin, mustSuper, revoke, revokeAll } from "../session";
+import { deskChanged } from "../shell";
 import { covers } from "../site";
 import { type Did, again, byNumber, no } from "./common";
 
@@ -45,11 +47,13 @@ export const enrol = async (me: Me, user: User, course: Pick<Course, "_id" | "ti
   if (changed.modifiedCount === 1) {
     await courses.updateOne(on ? { _id: course._id } : { _id: course._id, students: { $gt: 0 } }, { $inc: { students: on ? 1 : -1 } });
     courseChanged(course._id);
+    tellChanged("course", (who) => who.id === String(user._id));
     background("adminDid", () => adminDid(me, on ? "enrolled" : "unenrolled", { target: user.userName, targetId: user._id, courseId: course._id }));
   }
   if (!on) return;
   // Whoever was waiting for this is told, whichever page the admin did it from.
   const asked = await requests.updateOne({ userId: user._id, courseId: course._id, status: "waiting" }, { $set: { status: "active", answeredAt: new Date(), answeredBy: me.userName } });
+  if (asked.modifiedCount) deskChanged();
   if (asked.modifiedCount) background("paymentAnswered", () => paymentAnswered(user._id, course, true));
 };
 export const setCourse = async (ctx: Ctx, number: string, courseId: string, on: boolean): Promise<Did> => {

@@ -25,12 +25,13 @@ export const remembered = <T>(ms: number, load: () => Promise<T>) => {
   return Object.assign(read, { forget: () => { until = 0; } });
 };
 
-const defaults = (): Settings => ({ signupsOpen: true, coursesOpen: true, uploadsOpen: true, bulkMailOpen: true, supportOpen: true, paymentsOpen: true, finishOpen: true, pushOpen: true, chatOpen: true, oneDeviceLimit: true, supportTelegramUrl: env().telegramUrl, maxUploadMb: env().documents.maxMb, disabledFileTypes: env().documents.disabledTypes, loginMaxFailures: 10, loginLockMinutes: 15, coversOn: false, creditText: "westkern.github.io", creditUrl: "https://westkern.github.io" });
+const defaults = (): Settings => ({ signupsOpen: true, coursesOpen: true, uploadsOpen: true, filesOpen: true, bulkMailOpen: true, supportOpen: true, paymentsOpen: true, finishOpen: true, pushOpen: true, chatOpen: true, oneDeviceLimit: true, supportTelegramUrl: env().telegramUrl, maxUploadMb: env().documents.maxMb, disabledFileTypes: env().documents.disabledTypes, loginMaxFailures: 10, loginLockMinutes: 15, coversOn: false, creditText: "westkern.github.io", creditUrl: "https://westkern.github.io" });
 export const settings = remembered(15_000, async (): Promise<Settings> => {
   const base = defaults();
   const row = await (await c("settings")).findOne({ key: "main" });
   if (!row) return base;
-  return Object.fromEntries(Object.entries(base).map(([key, value]) => [key, row[key] ?? value])) as unknown as Settings;
+  // One switch used to stand for lectures and files; until the two are saved apart, files follow it.
+  return Object.fromEntries(Object.entries({ ...base, filesOpen: row.uploadsOpen ?? true }).map(([key, value]) => [key, row[key] ?? value])) as unknown as Settings;
 });
 export const saveSettings = async (values: Partial<Settings>) => {
   const now = new Date();

@@ -12,7 +12,7 @@ export const policy = (nonce: string | null, development = false) =>
     "font-src 'self' data:",
     "img-src 'self' data: blob:",
     "media-src 'self' blob:",
-    `connect-src 'self' ${origins()}`,
+    `connect-src 'self' ${env().baseUrl.replace(/^http/, "ws")} ${origins()}`, // older Safari does not count the open connection as 'self'
     "worker-src 'self' blob:",
     "manifest-src 'self'",
     `frame-src ${env().turnstile.siteKey ? "https://challenges.cloudflare.com" : "'none'"}`,

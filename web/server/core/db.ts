@@ -38,7 +38,7 @@ export const closeDb = async () => { await client?.close(); opening = null; };
 export interface Lecture { _id: ObjectId; title: string; videoId: string; durationSeconds?: number; keyHex: string; documentsLocked?: boolean; qualities: { label: string; bandwidth: number; playlist: string; resolution?: string }[] }
 export interface Chapter { _id: ObjectId; chapTitle: string; videos: Lecture[]; documentsLocked?: boolean }
 export interface Course { _id: ObjectId; title: string; description: string; price: number; learnPoint?: string[]; thumbnail?: string; students?: number; lang: string; hours: number; lecturesNumber?: number; chapters: Chapter[]; documentsLocked?: boolean; concepts?: Record<string, string[]>; createdAt: Date; updatedAt: Date; __v?: number }
-export interface User { _id: ObjectId; userName: string; email: string; password: string; courses: ObjectId[]; verified: boolean; userId?: number; deactivatedAt?: Date | null; admin?: boolean; sessionLimitExempt?: boolean; lang?: string; newsSeen?: string; quiet?: { categories?: string[]; from?: number; to?: number }; noMail?: boolean; mfa?: { secret: string; on: boolean; codes: string[]; lastStep?: number }; createdAt: Date; updatedAt: Date; __v?: number }
+export interface User { _id: ObjectId; userName: string; email: string; password: string; courses: ObjectId[]; verified: boolean; userId?: number; deactivatedAt?: Date | null; admin?: boolean; sessionLimitExempt?: boolean; lang?: string; newsSeen?: string; newsClosed?: string[]; quiet?: { categories?: string[]; from?: number; to?: number }; noMail?: boolean; mfa?: { secret: string; on: boolean; codes: string[]; lastStep?: number }; createdAt: Date; updatedAt: Date; __v?: number }
 export interface Session { sessionId: string; ip?: string; deviceId?: string; userAgent?: string; createdAt: Date; lastSeenAt: Date; mfaAt?: Date }
 export interface SessionGroup { _id: ObjectId; userId: ObjectId; sessions: Session[] }
 export interface Progress { _id: ObjectId; userId: ObjectId; courseId: ObjectId; lectureId: ObjectId; views?: number; watchSeconds?: number; duration?: number; b?: Record<string, number>; firstAt?: Date; lastAt?: Date; completedAt?: Date; doneAt?: Date; /** the student said so, rather than the player */ markedAt?: Date; /** the student took "finished" back; it holds until the end is reached again */ reopenedAt?: Date; position?: number; positionAt?: Date }
@@ -53,11 +53,11 @@ export type MailWhy = "refused" | "noAddress" | "full" | "suppressed" | "notSent
 export interface MailRow { _id: ObjectId; kind: MailKind; userId: ObjectId | null; to: string; domain: string; status: MailStatus; via?: "resend" | "gmail"; providerId?: string; why?: MailWhy; detail?: string; at: Date; changedAt: Date; sentAt?: Date; checkAt?: Date | null; checks?: number; again?: boolean; campaignId?: ObjectId; batch?: string }
 
 /** A chat between one super admin and one admin. `rev` counts its changes; `read` is the last message each side has seen. */
-export interface Chat { _id: ObjectId; superId: ObjectId; adminId: ObjectId; rev: number; locked: boolean; last?: { seq: number; side: "super" | "admin"; text: string; at: Date }; unread: Record<"super" | "admin", number>; read: Record<"super" | "admin", number>; typing?: Partial<Record<"super" | "admin", Date>>; createdAt: Date; updatedAt: Date }
+export interface Chat { _id: ObjectId; superId: ObjectId; adminId: ObjectId; rev: number; locked: boolean; /** everything up to this change was cleared by the super admin */ cleared?: number; last?: { seq: number; side: "super" | "admin"; text: string; at: Date }; unread: Record<"super" | "admin", number>; read: Record<"super" | "admin", number>; typing?: Partial<Record<"super" | "admin", Date>>; createdAt: Date; updatedAt: Date }
 export interface ChatMessage { _id: ObjectId; chatId: ObjectId; seq: number; rev: number; side: "super" | "admin"; key: string; text: string; at: Date; removed?: boolean }
 
 interface Collections {
-  chats: Chat; chatmessages: ChatMessage; chatpresence: { _id: ObjectId; at: Date; with?: ObjectId | null; withAt?: Date };
+  chats: Chat; chatmessages: ChatMessage; chatpresence: { _id: ObjectId; at: Date; with?: ObjectId | null; withAt?: Date; /** kept by an open connection, which also says when it ends */ live?: boolean };
   mails: MailRow;
   users: User; courses: Course; sessiongroups: SessionGroup; lectureprogresses: Progress; coursedocuments: FileRecord; notifications: Notice;
 }
@@ -107,6 +107,7 @@ const INDEXES: Record<string, IndexDescription[]> = {
     { key: { providerId: 1 }, sparse: true }, { key: { checkAt: 1 }, sparse: true }, { key: { campaignId: 1, userId: 1 }, unique: true, partialFilterExpression: { campaignId: { $exists: true } } },
   ],
   mailcampaigns: [{ key: { createdAt: -1 } }, { key: { status: 1 } }],
+  announcements: [{ key: { id: 1 }, unique: true }],
   chats: [{ key: { superId: 1, adminId: 1 }, unique: true }, { key: { adminId: 1 } }],
   chatmessages: [{ key: { chatId: 1, seq: -1 } }, { key: { chatId: 1, rev: 1 } }, { key: { chatId: 1, key: 1 }, unique: true }],
   searchmisses: [{ key: { lastAt: 1 }, expireAfterSeconds: 90 * DAY }],

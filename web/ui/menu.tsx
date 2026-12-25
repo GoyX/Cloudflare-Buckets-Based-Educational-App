@@ -3,7 +3,7 @@
 import { type ReactNode, useId, useRef } from "react";
 import { Icon, type IconName } from "./icon";
 
-export function Menu({ label, id, children }: { label: string; id?: string; children: ReactNode }) {
+export function Menu({ label, id, button: own, className, children }: { label: string; id?: string; /** instead of three dots */ button?: { className: string; inside: ReactNode }; className?: string; children: ReactNode }) {
   const key = `m${useId().replace(/\W/g, "")}`;
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -16,7 +16,7 @@ export function Menu({ label, id, children }: { label: string; id?: string; chil
     const left = at.left < innerWidth / 2;
     Object.assign(style, { top: low ? "auto" : `${at.bottom + 4}px`, bottom: low ? `${innerHeight - at.top + 4}px` : "auto", left: left ? `${Math.max(8, at.left)}px` : "auto", right: left ? "auto" : `${Math.max(8, document.documentElement.clientWidth - at.right)}px` });
   };
-  const items = () => [...list.current!.querySelectorAll<HTMLElement>("button:not(:disabled), a[href]")];
+  const items = () => [...list.current!.querySelectorAll<HTMLElement>("button:not(:disabled), a[href], input")];
   const move = (e: React.KeyboardEvent) => {
     const all = items();
     const at = all.indexOf(document.activeElement as HTMLElement);
@@ -32,8 +32,8 @@ export function Menu({ label, id, children }: { label: string; id?: string; chil
   };
   return (
     <>
-      <button ref={button} type="button" id={id} className="doc-tool menu-button" popoverTarget={key} aria-label={label} title={label} onClick={place}><Icon name="more" /></button>
-      <div ref={list} id={key} popover="auto" className="menu" role="group" aria-label={label} onKeyDown={move} onToggle={toggled} onClick={(e) => { if ((e.target as Element).closest("button, a")) hide(); }}>{children}</div>
+      <button ref={button} type="button" id={id} className={own?.className ?? "doc-tool menu-button"} popoverTarget={key} aria-label={label} title={label} onClick={place}>{own?.inside ?? <Icon name="more" />}</button>
+      <div ref={list} id={key} popover="auto" className={className ? `menu ${className}` : "menu"} role="group" aria-label={label} onKeyDown={move} onToggle={toggled} onClick={(e) => { if ((e.target as Element).closest("button, a")) hide(); }}>{children}</div>
     </>
   );
 }

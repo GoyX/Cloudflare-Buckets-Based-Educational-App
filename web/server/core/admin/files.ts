@@ -47,9 +47,9 @@ const places = async (id: ObjectId) => (await c("courses")).findOne({ _id: id },
 const whyOff = (open: boolean): "offPublic" | "offScan" | "offUploads" | null => (!env().documents.private ? "offPublic" : env().documents.scanRequired && !env().documents.scanHost ? "offScan" : !open ? "offUploads" : null);
 export interface Rules { extensions: string[]; zip: boolean; maxBytes: number; maxPerLecture: number; off: string | null }
 export const rules = async (lang: "ar" | "en"): Promise<Rules> => {
-  const { disabledFileTypes, maxUploadMb, uploadsOpen } = await settings();
+  const { disabledFileTypes, maxUploadMb, filesOpen } = await settings();
   const on = FILE_TYPES.filter((type) => !disabledFileTypes.includes(type));
-  const off = whyOff(uploadsOpen);
+  const off = whyOff(filesOpen);
   return { extensions: on.filter((type) => type !== "zip"), zip: on.includes("zip"), maxBytes: maxUploadMb * MB, maxPerLecture: MAX_PER_LECTURE, off: off && adminText(lang).fileFaults[off] };
 };
 
@@ -104,7 +104,7 @@ const insertInSlot = async (record: FileRecord) => {
 };
 
 const reserve = async (ctx: Ctx, me: Me, input: Record<string, unknown>) => {
-  const off = whyOff((await settings()).uploadsOpen);
+  const off = whyOff((await settings()).filesOpen);
   if (off) throw new Fault(off === "offUploads" ? 403 : 503, off);
   const courseId = need(input.courseId);
   let chapterId = maybe(input.chapterId);

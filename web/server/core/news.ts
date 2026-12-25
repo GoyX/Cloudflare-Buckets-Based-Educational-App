@@ -1,13 +1,15 @@
 /**
- * "What's new": one announcement with a moving picture that everyone it is for sees once. Written by super admins only, who
- * choose for students and for admins whether they see it, and whether it also comes as a notification and as an e-mail.
+ * "What's new": announcements with a moving picture that everyone they are for sees once, one after the other. Written by super
+ * admins only, who choose for students and for admins whether they see one, and whether it also comes as a notification and as
+ * an e-mail. Several can be shown at the same time, such as one for students and another for admins.
  */
 import { text } from "@/text";
 import { StorageError, listObjects, send, sizeOf, uploadUrl } from "../http/storage";
 import { adminDid } from "./activity";
 import { mailNews, newsMailReach, stopNewsMails } from "./campaigns";
-import { c } from "./db";
+import { ObjectId, c, isDuplicate, isId, oid } from "./db";
 import { env } from "./env";
+import { connected, tell, wires } from "./live";
 import { background, log } from "./log";
 import { newsPublished, newsWithdrawn } from "./notify";
 import { type Ctx, GROUPS, type Group, type Me, mustSuper, must } from "./session";
@@ -27,41 +29,86 @@ export interface News { id: string; titleAr: string; bodyAr: string; titleEn: st
 /** The window, and with it a notification and an e-mail. Without the window there is neither. */
 export interface Way { on: boolean; notify: boolean; mail: boolean }
 export type Reach = Record<Group, Way>;
-/** `sent`: what has gone out for this id, as "students.mail", so that saving again tells nobody twice. */
-type Stored = News & { on: boolean; at: string | null; to: Reach; sent: string[] };
+/** `sent`: what has gone out for this id, as "students.mail", so that saving again tells nobody twice. A new `id` shows it to everyone again. */
+interface Row extends News { _id: ObjectId; on: boolean; at: Date | null; to: Reach; sent: string[]; /** written before there could be several */ first?: boolean; createdAt: Date; updatedAt: Date }
+type Stored = Omit<Row, "_id" | "at" | "createdAt" | "updatedAt"> & { key: string; at: string | null };
 const WINDOW: Way = { on: true, notify: false, mail: false };
-const EMPTY: Stored = { id: "", on: false, at: null, titleAr: "", bodyAr: "", titleEn: "", bodyEn: "", media: null, to: { students: WINDOW, admins: WINDOW }, sent: [] };
+const EMPTY = { id: "", on: false, at: null, titleAr: "", bodyAr: "", titleEn: "", bodyEn: "", media: null, to: { students: WINDOW, admins: WINDOW }, sent: [] as string[] };
+/** So many can be shown at once: nobody closes more windows than that. */
+export const NEWS_AT_ONCE = 6;
+const table = async () => (await c("announcements")) as unknown as import("mongodb").Collection<Row>;
 
-const stored = remembered(15_000, async (): Promise<Stored> => {
-  const row = await (await c("settings")).findOne({ key: "news" });
-  return row ? { ...EMPTY, ...Object.fromEntries(Object.keys(EMPTY).map((key) => [key, row[key] ?? EMPTY[key as keyof Stored]])), at: row.at?.toISOString() ?? null } as Stored : EMPTY;
+/** There used to be one, kept among the settings. It stays there for the earlier version and is taken over once. */
+const takeOver = async () => {
+  const settings = await c("settings");
+  const old = await settings.findOne({ key: "news" });
+  if (!old?.id || old.moved === old.id) return;
+  const now = new Date();
+  const row = { ...EMPTY, ...Object.fromEntries(Object.keys(EMPTY).map((key) => [key, old[key] ?? EMPTY[key as keyof typeof EMPTY]])), first: true, createdAt: old.createdAt ?? now, updatedAt: now };
+  await (await table()).updateOne({ id: old.id }, { $setOnInsert: row as never }, { upsert: true }).catch((error) => { if (!isDuplicate(error)) throw error; });
+  await settings.updateOne({ key: "news", id: old.id }, { $set: { moved: old.id } });
+};
+const stored = remembered(15_000, async (): Promise<Stored[]> => {
+  await takeOver();
+  const rows = await (await table()).find({}).sort({ createdAt: -1 }).limit(100).toArray();
+  return rows.map(({ _id, at, createdAt: _, updatedAt: __, ...row }) => ({ ...EMPTY, ...row, key: String(_id), at: at?.toISOString() ?? null }));
 });
-const live = async () => { const now = await stored(); return now.on && now.at && Date.parse(now.at) > Date.now() - DAYS * 86_400_000 ? now : null; };
+const isLive = (one: Stored) => one.on && !!one.at && Date.parse(one.at) > Date.now() - DAYS * 86_400_000;
+/** The newest first. */
+const live = async () => (await stored()).filter(isLive).sort((a, b) => b.at!.localeCompare(a.at!));
 
-const isFor = (now: Stored, me: Me) => now.to[me.admin ? "admins" : "students"].on;
-/** The id of news this person has not closed yet. Whoever joined later sees the app as it is, not what changed in it. */
-export const unseenNews = async (me: Me): Promise<string | null> => {
-  const now = await live().catch(() => null);
-  if (!now || !isFor(now, me)) return null;
-  const waits = await (await c("users")).findOne({ _id: me._id, newsSeen: { $ne: now.id }, createdAt: { $lt: new Date(now.at!) } }, { projection: { _id: 1 } });
-  return waits ? now.id : null;
+type Reader = Pick<Me, "_id" | "admin">;
+const isFor = (one: Stored, me: Pick<Reader, "admin">) => one.to[me.admin ? "admins" : "students"].on;
+/** The id of the oldest news this person has not closed yet. Whoever joined later sees the app as it is, not what changed in it. */
+export const unseenNews = async (me: Reader): Promise<string | null> => {
+  const mine = (await live().catch(() => [])).filter((one) => isFor(one, me)).reverse();
+  if (!mine.length) return null;
+  const reader = await (await c("users")).findOne({ _id: me._id }, { projection: { newsSeen: 1, newsClosed: 1, createdAt: 1 } });
+  if (!reader) return null;
+  const closed = new Set([reader.newsSeen, ...(reader.newsClosed ?? [])]);
+  return mine.find((one) => !closed.has(one.id) && Date.parse(one.at!) > (reader.createdAt?.getTime() ?? 0))?.id ?? null;
+};
+/** Everyone who has the app open learns at once what waits for them now. */
+const tellReaders = async (only?: string) => {
+  for (const id of connected(only ? [only] : undefined)) {
+    const who = wires((x) => x.id === id)[0]?.who;
+    if (who) tell((x) => x.id === id, { t: "pulse", news: await unseenNews({ _id: oid(id), admin: who.admin }) });
+  }
 };
 export interface NewsItem { id: string; title: string; body: string; media: Media | null }
-export const news = async (ctx: Ctx): Promise<NewsItem | null> => {
+/** The one asked for, or the newest: its notification and its e-mail open it also for those who have closed it. */
+export const news = async (ctx: Ctx, id?: string): Promise<NewsItem | null> => {
   const me = await must(ctx);
-  const now = await live();
-  if (!now || !isFor(now, me)) return null;
+  const mine = (await live()).filter((one) => isFor(one, me));
+  const now = mine.find((one) => one.id === id) ?? mine[0];
+  if (!now) return null;
   const english = ctx.lang === "en" && !!now.titleEn;
   return { id: now.id, title: english ? now.titleEn : now.titleAr, body: english ? now.bodyEn : now.bodyAr, media: now.media };
 };
 export const newsSeen = async (ctx: Ctx, id: unknown) => {
   const me = await must(ctx);
   if (typeof id !== "string" || !/^[a-f0-9]{16}$/.test(id)) return false;
-  await (await c("users")).updateOne({ _id: me._id }, { $set: { newsSeen: id } });
+  const users = await c("users");
+  await users.updateOne({ _id: me._id }, { $set: { newsSeen: id } });
+  await users.updateOne({ _id: me._id, newsClosed: { $ne: id } }, { $push: { newsClosed: { $each: [id], $slice: -50 } } });
+  background("newsNext", () => tellReaders(me.id)); // the next one, if there is one
   return true;
 };
 
-export const newsPage = async (ctx: Ctx) => { await mustSuper(ctx); stored.forget(); return { ...(await stored()), live: !!(await live()), days: DAYS, maxMb: NEWS_MB, mails: await newsMailReach() }; };
+/** What the list shows: all of them, those on show first. */
+export const newsPage = async (ctx: Ctx) => {
+  await mustSuper(ctx);
+  stored.forget();
+  const all = (await stored()).map((one) => ({ key: one.key, title: one.titleAr, titleEn: one.titleEn, live: isLive(one), at: one.at, to: one.to }));
+  return { items: [...all.filter((x) => x.live), ...all.filter((x) => !x.live)], days: DAYS, max: NEWS_AT_ONCE };
+};
+/** One of them to be changed, or an empty one for "new". Null when there is no such announcement. */
+export const newsOne = async (ctx: Ctx, key: string) => {
+  await mustSuper(ctx);
+  stored.forget();
+  const found = key === "new" ? { ...EMPTY, key: "" } : (await stored()).find((one) => one.key === key);
+  return found ? { ...found, live: key !== "new" && isLive(found as Stored), days: DAYS, maxMb: NEWS_MB, mails: await newsMailReach() } : null;
+};
 /** Addresses for the file and for its still picture, which stands in for it until it plays and where motion is not wanted. */
 export const newsUpload = async (ctx: Ctx, type: string, size: number, still: { type: string; size: number } | null): Promise<Did & { files?: { name: string; url: string; headers: Record<string, string> }[] }> => {
   await mustSuper(ctx);
@@ -84,7 +131,7 @@ const readReach = (raw: unknown, before: Reach): Reach => {
   return { students: way("students"), admins: way("admins") };
 };
 /** The text of the window as parts of an e-mail. Its film or picture is not kept for good, so it stays in the app. */
-const letter = (lang: "ar" | "en", title: string, body: string) => {
+const letter = (lang: "ar" | "en", id: string, title: string, body: string) => {
   const blocks: ({ kind: "heading" | "text" | "list"; text: string })[] = [];
   for (const line of body.split("\n")) {
     const [, mark, said] = /^(- |# )?(.*)$/.exec(line)!;
@@ -95,51 +142,57 @@ const letter = (lang: "ar" | "en", title: string, body: string) => {
   // A message holds forty parts; a text in more pieces than that goes as it was written.
   const full = blocks.filter((block) => block.text.trim());
   const parts = full.length > 36 ? [{ kind: "text", text: body }] : full;
-  return { lang, subject: title, blocks: [{ kind: "heading", text: title }, ...parts, { kind: "button", label: text(lang).mail.newsButton, url: `${env().baseUrl}/?news=1`, wide: false }] };
+  return { lang, subject: title, blocks: [{ kind: "heading", text: title }, ...parts, { kind: "button", label: text(lang).mail.newsButton, url: `${env().baseUrl}/?news=${id}`, wide: false }] };
 };
 /** Sends what was chosen and has not gone out yet. Marked first, so that two presses, or two servers, send once. */
-const deliver = async (me: Me) => {
-  stored.forget();
-  const now = await stored();
-  const settings = await c("settings");
+const deliver = async (me: Me, key: string) => {
+  const all = await table();
+  const now = await all.findOne({ _id: oid(key) });
+  if (!now?.on || !now.at) return;
+  const { at } = now;
   const once = async (mark: string, work: () => Promise<unknown>) => {
-    const mine = { key: "news", id: now.id };
-    if (!(await settings.updateOne({ ...mine, sent: { $ne: mark } }, { $addToSet: { sent: mark } } as never)).modifiedCount) return;
-    try { await work(); } catch (error) { await settings.updateOne(mine, { $pull: { sent: mark } } as never); throw error; }
+    const mine = { _id: now._id, id: now.id };
+    if (!(await all.updateOne({ ...mine, sent: { $ne: mark } }, { $addToSet: { sent: mark } })).modifiedCount) return;
+    try { await work(); } catch (error) { await all.updateOne(mine, { $pull: { sent: mark } }); throw error; }
   };
   const english = !!now.titleEn;
   for (const group of GROUPS) {
-    if (now.to[group].notify) await once(`${group}.notify`, () => newsPublished(me, group, { titleAr: now.titleAr, titleEn: now.titleEn, at: new Date(now.at!) }));
+    if (now.to[group].notify) await once(`${group}.notify`, () => newsPublished(me, group, { id: now.id, titleAr: now.titleAr, titleEn: now.titleEn, at }));
     if (now.to[group].mail) await once(`${group}.mail`, () => mailNews(me, { id: now.id, group }, [
-      { lang: english ? "ar" : "any", design: letter("ar", now.titleAr, now.bodyAr) },
-      ...(english ? [{ lang: "en" as const, design: letter("en", now.titleEn, now.bodyEn) }] : []),
+      { lang: english ? "ar" : "any", design: letter("ar", now.id, now.titleAr, now.bodyAr) },
+      ...(english ? [{ lang: "en" as const, design: letter("en", now.id, now.titleEn, now.bodyEn) }] : []),
     ]));
   }
   stored.forget();
 };
-export const saveNews = async (ctx: Ctx, action: string, wanted: Partial<Record<keyof News | "to", unknown>>): Promise<Did> => {
+/** Lines in the list of notifications, and e-mails that have not left yet. */
+const takeBack = (one: Pick<Stored, "id" | "first">, lines: readonly Group[], mails: readonly Group[]) => Promise.all([newsWithdrawn(one.id, lines, !!one.first), stopNewsMails(one.id, mails)]);
+export type NewsAction = "publish" | "save" | "stop" | "delete";
+export const saveNews = async (ctx: Ctx, action: string, key: string, wanted: Partial<Record<keyof News | "to", unknown>>): Promise<Did> => {
   const me = await mustSuper(ctx);
   stored.forget();
-  const before = await stored();
-  const settings = await c("settings");
-  const save = async (values: object) => {
-    const now = new Date();
-    await settings.updateOne({ key: "news" }, { $set: { ...values, updatedAt: now }, $setOnInsert: { createdAt: now, __v: 0 } }, { upsert: true });
-    stored.forget();
-  };
-  if (action === "stop") {
-    await save({ on: false });
-    await Promise.all([newsWithdrawn(GROUPS), stopNewsMails(GROUPS)]);
-    background("adminDid", () => adminDid(me, "news_stopped", { target: before.titleAr }));
-    return { note: "newsStopped" };
+  const all = await table();
+  const now = await stored();
+  const before = key ? now.find((one) => one.key === key) : undefined;
+  if (key && (!isId(key) || !before)) return no("newsGone");
+  const done = () => { stored.forget(); background("newsTold", () => tellReaders()); };
+  if (action === "stop" || action === "delete") {
+    if (!before) return no("newsGone");
+    if (action === "stop") await all.updateOne({ _id: oid(key) }, { $set: { on: false, updatedAt: new Date() } }); else await all.deleteOne({ _id: oid(key) });
+    await takeBack(before, GROUPS, GROUPS);
+    done();
+    background("adminDid", () => adminDid(me, action === "stop" ? "news_stopped" : "news_deleted", { target: before.titleAr }));
+    return { note: action === "stop" ? "newsStopped" : "newsDeleted" };
   }
   const values = { titleAr: clean(wanted.titleAr, 100).replace(/\n/g, " "), bodyAr: clean(wanted.bodyAr, 2000), titleEn: clean(wanted.titleEn, 100).replace(/\n/g, " "), bodyEn: clean(wanted.bodyEn, 2000) };
   const problems: Said[] = [];
   if (!values.titleAr) problems.push(["newsTitle"]);
   if (!values.bodyAr) problems.push(["newsBody"]);
   if (!!values.titleEn !== !!values.bodyEn) problems.push(["newsEnglish"]);
-  const to = readReach(wanted.to, before.to);
+  const to = readReach(wanted.to, before?.to ?? EMPTY.to);
   if (!GROUPS.some((group) => to[group].on)) problems.push(["newsNobody"]);
+  const again = action === "publish" || !before; // a new id: everyone sees it, also those who closed the one before
+  if (again && now.filter((one) => isLive(one) && one.key !== key).length >= NEWS_AT_ONCE) problems.push(["newsMany", { max: NEWS_AT_ONCE }]);
   let media: Media | null = null;
   const asked = wanted.media as Partial<Media> | null | undefined;
   if (asked) {
@@ -149,13 +202,16 @@ export const saveNews = async (ctx: Ctx, action: string, wanted: Partial<Record<
     if (there.includes(false)) problems.push(["newsFile"]);
   }
   if (problems.length) return { problems };
-  const again = action === "publish"; // a new id: everyone sees it, also those who closed the one before
-  // What is no longer wanted is taken back: lines in the list, and e-mails that have not left. New news replaces both.
+  // What is no longer wanted is taken back. Showing it again to everyone replaces all of it.
   const quiet = GROUPS.filter((group) => again || !to[group].notify);
-  const sent = again ? [] : before.sent.filter((mark) => !quiet.some((group) => mark === `${group}.notify`));
-  await save({ ...values, media, to, sent, ...(again ? { id: randomHex(8), on: true, at: new Date() } : {}) });
-  await Promise.all([newsWithdrawn(quiet), stopNewsMails(GROUPS.filter((group) => again || !to[group].mail))]);
-  if (again || (await live())) await deliver(me);
+  const sent = again ? [] : before!.sent.filter((mark) => !quiet.some((group) => mark === `${group}.notify`));
+  const at = new Date();
+  const change = { ...values, media, to, sent, updatedAt: at, ...(again ? { id: randomHex(8), on: true, at } : {}) };
+  const _id = before ? oid(before.key) : new ObjectId();
+  if (before) await all.updateOne({ _id }, { $set: change }); else await all.insertOne({ _id, createdAt: at, ...change } as Row);
+  if (before) await takeBack(before, quiet, GROUPS.filter((group) => again || !to[group].mail));
+  if (again || isLive(before!)) await deliver(me, String(_id));
+  done();
   background("adminDid", () => adminDid(me, again ? "news_published" : "news_edited", { target: values.titleAr }));
   return { note: again ? "newsPublished" : "saved" };
 };
@@ -164,11 +220,12 @@ export const cleanNews = async () => {
   const bucket = env().r2.bucket;
   const { objects } = await listObjects("news/", bucket);
   if (!objects.length) return;
-  stored.forget();
-  const { media } = await stored();
+  await takeOver();
+  const used = new Set<unknown>();
+  for (const { media } of [...(await (await table()).find({}, { projection: { media: 1 } }).toArray()), ...((await (await c("settings")).find({ key: "news" }).toArray()) as unknown as Row[])]) { used.add(media?.name); used.add(media?.still); }
   for (const { key, at } of objects) {
     const name = key.slice("news/".length);
-    if (!NEWS_FILE.test(name) || name === media?.name || name === media?.still || !(at < Date.now() - 86_400_000)) continue;
+    if (!NEWS_FILE.test(name) || used.has(name) || !(at < Date.now() - 86_400_000)) continue;
     await send("DELETE", `news/${name}`).catch((err) => { if (!(err instanceof StorageError)) throw err; log.warn("news.clean_failed", { err }); });
   }
 };

@@ -96,7 +96,7 @@ test("a graphics card is used when there is one, by the way that is quicker on i
 
 test("the super admin decides about size, picture and versions; what is refused leaves nothing behind", async () => {
   const boss = await enter("super");
-  const save = async (change) => { await boss.goto(`${at.base}/admin/settings`); await change(boss.locator("#new-videos")); await boss.locator("#new-videos button[type=submit]").click(); await boss.locator(".toast, #new-videos #told", { hasText: /\S/ }).first().waitFor(); };
+  const save = async (change) => { await boss.goto("about:blank"); await boss.goto(`${at.base}/admin/settings#new-videos`); await change(boss.locator("#new-videos")); await boss.locator("#new-videos button[type=submit]").click(); await boss.locator(".toast, #new-videos #told", { hasText: /\S/ }).first().waitFor(); };
   await save(async (form) => { await form.locator("[name=original]").waitFor(); for (const name of ["original", "q480"]) await form.locator(`[name=${name}]`).uncheck({ force: true }); });
   assert.match(await boss.locator("#new-videos #told").innerText(), /نسخة واحدة على الأقل/);
   await save(async (form) => { await form.locator("[name=original]").waitFor(); await form.locator("[name=original]").uncheck({ force: true }); await form.locator("[name=q720]").check({ force: true }); await form.locator("[name=maxHeight]").selectOption("720"); await form.locator("[name=maxGb]").fill("2"); });
@@ -121,11 +121,12 @@ test("the super admin decides about size, picture and versions; what is refused 
 test("the super admin stops new courses and new uploads; what has begun is finished, and its course cannot be deleted meanwhile", async (t) => {
   const boss = await enter("super");
   const allow = async (on) => {
-    await boss.goto(`${at.base}/admin/settings`);
-    await boss.locator("#features [name=coursesOpen]").waitFor(); // the page arrives in parts, and "force" does not wait for them to be shown
-    for (const name of ["coursesOpen", "uploadsOpen"]) await boss.locator(`#features [name=${name}]`).setChecked(on, { force: true });
+    await boss.goto("about:blank"); // the same address with a # would not load the page anew
+    await boss.goto(`${at.base}/admin/settings#features`);
+    await boss.locator("#features[open] [name=coursesOpen]").waitFor(); // the page arrives in parts, and "force" does not wait for them to be shown
+    for (const name of ["coursesOpen", "uploadsOpen", "filesOpen"]) await boss.locator(`#features [name=${name}]`).setChecked(on, { force: true });
     await boss.locator("#features button[type=submit]").click();
-    assert.ok(await eventually(async () => { const row = await at.db.collection("settings").findOne({ key: "main" }); return row?.coursesOpen === on && row.uploadsOpen === on; }));
+    assert.ok(await eventually(async () => { const row = await at.db.collection("settings").findOne({ key: "main" }); return row?.coursesOpen === on && row.uploadsOpen === on && row.filesOpen === on; }));
     await boss.waitForTimeout(process.env.E2E_APP === "worker" ? 15_500 : 0); // a second copy of the app may remember the old values for a moment
   };
   const page = await enter();

@@ -4,6 +4,7 @@ import { adminDid } from "../activity";
 import { c, isId, oid } from "../db";
 import { background } from "../log";
 import { ticketUpdated } from "../notify";
+import { deskChanged } from "../shell";
 import { ideas } from "../search";
 import { MEDICAL, groupsOf } from "@/search/medical";
 import { type Ctx, mustAdmin } from "../session";
@@ -38,6 +39,7 @@ export const setTicket = async (ctx: Ctx, id: string, resolve: boolean): Promise
   // Only a real change is news: the button can be pressed twice.
   const changed = isId(id) ? await (await c("supporttickets")).findOneAndUpdate({ _id: oid(id), status: resolve ? { $ne: "resolved" } : "resolved" }, resolve ? { $set: { status: "resolved", resolvedAt: new Date(), updatedAt: new Date() } } : { $set: { status: "open", updatedAt: new Date() }, $unset: { resolvedAt: 1 } }, { projection: { sender: 1, issueLabel: 1 } }) : null;
   if (changed) {
+    deskChanged();
     background("ticketUpdated", () => ticketUpdated(changed, resolve));
     background("adminDid", () => adminDid(me, resolve ? "ticket_resolved" : "ticket_reopened", { target: changed.issueLabel }));
   }
@@ -46,6 +48,7 @@ export const setTicket = async (ctx: Ctx, id: string, resolve: boolean): Promise
 export const deleteTicket = async (ctx: Ctx, id: string): Promise<Did> => {
   const me = await mustAdmin(ctx);
   const gone = isId(id) ? await (await c("supporttickets")).findOneAndDelete({ _id: oid(id) }) : null;
+  if (gone) deskChanged();
   if (gone) background("adminDid", () => adminDid(me, "ticket_deleted", { target: gone.issueLabel }));
   return { redirect: "/admin/support?status=all&done=deleted" };
 };
