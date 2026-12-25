@@ -7,11 +7,13 @@ import { redirect } from "next/navigation";
 import type { Did } from "@/server/core/admin/common";
 import type { CourseFields, Made, NewLecture } from "@/server/core/admin/courses";
 import { FEATURES } from "@/server/core/features";
+import type { NewsAction } from "@/server/core/news";
 import type { saveSlides as saveSlidesCore } from "@/server/core/slides";
 import type { saveSplash as saveSplashCore } from "@/server/core/splash";
 import { get, words } from "@/server/page";
 import { adminText } from "@/text/admin";
 import { fill } from "@/text/fill";
+import { PARTS } from "@/text/parts-of-day";
 import type { Outcome } from "@/ui/form";
 
 const field = (form: FormData, name: string, max = 2000) => { const value = form.get(name); return typeof value === "string" ? value.slice(0, max) : ""; };
@@ -37,8 +39,15 @@ export async function addAdmin(_: Outcome, form: FormData) { return tell(await g
 export async function removeAdmin(_: Outcome, form: FormData) { return tell(await get("removeAdmin", field(form, "number", 12), field(form, "password", 200))); }
 export async function block(_: Outcome, form: FormData) { return tell(await get("block", field(form, "type", 10), field(form, "value", 200), field(form, "reason", 400))); }
 export async function unblock(_: Outcome, form: FormData) { return tell(await get("unblock", field(form, "id", 40))); }
+/** Each section of the settings has its own form; only what that one holds is sent. */
 export async function changeSettings(_: Outcome, form: FormData) {
-  return tell(await get("changeSettings", { signupsOpen: ticked(form, "signupsOpen"), oneDeviceLimit: ticked(form, "oneDeviceLimit"), coversOn: ticked(form, "coversOn"), creditText: field(form, "creditText", 200), creditUrl: field(form, "creditUrl", 300), supportTelegramUrl: field(form, "supportTelegramUrl", 300), fileTypes: form.getAll("fileTypes").map(String), maxUploadMb: field(form, "maxUploadMb", 10), loginMaxFailures: field(form, "loginMaxFailures", 10), loginLockMinutes: field(form, "loginLockMinutes", 10) }));
+  const part = field(form, "part", 10);
+  return tell(await get("changeSettings", {
+    ...(part === "access" ? { signupsOpen: ticked(form, "signupsOpen"), oneDeviceLimit: ticked(form, "oneDeviceLimit"), loginMaxFailures: field(form, "loginMaxFailures", 10), loginLockMinutes: field(form, "loginLockMinutes", 10) } : {}),
+    ...(part === "support" ? { supportTelegramUrl: field(form, "supportTelegramUrl", 300) } : {}),
+    ...(part === "files" ? { fileTypes: form.getAll("fileTypes").map(String), maxUploadMb: field(form, "maxUploadMb", 10) } : {}),
+    ...(part === "look" ? { coversOn: ticked(form, "coversOn"), creditText: field(form, "creditText", 200), creditUrl: field(form, "creditUrl", 300) } : {}),
+  }));
 }
 /** Only what the form shows is sent; what is not ticked is off. */
 export async function changeFeatures(_: Outcome, form: FormData) { return tell(await get("changeFeatures", Object.fromEntries(FEATURES.map((name) => [name, ticked(form, name)])))); }
@@ -57,7 +66,9 @@ type Place = { url: string; headers: Record<string, string> };
 export async function coverUpload(id: string, type: string, sizes: number[]): Promise<Outcome & { name?: string; pass?: string; files?: Place[] }> { const { files, name, pass, ...did } = await get("coverUpload", String(id), String(type), sizes); return files ? { files, name, pass } : tell(did); }
 export async function setCover(id: string, name: string, pass: string) { return tell(await get("setCover", String(id), String(name), String(pass))); }
 export async function newsUpload(type: string, size: number, still: { type: string; size: number } | null): Promise<Outcome & { files?: (Place & { name: string })[] }> { const { files, ...did } = await get("newsUpload", String(type), size, still); return files ? { files } : tell(did); }
-export async function saveNews(action: "publish" | "save" | "stop", wanted: Record<string, unknown>) { return tell(await get("saveNews", String(action), wanted)); }
+/** `key`: which announcement; empty for a new one. */
+export async function saveNews(action: NewsAction, key: string, wanted: Record<string, unknown>) { return tell(await get("saveNews", String(action), String(key), wanted)); }
+export async function saveGreetings(_: Outcome, form: FormData) { return tell(await get("saveGreetings", Object.fromEntries((["ar", "en"] as const).flatMap((lang) => PARTS.map((part) => [`${lang}-${part}`, field(form, `${lang}-${part}`, 4000).replace(/\r\n?/g, "\n")]))))); }
 export async function mailAgain(_: Outcome, form: FormData) { return tell(await get("mailAgain", field(form, "id", 40))); }
 export async function importMails(_: Outcome) { return tell(await get("importMails")); }
 export async function saveCampaign(id: string, design: unknown, audience: unknown): Promise<Outcome & { id?: string }> { const { id: made, ...did } = await get("saveCampaign", String(id), design, audience); return made ? { id: made } : tell(did); }

@@ -1,7 +1,8 @@
 /** Who is asking. Every function of the core that shows or changes something private starts here. */
 import { randomUUID } from "node:crypto";
-import { type ObjectId, type Session, type User, c, same } from "./db";
+import { type ObjectId, type Session, type User, c, oid, same } from "./db";
 import { env } from "./env";
+import { ENDED, type Who, end, wires } from "./live";
 import { background, log } from "./log";
 import { settings } from "./site";
 import { type Claims, readToken, signToken } from "./tokens";
@@ -31,7 +32,10 @@ export const mayManage = (actor: Me, target: Role) => actor.email === target.ema
 const REMEMBER_MS = 15_000;
 const known = new Map<string, { session: Session; userId: string; until: number }>();
 const forgetWhere = (test: (key: string, userId: string) => boolean) => { for (const [key, entry] of known) if (test(key, entry.userId)) known.delete(key); };
-export const forgetAllSessions = () => known.clear();
+export const forgetAllSessions = () => {
+  known.clear();
+  for (const wire of wires()) void identifyWire(wire.who).then((me) => { if (!me) wire.close(ENDED.out); }).catch(() => {});
+};
 
 export const isBlocked = async (ip: string, deviceId?: string) => {
   const any = [...(ip ? [{ type: "ip", value: ip }] : []), ...(deviceId ? [{ type: "device", value: deviceId }] : [])];
@@ -39,33 +43,34 @@ export const isBlocked = async (ip: string, deviceId?: string) => {
 };
 
 const MINUTE = 60_000;
-export const identify = async (ctx: Ctx): Promise<Me | null> => {
-  const claims = readToken(ctx.token);
-  if (!claims) return null;
+const look = async (sessionId: string, ip: string, who: { email: string } | { _id: ObjectId }): Promise<Me | null> => {
   const [groups, users] = await Promise.all([c("sessiongroups"), c("users")]);
-  const key = `${claims.sessionId}|${ctx.ip}`;
+  const key = `${sessionId}|${ip}`;
   const hit = known.get(key);
   const fresh = hit && hit.until > Date.now() ? hit : null;
   const [group, user] = await Promise.all([
-    fresh ? null : groups.findOne({ "sessions.sessionId": claims.sessionId }),
-    users.findOne({ email: claims.data }, { projection: { password: 0, mfa: 0 } }),
+    fresh ? null : groups.findOne({ "sessions.sessionId": sessionId }),
+    users.findOne(who, { projection: { password: 0, mfa: 0 } }),
   ]);
-  const session = fresh?.session ?? group?.sessions.find((s) => s.sessionId === claims.sessionId);
+  const session = fresh?.session ?? group?.sessions.find((s) => s.sessionId === sessionId);
   if (!user || !session || user.deactivatedAt || !same(fresh?.userId ?? group?.userId, user._id)) return null;
   const superAdmin = isSuper(user);
   if (!fresh) {
-    if (!superAdmin && (await isBlocked(ctx.ip, session.deviceId))) {
-      await revoke(claims.sessionId);
+    if (!superAdmin && (await isBlocked(ip, session.deviceId))) {
+      await revoke(sessionId);
       return null;
     }
     if (known.size > 5000) known.clear();
     known.set(key, { session, userId: String(user._id), until: Date.now() + REMEMBER_MS });
     if (Date.now() - session.lastSeenAt.getTime() > 5 * MINUTE) {
-      background("lastSeen", () => groups.updateOne({ userId: user._id, "sessions.sessionId": claims.sessionId }, { $set: { "sessions.$.lastSeenAt": new Date() } }));
+      background("lastSeen", () => groups.updateOne({ userId: user._id, "sessions.sessionId": sessionId }, { $set: { "sessions.$.lastSeenAt": new Date() } }));
     }
   }
-  return { _id: user._id, id: String(user._id), email: user.email, userName: user.userName, userId: user.userId ?? null, admin: isAdmin(user), superAdmin, courses: (user.courses ?? []).map(String), sessionId: claims.sessionId, lang: user.lang ?? null, session };
+  return { _id: user._id, id: String(user._id), email: user.email, userName: user.userName, userId: user.userId ?? null, admin: isAdmin(user), superAdmin, courses: (user.courses ?? []).map(String), sessionId, lang: user.lang ?? null, session };
 };
+export const identify = async (ctx: Ctx): Promise<Me | null> => { const claims = readToken(ctx.token); return claims && look(claims.sessionId, ctx.ip, { email: claims.data }); };
+/** The same for a connection that has been open for a while: whoever was signed out, stopped or blocked since then is nobody. */
+export const identifyWire = async (who: Who): Promise<Me | null> => (who.until > Date.now() ? look(who.sid, who.ip, { _id: oid(who.id) }) : null);
 
 export const must = async (ctx: Ctx) => { const me = await identify(ctx); if (!me) throw new Refusal(ctx.token ? "revoked" : "signin"); return me; };
 export const mustAdmin = async (ctx: Ctx) => {
@@ -87,15 +92,21 @@ export const openSession = async (user: User, ctx: Ctx, device: string) => {
   const keep = (await settings()).oneDeviceLimit ? 1 : 10;
   await (await c("sessiongroups")).updateOne({ userId: user._id }, { $push: { sessions: unlimited ? entry : { $each: [entry], $slice: -keep } }, $setOnInsert: { __v: 0 } as never }, { upsert: true });
   forgetWhere((_, userId) => userId === String(user._id));
+  if (!unlimited) {
+    const left = new Set(((await (await c("sessiongroups")).findOne({ userId: user._id }))?.sessions ?? []).map((s) => s.sessionId));
+    end((who) => who.id === String(user._id) && !left.has(who.sid), ENDED.out);
+  }
   return entry.sessionId;
 };
 export const revoke = async (sessionId: string) => {
   await (await c("sessiongroups")).updateOne({ "sessions.sessionId": sessionId }, { $pull: { sessions: { sessionId } } });
   forgetWhere((key) => key.startsWith(`${sessionId}|`));
+  end((who) => who.sid === sessionId, ENDED.out);
 };
 export const revokeAll = async (userId: ObjectId, except?: string) => {
   await (await c("sessiongroups")).updateOne({ userId }, except ? { $pull: { sessions: { sessionId: { $ne: except } } } } : { $set: { sessions: [] } });
   forgetWhere((key, id) => id === String(userId) && !(except && key.startsWith(`${except}|`)));
+  end((who) => who.id === String(userId) && who.sid !== except, ENDED.out);
 };
 
 /**

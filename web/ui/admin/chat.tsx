@@ -1,8 +1,9 @@
 "use client";
 /**
- * Private chat between a super admin and an admin. While the page is seen it asks for what is new every few seconds, less
- * often when nothing happens, and not at all in the background. A message is on the screen before it is sent; it carries a
- * key, so that sending it again after a lost answer never makes two of it.
+ * Private chat between a super admin and an admin. Messages, "read", "typing" and who is there arrive over the app's open
+ * connection (ui/live.ts) the moment they happen; nothing asks for them. Every change of a chat has a number, so a gap is
+ * noticed and only what is missing is fetched. A message is on the screen before it is sent; it carries a key, so that
+ * sending it again after a lost answer never makes two of it.
  */
 import { useRouter } from "next/navigation";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -12,20 +13,20 @@ import { fill } from "@/text/fill";
 import { sure } from "../dialog";
 import { Go } from "../go";
 import { Icon } from "../icon";
+import { live as line } from "../live";
 import { Menu, MenuItem } from "../menu";
 import { Name } from "../name";
 import { Empty } from "../parts";
 import { say } from "./act";
 
 type Words = AdminText["chat"];
+const { ask } = line;
+const TYPING_MS = 6000;
+/** Only where no open connection can be had, such as behind a proxy that refuses them. */
+const WITHOUT_MS = 15_000;
 interface Waiting { key: string; text: string; at: string; failed: boolean }
 /** What was typed and not sent, for as long as this tab lives. It is never written to the device. */
 const drafts = new Map<string, string>();
-const ask = async (verb: string, body: object) => {
-  const answer = await fetch(`/admin/chat/${verb}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(20_000) }).catch(() => null);
-  if (answer?.status === 401) window.dispatchEvent(new Event("ohs:signed-out"));
-  return { status: answer?.status ?? 0, body: (await answer?.json().catch(() => ({}))) ?? {} };
-};
 const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (n) => n.toString(16).padStart(2, "0")).join("");
 const useMounted = () => { const [on, set] = useState(false); useEffect(() => set(true), []); return on; };
 const locale = (lang: "ar" | "en") => (lang === "ar" ? "ar-u-nu-latn" : "en");
@@ -67,12 +68,14 @@ export function Chat({ superAdmin, people: first, thread: start, max, t, lang }:
   const log = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const cursor = useRef(Math.max(0, ...(start?.messages ?? []).map((m) => m.rev)));
-  const live = useRef({ low: true, active: 0, typed: 0, messages });
+  const cleared = useRef(start?.cleared ?? 0);
+  const live = useRef({ low: true, typed: 0, read: 0, messages });
   live.current.low = low;
   live.current.messages = messages;
   const hold = useRef<number | null>(null);
 
-  const take = useCallback((fresh: Bubble[]) => {
+  const take = useCallback((fresh: Bubble[], upTo: number) => {
+    if (upTo > cleared.current) { cleared.current = upTo; cursor.current = Math.max(cursor.current, upTo); setMessages((all) => all.filter((m) => m.seq > upTo)); setState((old) => ({ ...old, more: false })); }
     if (!fresh.length) return;
     for (const m of fresh) cursor.current = Math.max(cursor.current, m.rev);
     setMessages((all) => {
@@ -84,47 +87,75 @@ export function Chat({ superAdmin, people: first, thread: start, max, t, lang }:
     if (mine.size) setWaiting((all) => (all.some((w) => mine.has(w.key)) ? all.filter((w) => !mine.has(w.key)) : all));
   }, []);
 
-  /* ---------- asking for what is new ---------- */
+  /* ---------- what is new ---------- */
+  /** What is on the screen counts as read, but only while someone is looking at it. */
+  const see = useCallback(() => {
+    const last = live.current.messages.findLast((m) => !m.mine)?.seq ?? 0;
+    if (!who || !live.current.low || last <= live.current.read || document.visibilityState !== "visible" || !document.hasFocus()) return;
+    live.current.read = last;
+    void ask("read", { with: who, read: last }).then(({ status }) => { if (status !== 200) live.current.read = 0; });
+  }, [who]);
+  useEffect(see, [see, messages, low]);
   const sync = useRef<() => void>(() => {});
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     let running = false, again = false, over = false;
-    live.current.active = Date.now();
-    const next = () => { clearTimeout(timer); if (over || document.visibilityState !== "visible") return; const quiet = Date.now() - live.current.active; timer = setTimeout(() => void run(), quiet < 60_000 ? 3000 : quiet < 300_000 ? 8000 : 20_000); };
+    const stopTyping = new Map<string, ReturnType<typeof setTimeout>>();
+    const change = (id: string, to: Partial<Person>) => setPeople((all) => all.map((p) => (p.id === id ? { ...p, ...to } : p)));
+    const without = () => { clearTimeout(timer); if (!over && !line.isOpen()) timer = setTimeout(() => { if (document.visibilityState === "visible" && !line.isOpen()) void run(); else without(); }, WITHOUT_MS); };
     const run = async () => {
-      clearTimeout(timer);
-      if (over || document.visibilityState !== "visible") return;
+      if (over) return;
       if (running) { again = true; return; }
       running = true;
-      const last = live.current.messages.findLast((m) => !m.mine)?.seq;
-      const seen = live.current.low && document.hasFocus() ? last : undefined;
-      const { status, body } = await ask("sync", who ? { with: who, after: cursor.current, ...(seen ? { read: seen } : {}), ...(Date.now() - live.current.typed < 4000 ? { typing: true } : {}) } : {});
+      const { status, body } = await ask("sync", who ? { with: who, after: cursor.current } : {});
       running = false;
       if (over) return;
       setOffline(status === 0 || status >= 500);
       if (status === 404 || (status === 409 && body.code === "off")) return router.refresh(); // turned off, or no longer someone to talk to
       if (status === 200) {
-        setPeople(body.people);
+        setPeople(body.people as Person[]);
         const now = body.thread as Thread | null;
         if (now) {
-          if (now.messages.length) live.current.active = Date.now();
           const whole = cursor.current === 0;
-          take(now.messages);
+          take(now.messages, now.cleared);
           setState((old) => ({ locked: now.locked, started: now.started, read: Math.max(old.read, now.read), more: whole ? now.more : old.more }));
           if (now.messages.length >= 200) again = true;
         }
       }
       if (again) { again = false; return void run(); }
-      next();
+      without();
     };
     sync.current = () => void run();
-    const back = () => { if (document.visibilityState === "visible") { live.current.active = Date.now(); void run(); } else clearTimeout(timer); };
-    void run();
+    const stop = line.subscribe((heard) => {
+      if (heard.t === "open") return void run();
+      if (heard.t === "lost") { clearTimeout(timer); timer = setTimeout(() => { if (!line.isOpen() && document.visibilityState === "visible") void run(); }, 4000); return; }
+      if (heard.t === "person") return change(heard.id, { online: heard.online, seenAt: heard.seenAt, ...(heard.online ? {} : { typing: false }) });
+      if (heard.t === "typing") {
+        change(heard.with, { typing: true });
+        clearTimeout(stopTyping.get(heard.with));
+        stopTyping.set(heard.with, setTimeout(() => change(heard.with, { typing: false }), TYPING_MS));
+        return;
+      }
+      if (heard.t !== "chat") return;
+      const now = heard.thread as Thread;
+      const person = heard.person as Person | null;
+      if (!person) return router.refresh();
+      const theirs = now.messages.some((m) => !m.mine);
+      setPeople((all) => { const old = all.find((p) => p.id === person.id); return [...all.filter((p) => p !== old), { ...person, typing: !!old?.typing && !theirs }].sort((a, b) => (b.last?.at ?? "").localeCompare(a.last?.at ?? "") || a.name.localeCompare(b.name)); });
+      if (heard.with !== who) return;
+      setState((old) => ({ ...old, locked: now.locked, started: now.started, read: Math.max(old.read, now.read) }));
+      const first = Math.min(...now.messages.map((m) => m.rev));
+      if (now.messages.length && first > Math.max(cursor.current, now.cleared) + 1) return void run(); // something before it has not arrived
+      take(now.messages, now.cleared);
+    });
+    line.reading(who ?? "");
+    // What happened between drawing the page and this moment. Without a connection yet, it comes with "open".
+    if (line.isOpen()) void run(); else timer = setTimeout(() => { if (!line.isOpen()) void run(); }, 4000);
+    const back = () => see();
     document.addEventListener("visibilitychange", back);
     addEventListener("focus", back);
-    addEventListener("online", back);
-    return () => { over = true; clearTimeout(timer); document.removeEventListener("visibilitychange", back); removeEventListener("focus", back); removeEventListener("online", back); };
-  }, [who, router, take]);
+    return () => { over = true; clearTimeout(timer); for (const t of stopTyping.values()) clearTimeout(t); stop(); line.reading(""); document.removeEventListener("visibilitychange", back); removeEventListener("focus", back); };
+  }, [who, router, take, see]);
 
   /* ---------- sending: one after the other, in the order they were written ---------- */
   const queue = useRef<Promise<unknown>>(Promise.resolve());
@@ -138,7 +169,8 @@ export function Chat({ superAdmin, people: first, thread: start, max, t, lang }:
         setMessages((all) => (all.some((m) => m.id === message.id) ? all : [...all, message].sort((a, b) => a.seq - b.seq)));
         setWaiting((all) => all.filter((w) => w.key !== one.key));
         setState((old) => ({ ...old, started: true }));
-        return sync.current();
+        if (!line.isOpen()) sync.current();
+        return;
       }
       setWaiting((all) => all.map((w) => (w.key === one.key ? { ...w, failed: true } : w)));
       if (answer.body.code === "locked") setState((old) => ({ ...old, locked: true }));
@@ -152,7 +184,6 @@ export function Chat({ superAdmin, people: first, thread: start, max, t, lang }:
     if (!text) return;
     if (text.length > max) return say(fill(t.long, { max }));
     const one = { key: newKey(), text, at: new Date().toISOString(), failed: false };
-    live.current.active = Date.now();
     live.current.typed = 0;
     write("");
     setWaiting((all) => [...all, one]);
@@ -166,13 +197,20 @@ export function Chat({ superAdmin, people: first, thread: start, max, t, lang }:
     const { status } = await ask("remove", { with: who, id: m.id });
     if (status !== 200) return say(t.failed);
     setMessages((all) => all.filter((x) => x.id !== m.id));
-    sync.current();
   };
   const lock = async (locked: boolean) => {
     if (locked && !(await sure({ title: fill(t.lockSure, { name: other!.name }), body: t.lockBody, yes: t.lock, danger: false }))) return;
     const { status } = await ask("lock", { with: who, locked });
     if (status !== 200) return say(t.failed);
     setState((old) => ({ ...old, locked }));
+    change({ locked });
+  };
+  const change = (to: Partial<Person>) => setPeople((all) => all.map((p) => (p.id === who ? { ...p, ...to } : p)));
+  const clear = async () => {
+    if (!(await sure({ title: fill(t.clearSure, { name: other!.name }), body: t.clearBody, yes: t.clear }))) return;
+    const { status } = await ask("clear", { with: who });
+    if (status !== 200) return say(t.failed);
+    say(t.cleared);
     sync.current();
   };
   const loadOlder = async () => {
@@ -184,7 +222,7 @@ export function Chat({ superAdmin, people: first, thread: start, max, t, lang }:
     if (status !== 200) return say(t.failed);
     hold.current = log.current!.scrollHeight - log.current!.scrollTop;
     setMessages((all) => [...(body.messages as Bubble[]).filter((m) => !all.some((x) => x.id === m.id)), ...all]);
-    setState((old) => ({ ...old, more: body.more }));
+    setState((old) => ({ ...old, more: body.more === true }));
   };
 
   /* ---------- where one is in the conversation ---------- */
@@ -193,7 +231,6 @@ export function Chat({ superAdmin, people: first, thread: start, max, t, lang }:
     if (!box) return;
     if (hold.current !== null) { box.scrollTop = box.scrollHeight - hold.current; hold.current = null; } else if (live.current.low) box.scrollTop = box.scrollHeight;
   }, [messages, waiting, mounted, state.locked]);
-  useEffect(() => { if (low) sync.current(); }, [low]); // now they are really seen
   const scrolled = () => { const box = log.current!; setLow(box.scrollHeight - box.scrollTop - box.clientHeight < 60); };
   // On a phone the chat fills what the keyboard leaves free. Safari does not shrink the page for it, so it is measured.
   useEffect(() => {
@@ -241,7 +278,7 @@ export function Chat({ superAdmin, people: first, thread: start, max, t, lang }:
             <Face p={other} small />
             <div className="grow"><h2 id="chat-with"><Name>{other.name}</Name></h2><p className={other.online || other.typing ? "small chat-on" : "small muted"} role="status">{mounted ? seenText(other, lang, t) : other.online ? t.online : "\u00a0"}</p></div>
             {state.locked && <span className="badge"><Icon name="lock" size="sm" />{t.locked}</span>}
-            {superAdmin && <Menu label={t.options}><MenuItem icon={state.locked ? "unlock" : "lock"} onClick={() => void lock(!state.locked)}>{state.locked ? t.unlock : t.lock}</MenuItem></Menu>}
+            {superAdmin && <Menu label={t.options}><MenuItem icon={state.locked ? "unlock" : "lock"} onClick={() => void lock(!state.locked)}>{state.locked ? t.unlock : t.lock}</MenuItem>{messages.length > 0 && <MenuItem icon="trash" danger onClick={() => void clear()}>{t.clear}</MenuItem>}</Menu>}
           </header>
           {offline && <p className="chat-offline small" role="status"><Icon name="wifi-off" size="sm" />{t.offline}</p>}
           <div className="chat-area">
@@ -278,7 +315,7 @@ export function Chat({ superAdmin, people: first, thread: start, max, t, lang }:
             <form className="chat-write" onSubmit={(e) => { e.preventDefault(); send(); }}>
               <label htmlFor="chat-text" className="sr-only">{t.write}</label>
               <textarea ref={field} id="chat-text" className="textarea" rows={1} dir="auto" placeholder={t.write} value={draft} maxLength={max} enterKeyHint={undefined}
-                onChange={(e) => { write(e.target.value); live.current.typed = live.current.active = Date.now(); }}
+                onChange={(e) => { write(e.target.value); if (who && e.target.value && Date.now() - live.current.typed > 3000) { live.current.typed = Date.now(); line.typing(who); } }}
                 onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia("(hover: hover) and (pointer: fine)").matches) { e.preventDefault(); send(); } }} />
               <button type="submit" className="btn chat-send" aria-label={t.send} disabled={!draft.trim()}><Icon name="send" flip /></button>
             </form>

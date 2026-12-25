@@ -40,6 +40,7 @@ browser ─► host/worker.ts or host/node.ts ─► server/http/front.ts ─►
 | The student's number moves over the picture | nothing | No browser can stop a screen recorder; a copy now says whose it is. The super admin decides how it looks and moves (`mark/look.ts`) | Dashboard → App settings → Video protection, or `VIDEO_MARK=off` |
 | Full screen is always our player; where a browser offers only its own (iPhones, browsers inside other apps) ours fills the window (`ui/fullscreen.ts`) | the system's player | Nothing of ours can be drawn over the system's player, so the number and our messages were missing. For the same reason there is no picture-in-picture while the number is on. In Safari the address bar can stay visible | `fillWindow`, `keepOurPlayer` in `ui/player.tsx` |
 | New lectures are encoded in the browser with WebCodecs and Mediabunny | the script with ffmpeg by hand; ffmpeg.wasm; a paid encoding service | Nothing to install, the graphics card is used, and pieces are sent while others are still made. ffmpeg.wasm cannot use the graphics card and is many times slower. Mediabunny (MPL-2.0, no dependencies, about 450 KB compressed, downloaded only by admins who add a video) reads and writes the files; it is built into one file and never runs on the server | "Add from an encoded folder" on the course's page, with `scripts/encode-video.js` |
+| News travels over one open connection | asking every few seconds | Instant, and fewer requests: an open app costs one when it opens. Server-sent events only go one way | `docs/architecture.md`, The open connection |
 | Nightly copy to R2 | – | The free database plan keeps no backups | `BACKUPS_ENABLED=false` |
 | One switch of the domain | moving page by page | The owner allows 30 minutes; two apps behind one address is the riskier way | `docs/deploy.md`, Going back |
 
@@ -103,10 +104,22 @@ Measured on 24 December 2026, before video went straight from R2: 20,500 request
 watched, 1,400 pages, 900 times the number of unread messages. 33 students watched 24 hours of video. Without the pieces, and with a report every two
 minutes, the same day is about 3,500 to 4,500 requests (an estimate: measure again after the release). If the limit is ever reached, Cloudflare answers with an error until midnight UTC. The paid plan (5 dollars a month) has 10 million requests a month and more object time.
 
+## The open connection
+Every open app of a signed-in person keeps one WebSocket to `/live` (`ui/live.ts`). What changes is sent over it at once: the numbers on the badges, a
+message, who is there, who is typing, a new announcement, and "this page has changed", after which the page fetches its new content and swaps it in place.
+Nothing is asked for at intervals. `core/live.ts` knows who is connected and tells them; `core/lines.ts` answers what they send. A function in `core/`
+that changes something others can see calls `changed(...)`.
+- Whoever connects is looked up like any other request: the cookie, the session, and our own address as the origin. Everything asked over the connection goes
+  through the same `core/` functions, which look the person up again. The connection ends when the session does.
+- On Workers the object Core holds the connections and may sleep meanwhile; Cloudflare answers the 30-second sign of life without waking it. On Node it is the
+  package `ws` (MIT, no dependencies, used by the Node host only): Node has no WebSocket server of its own.
+- A lost connection is made again after a growing, uneven wait, and then the page catches up. After five minutes in the background it is closed. Where a network
+  lets no such connection through, a chat asks every 15 seconds, and the badges are right after each page.
+- A release ends all connections; they come back by themselves.
+
 ## Private chat
-`core/chat.ts`; collections `chats` (one for each pair of a super admin and an admin), `chatmessages`, `chatpresence`. The page posts to
-`/admin/chat/sync` every 3 seconds while something happens, every 20 when nothing does, and not at all in the background; there is no open connection to
-keep. `rev` counts every change of a chat, so an answer holds only what came after the last one the page has. A message carries a key made by the page:
+`core/chat.ts`; collections `chats` (one for each pair of a super admin and an admin), `chatmessages`, `chatpresence`. Everything
+goes over the open connection (below). `rev` counts every change of a chat, so an answer holds only what came after the last one the page has. A message carries a key made by the page:
 sent again after a lost answer, it is still there once. A notification says who wrote, never what, and is not sent while the chat is on the other's screen.
 
 ## Finished, by hand

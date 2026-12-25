@@ -112,21 +112,34 @@ test("the notice for everyone appears on the home page of guests, and goes away"
   assert.doesNotMatch((await createClient(base).get("/")).text.replace(/<script[\s\S]*?<\/script>/g, ""), new RegExp(text));
 });
 
+// The new app has a form for each group of settings; the earlier app has one for all of them. Everything is sent, and the first refusal is what counts.
+const GROUPS = { loginMaxFailures: ["signupsOpen", "oneDeviceLimit", "loginMaxFailures", "loginLockMinutes"], supportTelegramUrl: ["supportTelegramUrl"], maxUploadMb: ["maxUploadMb", "fileTypes"], coversOn: ["coversOn", "creditUrl", "creditText"] };
+const saveSettings = async (boss, values) => {
+  if (!NEXT) return boss.submit("/admin/settings", "loginMaxFailures", values);
+  let answer;
+  for (const [field, names] of Object.entries(GROUPS)) {
+    const own = Object.fromEntries(Object.entries(values).filter(([name]) => names.includes(name)));
+    if (!Object.keys(own).length) continue;
+    answer = await boss.submit("/admin/settings", field, own);
+    if (/notice-error/.test(answer.text)) return answer;
+  }
+  return answer;
+};
 test("settings are checked and take effect", async () => {
   const boss = await signedIn("super");
   const good = { oneDeviceLimit: "on", loginMaxFailures: "7", loginLockMinutes: "20", supportTelegramUrl: "https://t.me/new_support", maxUploadMb: "40", fileTypes: ["pdf", "docx"] };
-  refused(await boss.submit("/admin/settings", "loginMaxFailures", { ...good, supportTelegramUrl: "https://evil.example/x" }));
+  refused(await saveSettings(boss, { ...good, supportTelegramUrl: "https://evil.example/x" }));
   assert.doesNotMatch((await boss.get("/admin/settings")).text, /evil\.example/);
   const page = await boss.get("/admin/settings");
   assert.match(/<input[^>]*name="signupsOpen"[^>]*>/.exec(page.text)[0], /checked/);
   // An unticked box is simply not sent.
-  ok(await boss.submit("/admin/settings", "loginMaxFailures", { ...good, signupsOpen: [] }));
+  ok(await saveSettings(boss, { ...good, signupsOpen: [] }));
   const after = (await boss.get("/admin/settings")).text;
   assert.match(after, /new_support/);
   assert.doesNotMatch(/<input[^>]*name="signupsOpen"[^>]*>/.exec(after)[0], /checked/);
   assert.match(/<input[^>]*name="loginLockMinutes"[^>]*>/.exec(after)[0], /value="20"/);
   assert.doesNotMatch((await createClient(base).get("/signup")).text, /name="userName"/);
-  ok(await boss.submit("/admin/settings", "loginMaxFailures", { ...good, signupsOpen: "on", fileTypes: ["pdf", "docx", "pptx", "zip"], supportTelegramUrl: "https://t.me/example_support" }));
+  ok(await saveSettings(boss, { ...good, signupsOpen: "on", fileTypes: ["pdf", "docx", "pptx", "zip"], supportTelegramUrl: "https://t.me/example_support" }));
   assert.match((await createClient(base).get("/signup")).text, /name="userName"/);
 });
 
@@ -236,13 +249,13 @@ test("covers are off until a super admin turns them on; the link under the profi
   const [boss, student] = [await signedIn("super"), await signedIn("student")];
   const cover = /class="cover/;
   for (const page of ["/", "/courses", "/profile"]) assert.doesNotMatch(visible((await student.get(page)).text), cover, page);
-  ok(await boss.submit("/admin/settings", "loginMaxFailures", { ...settings, coversOn: "on", creditUrl: "https://example.test/about", creditText: "من نحن" }));
+  ok(await saveSettings(boss, { ...settings, coversOn: "on", creditUrl: "https://example.test/about", creditText: "من نحن" }));
   assert.match(visible((await student.get("/courses")).text), cover);
   const profile = visible((await student.get("/profile")).text);
   assert.match(profile, /href="https:\/\/example\.test\/about"[^>]*><bdi>من نحن</);
-  refused(await boss.submit("/admin/settings", "loginMaxFailures", { ...settings, creditUrl: "javascript:alert(1)", creditText: "x" }));
+  refused(await saveSettings(boss, { ...settings, creditUrl: "javascript:alert(1)", creditText: "x" }));
   assert.doesNotMatch((await student.get("/profile")).text, /javascript:alert/);
-  ok(await boss.submit("/admin/settings", "loginMaxFailures", { ...settings, coversOn: [], creditUrl: "", creditText: "" }));
+  ok(await saveSettings(boss, { ...settings, coversOn: [], creditUrl: "", creditText: "" }));
   assert.doesNotMatch(visible((await student.get("/profile")).text), /example\.test\/about|class="credit/);
   assert.doesNotMatch(visible((await student.get("/courses")).text), cover);
   assert.equal((await (await signedIn("admin")).get("/admin/settings")).location, "/dashboard");
@@ -297,5 +310,6 @@ test("what's new: only for those who were here before it, once, and its file onl
   assert.equal((await seenPost({ id: { $ne: 1 } })).status, 400);
   assert.equal((await seenPost({ id })).status, 204);
   assert.equal(await waiting(student), undefined);
-  for (const [who, where] of [["admin", "/dashboard"], ["student", "/"]]) assert.equal((await (await signedIn(who)).get("/admin/news")).location, where);
+  for (const [who, where] of [["admin", "/dashboard"], ["student", "/"], [null, "/login"]]) for (const page of ["news", "news/new", "greetings", "slides"]) assert.ok(((await (who ? await signedIn(who) : createClient(base)).get(`/admin/${page}`)).location ?? "").startsWith(where), `${who} ${page}`);
+  assert.equal((await (await signedIn("super")).get("/admin/news/none-such")).status, 404);
 });

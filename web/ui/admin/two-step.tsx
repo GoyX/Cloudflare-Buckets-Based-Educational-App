@@ -1,4 +1,5 @@
 "use client";
+import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import type { AdminText } from "@/text/admin";
 import { type Action, Told, useAsk } from "../form";
@@ -7,13 +8,14 @@ import { CopyText } from "./act";
 
 /** The last step: a first code from the phone, and then the emergency codes, shown once. */
 export function TwoStepSetup({ action, setup, t, children }: { action: Action; setup: string; t: AdminText["twoStep"] & Pick<AdminText, "copy" | "copied">; children: ReactNode }) {
+  const router = useRouter();
   const { outcome, form, pending } = useAsk(action);
   if (outcome.step) {
     return (
       <div className="stack">
         <Notice kind="ok"><div><strong>{t.codes}</strong><p>{t.codesAbout}</p></div></Notice>
         <ul className="codes mono" dir="ltr">{outcome.step.split("\n").map((code) => <li key={code}>{code}</li>)}</ul>
-        <div className="cluster"><CopyText text={outcome.step} label={t.copy} done={t.copied} /><button type="button" className="btn" onClick={() => location.reload()}>{t.done}</button></div>
+        <div className="cluster"><CopyText text={outcome.step} label={t.copy} done={t.copied} /><button type="button" className="btn" onClick={() => router.refresh()}>{t.done}</button></div>
       </div>
     );
   }

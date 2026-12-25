@@ -6,6 +6,8 @@ import { evaluate } from "./files-policy";
 import { env } from "./env";
 import { background } from "./log";
 import { type Ctx, type Me, identify, must } from "./session";
+import { deskChanged } from "./shell";
+import { greetings } from "./greetings";
 import { shownSlides } from "./slides";
 import { covers, markLook, notice, privacy, remembered, settings } from "./site";
 
@@ -59,7 +61,10 @@ export const course = async (ctx: Ctx, id: string) => {
   // Files are for enrolled students only, and a problem with them never hides the course.
   const files = owned ? await visibleFiles(found, { videoId: null }).catch(() => []) : [];
   const chapters = (found.chapters ?? []).map((ch) => ({ id: String(ch._id), title: ch.chapTitle, lectures: (ch.videos ?? []).map((v) => ({ ...lectureItem(v), done: isDone(by.get(String(v._id))) })), files: files.filter((f) => same(f.file.chapterId, ch._id)).map((f) => f.item) }));
+  const lectures = owned ? chapters.flatMap((ch) => ch.lectures) : [];
+  const { next, last } = goOn(lectures.map((x) => ({ ...x, _id: x.id })), [...by.values()].sort((a, b) => (b.lastAt?.getTime() ?? 0) - (a.lastAt?.getTime() ?? 0)));
   return {
+    next: next ? { id: next.id, title: next.title } : null, started: !!last,
     id, title: found.title, description: found.description, price: found.price, cover: cover(found.thumbnail), students: found.students ?? 0, hours: found.hours ?? 0, language: found.lang ?? "",
     learn: found.learnPoint ?? [], lectures: chapters.reduce((n, ch) => n + ch.lectures.length, 0), chapters, files: files.filter((f) => !f.file.chapterId).map((f) => f.item), owned, marks: owned && site.finishOpen, signedIn: !!me,
   };
@@ -85,6 +90,7 @@ export const requestActivation = async (ctx: Ctx, id: string) => {
   // Asking again while waiting changes nothing, so the place in the queue is kept.
   const waiting = await requests.findOne({ userId: me._id, courseId: found._id, status: "waiting" }, { projection: { _id: 1 } });
   if (!waiting) await requests.updateOne({ userId: me._id, courseId: found._id }, { $set: { status: "waiting", at: now }, $unset: { answeredAt: 1, answeredBy: 1 } }, { upsert: true });
+  if (!waiting) deskChanged();
   return { redirect: `/payment/${id}` };
 };
 
@@ -132,7 +138,7 @@ export const home = async (ctx: Ctx) => {
     ...reachable.filter((f) => f.createdAt.getTime() > since && !recent.some((r) => same(r.documentId, f._id))).map((f) => ({ kind: "file" as const, at: f.createdAt.getTime(), title: f.title, course: title(f.courseId), href: f.videoId ? `/watch/${f.courseId}/${f.videoId}#files` : `/course/${f.courseId}#files` })),
   ].sort((a, b) => b.at - a.at).slice(0, 5);
   const files3 = recent.flatMap((r) => { const f = reachable.find((x) => same(x._id, r.documentId)); return f ? [fileItem(f, null)] : []; }).slice(0, 3);
-  return { status, slides, push: site.pushOpen, cards: cards.filter((card) => !me.courses.includes(card.id)), me: { name: me.userName, admin: me.admin }, mine, fresh, files: files3, waiting: requests.map((r) => ({ id: String(r.courseId), title: cards.find((x) => x.id === String(r.courseId))?.title ?? "" })).filter((r) => r.title) };
+  return { status, slides, push: site.pushOpen, cards: cards.filter((card) => !me.courses.includes(card.id)), me: { name: me.userName, admin: me.admin }, greetings: await greetings(ctx.lang), mine, fresh, files: files3, waiting: requests.map((r) => ({ id: String(r.courseId), title: cards.find((x) => x.id === String(r.courseId))?.title ?? "" })).filter((r) => r.title) };
 };
 
 const enrolledIn = async (ctx: Ctx, id: string) => {

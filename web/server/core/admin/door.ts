@@ -5,11 +5,13 @@
 import { c, isId, oid } from "../db";
 import { type Ctx, mustAdmin, mustSuper } from "../session";
 import { chatPage } from "../chat";
+import { newsOne } from "../news";
 import { byNumber } from "./common";
 
 export const adminDoor = async (ctx: Ctx, path: string): Promise<boolean> => {
-  if (/^\/admin\/(admins|settings|slides|news|mail|security|diagnostics)(\/|$)/.test(path)) {
+  if (/^\/admin\/(admins|settings|slides|greetings|news|mail|security|diagnostics)(\/|$)/.test(path)) {
     await mustSuper(ctx);
+    if (path.startsWith("/admin/news/")) return !!(await newsOne(ctx, path.split("/")[3] ?? ""));
     const [, , , , campaign] = path.split("/");
     return !path.startsWith("/admin/mail/write/") || campaign === "new" || (isId(campaign) && !!(await (await c("mailcampaigns")).findOne({ _id: oid(campaign) }, { projection: { _id: 1 } })));
   }

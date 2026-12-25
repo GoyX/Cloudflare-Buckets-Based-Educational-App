@@ -8,6 +8,8 @@ import { Go } from "./go";
 import { Icon, type IconName } from "./icon";
 import { diary } from "./diary";
 import { Finder, finder, useFinder } from "./finder";
+import { Menu } from "./menu";
+import { live } from "./live";
 import { announce } from "./news-store";
 import { returnTo } from "./place";
 import { working } from "./working";
@@ -17,6 +19,16 @@ const under = (path: string, ...roots: string[]) => roots.some((r) => path === r
 /** Where a student was in each tab, so that coming back continues there, as in an installed app. */
 const places = new Map<string, { url: string; y: number }>();
 
+/** Whether a page shows what has just changed somewhere else. Never while a lecture plays or something is being written. */
+const shows = (path: string, what: string) => {
+  if (what === "desk") return under(path, "/dashboard", "/admin/payments", "/admin/support") && !/^\/admin\/support\/./.test(path);
+  if (what === "chats") return path === "/dashboard";
+  if (what === "settings") return !/^\/(watch|admin|manage|dashboard|login|signup|payment|support)(\/|$)/.test(path) || path === "/admin/chat" || path.startsWith("/admin/chat/");
+  if (what === "status") return path === "/";
+  if (what === "course") return path === "/" || under(path, "/courses", "/course", "/payment", "/notifications", "/profile");
+  return path === "/notifications" || (/^(files|lecture)$/.test(what) && (path === "/" || under(path, "/course"))); // the list itself, and what is new
+};
+
 /** `admin` only decides whether the shortcut to the dashboard is drawn. The dashboard checks for itself. */
 export function Shell({ icon, signedIn, admin, t, search, words }: { icon: string; signedIn: boolean; admin: boolean; t: Text["shell"]; search: Text["search"]; words: { retry: string; browse: string } }) {
   const path = usePathname();
@@ -24,6 +36,7 @@ export function Shell({ icon, signedIn, admin, t, search, words }: { icon: strin
   const router = useRouter();
   const [unread, setUnread] = useState(0);
   const [chats, setChats] = useState(0);
+  const [desk, setDesk] = useState(0);
   const tabs: Tab[] = [
     { key: "home", href: "/", label: t.home, icon: "home", on: path === "/" },
     { key: "courses", href: "/courses", label: t.courses, icon: "book", on: under(path, "/courses", "/course", "/payment", "/watch") },
@@ -48,31 +61,50 @@ export function Shell({ icon, signedIn, admin, t, search, words }: { icon: strin
   };
   useEffect(() => { const place = wanted.current; if (place && place.url.split("?")[0] === path) { wanted.current = null; returnTo(place.y); } }, [path]);
 
-  /* ---------- the badge, and noticing that this device was signed out ---------- */
+  /* ---------- the badges, news, and noticing that this device was signed out: all of it comes over the open connection ---------- */
+  const at = useRef(path);
+  at.current = path;
   useEffect(() => {
     if (!signedIn) return;
     let gone = false;
-    let askedAt = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let missed = false;
+    const take = (now: { count?: number; chats?: number; desk?: number; news?: string | null }) => {
+      if (now.chats !== undefined) setChats(now.chats);
+      if (now.desk !== undefined) setDesk(now.desk);
+      if (now.news !== undefined) announce(now.news);
+      if (now.count === undefined) return;
+      setUnread(now.count);
+      void (now.count ? navigator.setAppBadge?.(now.count) : navigator.clearAppBadge?.())?.catch(() => {});
+    };
+    /** The page on the screen shows this: it is fetched again and changes in place. Not all phones at the same moment. */
+    const redraw = (what: string) => {
+      if (!shows(at.current, what)) return;
+      if (document.visibilityState === "hidden") { missed = true; return; }
+      clearTimeout(timer);
+      timer = setTimeout(() => router.refresh(), 200 + Math.random() * 1800);
+    };
+    const out = () => { if (!under(at.current, "/watch")) router.refresh(); }; // the player says it itself, over the lecture
+    /** Only while no connection can be had. */
     const ask = async () => {
-      if (document.visibilityState === "hidden") return;
-      askedAt = Date.now();
       const answer = await fetch("/notifications/unread-count").catch(() => null);
       if (gone || !answer) return;
-      if (answer.status === 401) { window.dispatchEvent(new Event("ohs:signed-out")); return void router.refresh(); }
-      if (!answer.ok) return;
-      const { count, news, chats: waiting = 0 } = await answer.json();
-      setUnread(count);
-      setChats(waiting);
-      if (news) announce(news);
-      void (count ? navigator.setAppBadge?.(count) : navigator.clearAppBadge?.())?.catch(() => {});
+      if (answer.status === 401) return void window.dispatchEvent(new Event("ohs:signed-out"));
+      if (answer.ok) take(await answer.json());
     };
-    void ask();
-    // A push message brings the number at once ("ohs:notices"); this is for those without, and need not be often.
-    const timer = setInterval(ask, 5 * 60_000);
-    const back = () => { if (Date.now() - askedAt > 60_000) void ask(); };
+    const stopHearing = live.subscribe((heard) => {
+      if (heard.t === "pulse") { take(heard); if (heard.about) redraw(heard.about); }
+      else if (heard.t === "chat") { setChats(heard.chats); redraw("chats"); }
+      else if (heard.t === "changed") redraw(heard.what);
+    });
+    const stop = live.start(() => void ask());
+    const back = () => { if (document.visibilityState === "visible" && missed) { missed = false; router.refresh(); } };
+    // From the service worker: for an app whose connection is just being made again.
+    const pushed = () => { if (!live.isOpen() && document.visibilityState === "visible") void ask(); };
     document.addEventListener("visibilitychange", back);
-    window.addEventListener("ohs:notices", ask);
-    return () => { gone = true; clearInterval(timer); document.removeEventListener("visibilitychange", back); window.removeEventListener("ohs:notices", ask); };
+    window.addEventListener("ohs:notices", pushed);
+    window.addEventListener("ohs:signed-out", out);
+    return () => { gone = true; clearTimeout(timer); stop(); stopHearing(); document.removeEventListener("visibilitychange", back); window.removeEventListener("ohs:notices", pushed); window.removeEventListener("ohs:signed-out", out); };
   }, [signedIn, router]);
   const noticesLabel = unread ? fill(t.unreadCount, { n: unread }) : t.notifications;
   const badge = unread > 99 ? "99+" : unread;
@@ -97,7 +129,7 @@ export function Shell({ icon, signedIn, admin, t, search, words }: { icon: strin
         <div className="wrap topbar-in">
           <Go className="brand" href="/" aria-label={t.brandHome}><img src={icon} width={32} height={32} alt="" /><span>OHS Academy</span></Go>
           <nav className="topnav" aria-label={t.mainNav}>
-            {tabs.filter((x) => x.key !== "notices" && x.key !== "search").map((x) => { const link = <Go key={x.key} href={x.href} aria-current={x.on ? "page" : undefined}><Icon name={x.icon} flip={x.icon === "login"} />{x.label}</Go>; return x.key === "account" && admin ? <More key={x.key} t={t} chats={chats}>{link}</More> : link; })}
+            {tabs.filter((x) => x.key !== "notices" && x.key !== "search").map((x) => { const link = <Go key={x.key} href={x.href} aria-current={x.on ? "page" : undefined}><Icon name={x.icon} flip={x.icon === "login"} />{x.label}</Go>; return x.key === "account" && admin ? <More key={x.key} t={t} chats={chats} desk={desk}>{link}</More> : link; })}
           </nav>
           <div className="topbar-actions">
             <Go className="top-search" href="/search" data-stays="" onClick={open} onPointerEnter={finder.near}><Icon name="search" /><span className="grow">{t.search}</span><Keys /></Go>
@@ -115,7 +147,7 @@ export function Shell({ icon, signedIn, admin, t, search, words }: { icon: strin
             <span className="tab-icon"><Icon name={x.icon} flip={x.icon === "login"} fill={!!here(x)} />{x.key === "notices" && unread > 0 && <span className="bell-badge num" aria-hidden="true">{badge}</span>}</span>
             <span>{x.label}{x.key === "notices" && unread > 0 && <span className="sr-only">{noticesLabel.slice(t.notifications.length)}</span>}</span>
           </Go>
-        ); return x.key === "account" && admin ? <More key={x.key} t={t} chats={chats}>{link}</More> : link; })}
+        ); return x.key === "account" && admin ? <More key={x.key} t={t} chats={chats} desk={desk}>{link}</More> : link; })}
       </nav>
       <Finder t={search} signedIn={signedIn} words={words} />
       <Connection t={t} />
@@ -128,13 +160,17 @@ function Keys() {
   const mac = useSyncExternalStore(() => () => {}, () => /Mac/.test(navigator.platform), () => false);
   return <kbd className="num" aria-hidden="true">{mac ? "⌘K" : "Ctrl K"}</kbd>;
 }
-/** The dashboard and the private chat, one step nearer for admins: it shows while a mouse is over the account, or the keyboard is on it. */
-function More({ t, chats, children }: { t: Text["shell"]; chats: number; children: ReactNode }) {
-  const [shown, setShown] = useState(false);
+/** The dashboard and the private chat, one step nearer for admins: a small arrow beside the account opens them. */
+function More({ t, chats, desk, children }: { t: Text["shell"]; chats: number; desk: number; children: ReactNode }) {
+  const all = chats + desk;
+  const Row = ({ href, icon, label, n }: { href: string; icon: IconName; label: string; n: number }) => <Go className="menu-item" href={href}><Icon name={icon} /><span className="grow">{label}</span>{n > 0 && <span className="badge badge-brand num" aria-label={fill(t.waiting, { n })}>{n}</span>}</Go>;
   return (
-    <span className="nav-more" onPointerEnter={(e) => { if (e.pointerType === "mouse") setShown(true); }} onPointerLeave={() => setShown(false)} onFocus={(e) => { if (e.target.matches(":focus-visible")) setShown(true); }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setShown(false); }} onKeyDown={(e) => { if (e.key === "Escape") setShown(false); }} onClick={() => setShown(false)}>
+    <span className="nav-more">
       {children}
-      {shown && <span className="nav-list"><Go className="menu-item" href="/dashboard"><Icon name="grid" />{t.dashboard}</Go><Go className="menu-item" href="/admin/chat"><Icon name="chat" />{t.chat}{chats > 0 && <span className="badge badge-brand num">{chats}</span>}</Go></span>}
+      <Menu label={all ? `${t.accountMore}, ${fill(t.waiting, { n: all })}` : t.accountMore} className="menu-roomy" button={{ className: "nav-arrow", inside: <><Icon name="chevron-down" size="sm" />{all > 0 && <span className="nav-dot" aria-hidden="true" />}</> }}>
+        <Row href="/dashboard" icon="grid" label={t.dashboard} n={desk} />
+        <Row href="/admin/chat" icon="chat" label={t.chat} n={chats} />
+      </Menu>
     </span>
   );
 }

@@ -8,6 +8,7 @@ import { Icon } from "@/ui/icon";
 import { Empty, FileList } from "@/ui/parts";
 import { type Props, read } from "./load";
 import { Player } from "@/ui/player";
+import { WatchMore } from "@/ui/watch-more";
 
 export const generateMetadata = async ({ params }: Props): Promise<Metadata> => ({ title: (await read(params)).title });
 export default async function Page({ params }: Props) {
@@ -18,15 +19,17 @@ export default async function Page({ params }: Props) {
   return (
     <section aria-label={w.player} className="stack" style={{ gap: "1rem", minWidth: 0 }}>
       {now.empty ? <Empty icon="video" title={w.emptyTitle} body={w.emptyBody} /> : (
-          <Player key={now.id} lecture={{ id: now.id, courseId: now.courseId, videoId: now.videoId, title: now.title, course: now.course, position: now.position, positionAt: now.positionAt, previous: now.previous, next: now.next, mark: now.mark, guard: now.guard }} t={{ resumed: w.resumed, restart: w.restart, nextLecture: w.nextLecture, startsIn: w.startsIn, playNow: w.playNow, cancel: w.cancel, autoNext: w.autoNext, signedOutTitle: w.signedOutTitle, signedOutBody: w.signedOutBody, failedTitle: w.failedTitle, failedBody: w.failedBody, blockedTitle: w.blockedTitle, blockedBody: w.blockedBody, retry: w.retry, login: t.auth.login }}>
-            <div className="now-playing"><h1><Name>{now.title}</Name></h1><p className="muted small"><Name>{now.chapter}</Name> · {fill(w.number, { n: now.number, total: now.total })}</p></div>
-            <div className="watch-controls">
-              <div className="cluster">
-                {now.previous && <Go play href={`/watch/${now.courseId}/${now.previous.id}`} className="btn btn-sm btn-line"><Icon name="arrow" className="i-back" />{w.previous}</Go>}
-                {now.next && <Go play href={`/watch/${now.courseId}/${now.next.id}`} className="btn btn-sm">{w.next}<Icon name="arrow" flip /></Go>}
+          <Player key={now.id} lecture={{ id: now.id, courseId: now.courseId, videoId: now.videoId, title: now.title, course: now.course, position: now.position, positionAt: now.positionAt, previous: now.previous, next: now.next, mark: now.mark, guard: now.guard }} t={{ resumed: w.resumed, restart: w.restart, nextLecture: w.nextLecture, startsIn: w.startsIn, playNow: w.playNow, cancel: w.cancel, signedOutTitle: w.signedOutTitle, signedOutBody: w.signedOutBody, failedTitle: w.failedTitle, failedBody: w.failedBody, blockedTitle: w.blockedTitle, blockedBody: w.blockedBody, retry: w.retry, login: t.auth.login }}>
+            <div className="watch-bar">
+              <div className="now-playing"><h1><Name>{now.title}</Name></h1><p className="muted small"><Name>{now.chapter}</Name> · {fill(w.number, { n: now.number, total: now.total })}</p></div>
+              <div className="watch-controls" role="group" aria-label={w.controls}>
                 {now.marks && <FinishButton courseId={now.courseId} id={now.id} done={now.done} t={t.finish} />}
+                <span className="watch-steps">
+                  {now.previous && <Go play href={`/watch/${now.courseId}/${now.previous.id}`} className="doc-tool" aria-label={w.previous} title={`${w.previous}: ${now.previous.title}`}><Icon name="arrow" className="i-back" /></Go>}
+                  {now.next && <Go play href={`/watch/${now.courseId}/${now.next.id}`} className="doc-tool" aria-label={w.next} title={`${w.next}: ${now.next.title}`}><Icon name="arrow" flip /></Go>}
+                  <WatchMore help={`/support?page=watch&from=${encodeURIComponent(`/watch/${now.courseId}/${now.id}`)}#video-help`} t={{ more: w.more, autoNext: w.autoNext, help: w.help }} />
+                </span>
               </div>
-              <Go className="link small" href={`/support?page=watch&from=${encodeURIComponent(`/watch/${now.courseId}/${now.id}`)}#video-help`}>{w.help}</Go>
             </div>
           </Player>
       )}

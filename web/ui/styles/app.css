@@ -175,13 +175,24 @@ main > *, .stack > *, .panel > * { min-width: 0; }
 @media (hover: hover) { .menu-item:not(:disabled):hover { background: var(--surface-2); } }
 .menu-button { flex: none; }
 .doc.doc-admin.has-menu { grid-template-columns: 2.5rem minmax(0, 1fr) auto; }
-.nav-more { position: relative; display: inline-flex; }
-.tabbar .nav-more { flex: 1 1 0; justify-content: center; min-width: 0; max-width: 6.5rem; }
+.nav-more { position: relative; display: inline-flex; align-items: center; }
+.tabbar .nav-more { flex: 0.4 0 5.5rem; justify-content: center; min-width: 0; max-width: 8.5rem; }
 .tabbar .nav-more > .tab { flex: 1; }
-.nav-list { position: absolute; z-index: 1; top: 100%; inset-inline-start: 0; min-width: 100%; padding-top: 0.375rem; animation: finder-in 0.14s ease backwards; }
-.nav-list .menu-item { width: max-content; min-width: 100%; border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow-2); }
-.tabbar .nav-list { top: auto; bottom: 100%; inset-inline-start: 50%; min-width: 0; padding: 0 0 0.375rem; translate: -50% 0; }
-[dir="rtl"] .tabbar .nav-list { translate: 50% 0; }
+.nav-more .tab-icon { max-width: 100%; }
+.tabbar .nav-arrow { align-self: flex-start; }
+.tabbar .nav-more > .tab { min-width: 2.75rem; }
+.doc-tool.chat-back { flex: none; min-width: 2.75rem; }
+.nav-arrow { position: relative; display: inline-grid; place-items: center; flex: none; width: 2.75rem; min-height: 2.75rem; border-radius: var(--r-md); color: var(--ink-2); }
+.nav-arrow > .i { transition: transform 0.18s ease; }
+.nav-arrow:has(+ :popover-open) { background: var(--surface-2); color: var(--ink); }
+.nav-arrow:has(+ :popover-open) > .i { transform: rotate(180deg); }
+.nav-arrow:active { background: var(--surface-2); }
+@media (hover: hover) { .nav-arrow:hover { background: var(--surface-2); } }
+.nav-dot { position: absolute; top: 0.25rem; inset-inline-end: 0.375rem; width: 0.625rem; height: 0.625rem; border: 2px solid var(--surface); border-radius: 50%; background: var(--brand); box-sizing: content-box; }
+.menu-roomy { min-width: 15rem; padding: 0.5rem; }
+.menu-roomy:popover-open { display: grid; gap: 0.375rem; }
+.menu-roomy .menu-item { min-height: 3.25rem; padding-inline: 1rem; font-size: 1rem; }
+label.menu-item { cursor: pointer; }
 
 /* ---------- from one page to the next ---------- */
 [data-moved] main { animation: page-in 0.2s ease-out; }
@@ -194,7 +205,48 @@ main > *, .stack > *, .panel > * { min-width: 0; }
 .credit { margin-top: 1.75rem; text-align: center; }
 .credit a { display: inline-flex; align-items: center; min-height: 2.75rem; padding-inline: 0.75rem; color: var(--ink-3); font-size: 0.875rem; text-decoration: underline; text-underline-offset: 0.25em; }
 
+/* ---------- the bars stay above everything that scrolls ---------- */
+/* What a page stacks inside itself (players, sticky boxes, moving rows, fading in) is settled inside that page and can never come out over the bars. */
+main { position: relative; z-index: 0; isolation: isolate; }
+/* A layer of their own from the first frame, not one made in the middle of scrolling. */
+.topbar, .tabbar { transform: translateZ(0); backface-visibility: hidden; }
+.has-full :is(.topbar, .tabbar) { visibility: hidden; }
+
 /* ---------- admin ---------- */
+/* Sections that open: a list one can take in at a glance, with the forms behind it. */
+.drawers { display: grid; gap: 0.625rem; min-width: 0; }
+.groups { gap: 1.75rem; }
+.group { gap: 0.75rem; }
+.settings { max-width: 44rem; }
+.drawer { min-width: 0; scroll-margin-top: calc(var(--topbar-h) + 1rem); }
+.drawer > summary { min-height: 4rem; justify-content: flex-start; }
+.drawer > summary > .badge { flex: none; }
+.drawer > summary .tile-icon { width: 2.5rem; height: 2.5rem; }
+.drawer > summary .tile-icon .i { color: inherit; transform: none; }
+.drawer-title { display: block; }
+.drawer .chapter-sub { overflow-wrap: anywhere; }
+.drawer > summary:focus-visible { outline-offset: -2px; }
+@media (hover: hover) { .drawer > summary:hover { background: var(--surface-2); } }
+.drawer-in { padding: 1.25rem 1rem; border-top: 1px solid var(--line); }
+.drawer-links { margin: -1.25rem -1rem; }
+.drawer-links > li + li { border-top: 1px solid var(--line); }
+@media (min-width: 54rem) { .drawers-two { grid-template-columns: 1fr 1fr; align-items: start; gap: 1.25rem; } }
+.with-menu { display: flex; align-items: center; padding-inline-end: 0.5rem; }
+.with-menu > .row-link { flex: 1; min-width: 0; }
+.row-badges { gap: 0.375rem; justify-content: flex-end; }
+
+/* ---------- under the video, and a course one has ---------- */
+.watch-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1.25rem; }
+.watch-bar > .now-playing { flex: 1 1 16rem; min-width: 0; }
+.watch-bar > .watch-controls { flex: 0 1 auto; gap: 0.5rem; }
+.watch-steps { display: inline-flex; align-items: center; border-radius: var(--r-md); box-shadow: inset 0 0 0 1px var(--line-strong); }
+@media (max-width: 39.99rem) { .watch-bar > .watch-controls { flex-basis: 100%; } }
+.my-course { grid-template-columns: minmax(0, 1fr); max-width: 52rem; gap: 1.25rem; }
+.my-course .detail-body { grid-area: auto; }
+.my-course > *, .my-course > .panel > *, .my-course .detail-body > * { min-width: 0; }
+.empty .btn .i { width: 1.25rem; height: 1.25rem; color: inherit; }
+.my-course > .page-head { padding-bottom: 0; }
+
 .anywhere { overflow-wrap: anywhere; }
 .plain { min-width: 0; margin: 0; padding: 0; border: 0; }
 .plain > legend { margin-bottom: 0.375rem; padding: 0; }

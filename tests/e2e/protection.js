@@ -135,7 +135,7 @@ test("full screen is our own player with the number on the picture, on Android a
 
 test("the super admin sees each change of the number at once, and saves it for the students", async () => {
   const page = await open("super");
-  await page.goto(`${base}/admin/settings`);
+  await page.goto(`${base}/admin/settings#video`);
   const mark = page.locator(".mark-preview .video-mark");
   await mark.first().waitFor({ state: "attached" });
   const style = (name) => mark.first().evaluate((el, n) => getComputedStyle(el).getPropertyValue(n), name);

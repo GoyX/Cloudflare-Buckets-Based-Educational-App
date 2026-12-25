@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { words } from "@/server/page";
 import { load } from "./load";
 import { fill } from "@/text/fill";
+import type { Part } from "@/text/parts-of-day";
 import { CourseCard, time } from "@/ui/course-parts";
 import { Go } from "@/ui/go";
 import { Hello } from "@/ui/hello";
@@ -58,7 +59,7 @@ export default async function Page() {
       <main id="main" className="wrap desk">
         {announcement}
         {slides}
-        <header className="desk-head"><Hello name={me.name} words={h.greetings} day={baghdad.day} hour={baghdad.hour} /></header>
+        <header className="desk-head"><Hello name={me.name} words={{ ...h.greetings, ...home.greetings } as Record<Part, readonly string[]>} day={baghdad.day} hour={baghdad.hour} /></header>
         {waiting.map((w) => <Notice key={w.id}><span><strong>{h.waitingTitle}</strong><br />{fill(h.waitingBody, { title: w.title })}</span></Notice>)}
         {now?.next && (
           <section aria-label={now.started ? h.continue : h.start}>

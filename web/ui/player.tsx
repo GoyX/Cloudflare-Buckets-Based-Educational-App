@@ -1,7 +1,7 @@
 "use client";
 import { Name } from "@/ui/name";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, createContext, useEffect, useRef, useState } from "react";
 import type { Text } from "@/text";
 import { clock, fill } from "@/text/fill";
 import { diary } from "./diary";
@@ -22,7 +22,9 @@ import { watching } from "./watching";
 declare module "react" { namespace JSX { interface IntrinsicElements { "video-player": React.HTMLAttributes<HTMLElement> & React.Attributes; "video-skin": React.HTMLAttributes<HTMLElement>; "hlsjs-video": React.HTMLAttributes<HTMLElement> & { src?: string; playsInline?: boolean; ref?: React.Ref<HTMLVideoElement> } } } }
 type Neighbour = { id: string; title: string } | null;
 interface Lecture { id: string; courseId: string; videoId: string; title: string; course: string; position: number; positionAt: number; previous: Neighbour; next: Neighbour; mark: { number: string; look: Look } | null; guard: boolean }
-export type Words = Pick<Text["watch"], "resumed" | "restart" | "nextLecture" | "startsIn" | "playNow" | "cancel" | "autoNext" | "signedOutTitle" | "signedOutBody" | "failedTitle" | "failedBody" | "blockedTitle" | "blockedBody" | "retry"> & { login: string };
+/** Whether the next lecture starts by itself; null after the last one. The menu under the video shows it (ui/watch-more.tsx). */
+export const AutoNext = createContext<{ on: boolean; set: (on: boolean) => void } | null>(null);
+export type Words = Pick<Text["watch"], "resumed" | "restart" | "nextLecture" | "startsIn" | "playNow" | "cancel" | "signedOutTitle" | "signedOutBody" | "failedTitle" | "failedBody" | "blockedTitle" | "blockedBody" | "retry"> & { login: string };
 
 const AUTO = "ohs:v1:autonext";
 /** The account's copy of a place wins unless the one on this device is newer. */
@@ -134,6 +136,7 @@ export function Player({ lecture: given, t, children }: { lecture: Lecture; t: W
     /* ---------- trouble: find out what it is, try again from the same place ---------- */
     let waitedAt = 0;
     on("waiting stalled", (e) => { if (Date.now() - waitedAt > 10_000) { waitedAt = Date.now(); diary.note("warn", `player ${e.type} at ${Math.round(video.currentTime)}s`); } });
+    on("ohs:signed-out", () => { video.pause(); setTrouble("signedOut"); }, window);
     on("loadedmetadata", () => diary.note("info", `video ready ${video.videoWidth}x${video.videoHeight}, ${Math.round(length())}s`));
     on("error", async () => {
       diary.note("error", `player error code=${video.error?.code ?? "?"} ${video.error?.message ?? ""}`);
@@ -206,12 +209,11 @@ export function Player({ lecture: given, t, children }: { lecture: Lecture; t: W
         {trouble && (
           <div className="player-overlay" role="alert">
             <strong>{t[`${trouble}Title`]}</strong><p className="small">{t[`${trouble}Body`]}</p>
-            {trouble === "signedOut" ? <a className="btn btn-sm" href={`/login?next=/watch/${lecture.courseId}/${lecture.id}`}>{t.login}</a> : <button type="button" className="btn btn-sm" onClick={trouble === "blocked" ? () => location.reload() : again}><Icon name="refresh" />{t.retry}</button>}
+            {trouble === "signedOut" ? <Go className="btn btn-sm" href={`/login?next=/watch/${lecture.courseId}/${lecture.id}`}>{t.login}</Go> : <button type="button" className="btn btn-sm" onClick={trouble === "blocked" ? () => location.reload() /* the only one in the app: an extension that was turned off is gone from a new page only */ : again}><Icon name="refresh" />{t.retry}</button>}
           </div>
         )}
       </div>
-      {children}
-      {next && <label className="check"><input type="checkbox" className="switch" checked={auto} onChange={(e) => { setAuto(e.target.checked); store.set(AUTO, e.target.checked); }} />{t.autoNext}</label>}
+      <AutoNext value={next ? { on: auto, set: (on) => { setAuto(on); store.set(AUTO, on); } } : null}>{children}</AutoNext>
     </>
   );
 }

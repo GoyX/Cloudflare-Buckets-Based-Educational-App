@@ -1,5 +1,6 @@
 "use client";
 /** Writes "What's new": the text in both languages, a film or picture, and a look at the window before anyone else sees it. */
+import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { newsUpload, saveNews } from "@/app/(admin)/actions";
 import type { Media, NewsItem, Reach, Way } from "@/server/core/news";
@@ -14,9 +15,10 @@ import { working } from "../working";
 import { say } from "./act";
 import { openFilm, openImage, picture, putFile } from "./send-file";
 
-type Now = { id: string; titleAr: string; bodyAr: string; titleEn: string; bodyEn: string; media: Media | null; live: boolean; maxMb: number; to: Reach; sent: string[]; mails: { people: Record<keyof Reach, number>; perDay: number } };
+type Now = { key: string; id: string; titleAr: string; bodyAr: string; titleEn: string; bodyEn: string; media: Media | null; live: boolean; maxMb: number; to: Reach; sent: string[]; mails: { people: Record<keyof Reach, number>; perDay: number } };
 const GROUPS = ["students", "admins"] as const;
 export function NewsForm({ now, t, words, lang }: { now: Now; t: AdminText["news"]; words: Text["news"]; lang: "ar" | "en" }) {
+  const router = useRouter();
   const form = useRef<HTMLFormElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const [media, setMedia] = useState(now.media);
@@ -60,10 +62,12 @@ export function NewsForm({ now, t, words, lang }: { now: Now; t: AdminText["news
       if ((action === "publish" || sends.length) && !(await sure({ title: action === "publish" ? t.publishSure : t.sendSure, body: [...(action === "publish" ? [shows] : []), ...sends].join(" · "), yes: action === "publish" ? t.publish : t.save, danger: false }))) return;
     }
     setBusy(true);
-    const answer = await working.during(saveNews(action, read())).catch((error: unknown) => notSent(error));
+    const answer = await working.during(saveNews(action, now.key, read())).catch((error: unknown) => notSent(error));
     setBusy(false);
     setOutcome({ errors: answer.errors });
-    if (answer.note) say(answer.note);
+    if (!answer.note) return;
+    say(answer.note);
+    if (!now.key) router.push("/admin/news");
   };
   const preview = () => { const { titleAr, bodyAr, titleEn, bodyEn } = read(); const en = lang === "en" && titleEn; setShown({ id: "", title: (en ? titleEn : titleAr) || t.noTitle, body: en ? bodyEn : bodyAr, media }); };
   const text = (name: "titleAr" | "bodyAr" | "titleEn" | "bodyEn", label: string, dir: "rtl" | "ltr", required = false) => (

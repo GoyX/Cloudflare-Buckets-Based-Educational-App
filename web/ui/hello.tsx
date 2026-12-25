@@ -1,11 +1,10 @@
 "use client";
 /** The greeting of the home page. It follows the clock of the reader's own device, and changes when the part of the day does. */
 import { useEffect, useState } from "react";
-import type { Text } from "@/text";
 import { fill } from "@/text/fill";
+import { type Part, partOf } from "@/text/parts-of-day";
 
-type Greetings = Text["home"]["greetings"];
-export const partOf = (hour: number): keyof Greetings => (hour < 4 || hour >= 22 ? "night" : hour < 6 ? "dawn" : hour < 12 ? "morning" : hour < 15 ? "noon" : hour < 18 ? "afternoon" : "evening");
+type Greetings = Record<Part, readonly string[]>;
 /** The same words for a whole hour, so that coming back to the page does not shuffle them. */
 const pick = (all: Greetings, day: number, hour: number) => { const list = all[partOf(hour)]; return list[(day * 7 + hour) % list.length]!; };
 

@@ -8,22 +8,43 @@ const assert = require("node:assert/strict");
 const { USERS, idOf } = require("../local/seed.js");
 const { at, problems, open, phone, shot, post, eventually, settled, PICTURE, GIF, COURSE, FIRST, person } = require("../local/visitors.js");
 
-test("the greeting follows the clock of the reader, in both languages", async () => {
-  const words = { night: /night|late/i, morning: /morning|new day|rise/i, evening: /evening|day is winding/i };
-  for (const [part, moment] of [["morning", "2026-12-20T05:30:00Z"], ["evening", "2026-12-20T16:30:00Z"], ["night", "2026-12-20T20:30:00Z"]]) {
-    const page = await open("student", { timezoneId: "Asia/Baghdad" });
+test("the greeting follows the clock of the reader, and says what the super admin wrote for that hour", async () => {
+  const boss = await open("super");
+  const write = async (part, values) => {
+    await boss.goto("about:blank");
+    await boss.goto(`${at.base}/admin/greetings#${part}`);
+    for (const [lang, text] of Object.entries(values)) await boss.locator(`#${part}[open] [name=${lang}-${part}]`).fill(text);
+    await boss.locator("main form button[type=submit]").click();
+    await boss.locator(".toast").waitFor();
+    await settled();
+  };
+  const greeting = async (moment, options) => {
+    const page = await open("student", options);
     await page.clock.setFixedTime(new Date(moment));
     await page.goto(`${at.base}/`);
-    await page.waitForFunction((r) => new RegExp(r, "i").test(document.querySelector(".desk-head h1")?.textContent ?? ""), words[part].source);
-    assert.ok((await page.locator(".desk-head h1").textContent()).includes(USERS.student.userName));
+    await page.locator(".desk-head h1").waitFor();
+    await page.waitForTimeout(500);
+    const said = await page.locator(".desk-head h1").textContent();
+    assert.ok(said.includes(USERS.student.userName), said);
     await page.context().close();
-  }
+    return said;
+  };
+  const baghdad = { timezoneId: "Asia/Baghdad" };
+  // Nothing written: the plain words.
+  assert.match(await greeting("2026-12-20T05:30:00Z", baghdad), /Good morning/);
+  assert.match(await greeting("2026-12-20T16:30:00Z", baghdad), /Good evening/);
+  // Written, as text only, for one part of the day; the others stay plain.
+  await write("morning", { en: "<b>Bonjour</b> {name}", ar: "صباح النور يا {name}" });
+  assert.match(await greeting("2026-12-20T05:30:00Z", baghdad), /<b>Bonjour<\/b>/);
+  assert.match(await greeting("2026-12-20T16:30:00Z", baghdad), /Good evening/);
   // The same moment is morning elsewhere, and it is said in Arabic.
-  const far = await open("student", { timezoneId: "America/Los_Angeles", locale: "ar" });
-  await far.clock.setFixedTime(new Date("2026-12-20T16:30:00Z"));
-  await far.goto(`${at.base}/`);
-  await far.waitForFunction(() => /صباح|يوم جديد/.test(document.querySelector(".desk-head h1").textContent));
-  await far.context().close();
+  assert.match(await greeting("2026-12-20T16:30:00Z", { timezoneId: "America/Los_Angeles", locale: "ar" }), /صباح النور/);
+  await write("morning", { en: "", ar: "" });
+  assert.match(await greeting("2026-12-20T05:30:00Z", baghdad), /Good morning/);
+  const admin = await open("admin");
+  await admin.goto(`${at.base}/admin/greetings`);
+  assert.equal(new URL(admin.url()).pathname, "/dashboard", "only for super admins");
+  await Promise.all([boss, admin].map((p) => p.context().close()));
 });
 
 test("the line in the search button stands between the word and the key, in both directions", async () => {
@@ -109,7 +130,7 @@ test("several lectures are chosen on the course's page and marked together", asy
 
 test("the super admin changes the site's icon everywhere and brings the original back", async () => {
   const page = await open("super");
-  await page.goto(`${at.base}/admin/settings`);
+  await page.goto(`${at.base}/admin/settings#icon`);
   await page.waitForLoadState("networkidle");
   const input = page.locator("#icon input[type=file]");
   await input.setInputFiles({ name: "small.png", mimeType: "image/png", buffer: await PICTURE("green", 64, 64)(page) });
@@ -216,12 +237,14 @@ test("the app notice goes out as a notification only when the box is ticked, and
   const page = await open("super");
   const told = () => at.db.collection("notifications").countDocuments({ kind: "status", userId: person("student") });
   const publish = async (text, notify) => {
-    await page.goto(`${at.base}/dashboard`);
+    await page.goto("about:blank");
+    await page.goto(`${at.base}/dashboard#app-status`);
     await page.waitForLoadState("networkidle");
     await page.fill("#statusMessage", text);
     await page.locator("#app-status [name=notify]").setChecked(notify, { force: true });
     await page.locator('#app-status [value="publish"]').click();
-    await page.waitForURL("**/dashboard?status=published*");
+    await page.locator(".toast").waitFor(); // said in place, on the same page
+    assert.equal(new URL(page.url()).search, "");
   };
   await publish("صيانة الليلة", false);
   await new Promise((r) => setTimeout(r, 1000));

@@ -5,6 +5,7 @@ import { c, isDuplicate, isId, oid } from "../db";
 import { FILE_TYPES } from "../file-types";
 import { throttle } from "../limits";
 import { soon } from "../later";
+import { changed as tellChanged } from "../live";
 import { background, log } from "../log";
 import { mfaBegin, mfaFinish, mfaOff, mfaState } from "../mfa";
 import { type Ctx, forgetAllSessions, isSuper, mustAdmin, mustSuper, revokeAll } from "../session";
@@ -114,16 +115,20 @@ export const changeVideo = async (ctx: Ctx, wanted: Record<string, unknown>): Pr
   background("adminDid", () => adminDid(me, "settings_changed", { target: adminText("ar").settings.video.title }));
   return { note: "saved" };
 };
-export const changeSettings = async (ctx: Ctx, wanted: { signupsOpen: boolean; oneDeviceLimit: boolean; coversOn: boolean; creditText: string; creditUrl: string; supportTelegramUrl: string; fileTypes: string[] } & Record<keyof typeof RANGES, string>): Promise<Did> => {
+type Own = Omit<Settings, Feature>;
+/** One section at a time: what is not sent stays as it is. */
+export const changeSettings = async (ctx: Ctx, wanted: Partial<{ signupsOpen: boolean; oneDeviceLimit: boolean; coversOn: boolean; creditText: string; creditUrl: string; supportTelegramUrl: string; fileTypes: string[] } & Record<keyof typeof RANGES, string>>): Promise<Did> => {
   const me = await mustSuper(ctx);
-  const values: Omit<Settings, Feature> = {
-    signupsOpen: wanted.signupsOpen === true, oneDeviceLimit: wanted.oneDeviceLimit === true, coversOn: wanted.coversOn === true, creditText: wanted.creditText.replace(/[\u0000-\u001f\u007f]/g, " ").trim(), creditUrl: wanted.creditUrl.trim(), supportTelegramUrl: wanted.supportTelegramUrl.trim(), disabledFileTypes: FILE_TYPES.filter((type) => !wanted.fileTypes.includes(type)),
-    maxUploadMb: Number(wanted.maxUploadMb), loginMaxFailures: Number(wanted.loginMaxFailures), loginLockMinutes: Number(wanted.loginLockMinutes),
-  };
-  const problems: Said[] = isTelegram(values.supportTelegramUrl) ? [] : [["telegramLink"]];
+  const values: Partial<Own> = {};
+  for (const key of ["signupsOpen", "oneDeviceLimit", "coversOn"] as const) if (wanted[key] !== undefined) values[key] = wanted[key] === true;
+  if (wanted.creditText !== undefined) values.creditText = wanted.creditText.replace(/[\u0000-\u001f\u007f]/g, " ").trim();
+  for (const key of ["creditUrl", "supportTelegramUrl"] as const) if (wanted[key] !== undefined) values[key] = wanted[key].trim();
+  if (wanted.fileTypes) { const { fileTypes } = wanted; values.disabledFileTypes = FILE_TYPES.filter((type) => !fileTypes.includes(type)); }
+  for (const key of Object.keys(RANGES) as (keyof typeof RANGES)[]) if (wanted[key] !== undefined) values[key] = Number(wanted[key]);
+  const problems: Said[] = values.supportTelegramUrl === undefined || isTelegram(values.supportTelegramUrl) ? [] : [["telegramLink"]];
   if (values.creditUrl && !isWeb(values.creditUrl)) problems.push(["creditUrl"]);
-  if (values.creditText.length > 60) problems.push(["creditText", { max: 60 }]);
-  for (const [key, [min, max]] of Object.entries(RANGES) as [keyof typeof RANGES, readonly [number, number]][]) if (!Number.isInteger(values[key]) || values[key] < min || values[key] > max) problems.push([key, { min, max }]);
+  if ((values.creditText ?? "").length > 60) problems.push(["creditText", { max: 60 }]);
+  for (const [key, [min, max]] of Object.entries(RANGES) as [keyof typeof RANGES, readonly [number, number]][]) { const value = values[key]; if (value !== undefined && (!Number.isInteger(value) || value < min || value > max)) problems.push([key, { min, max }]); }
   if (problems.length) return { problems };
   const before = await settings();
   const changed = (Object.keys(values) as (keyof typeof values)[]).filter((key) => String(values[key]) !== String(before[key]));
@@ -140,6 +145,7 @@ export const changeFeatures = async (ctx: Ctx, wanted: Partial<Record<Feature, u
   const names = adminText("ar").settings.names;
   const changed = FEATURES.filter((name) => values[name] !== before[name]);
   await saveSettings(values);
+  if (changed.length) tellChanged("settings"); // buttons appear and go on every open page
   if (changed.length) background("adminDid", () => adminDid(me, "settings_changed", { target: changed.map((name) => `${names[name]}: ${values[name] ? "✓" : "✗"}`).join("، ") }));
   if (changed.includes("bulkMailOpen") && values.bulkMailOpen) soon(1000); // what waited goes on
   return { note: "saved" };

@@ -145,8 +145,8 @@ const api: Record<string, (request: Request, ctx: Ctx) => Promise<Response>> = {
     const answer = await ask("pulse", ctx);
     if (!("value" in answer)) return failed();
     if (!answer.value) return signedOut(ctx, ctx.token ? "revoked" : "anonymous");
-    const { unread, news, chats, token } = answer.value;
-    return json({ count: unread, ...(chats ? { chats } : {}), ...(news ? { news } : {}) }, 200, token ? { "set-cookie": cookie(COOKIE, token, WEEK, "/", env().production) } : {});
+    const { unread, news, chats, desk, token } = answer.value;
+    return json({ count: unread, ...(chats ? { chats } : {}), ...(desk ? { desk } : {}), ...(news ? { news } : {}) }, 200, token ? { "set-cookie": cookie(COOKIE, token, WEEK, "/", env().production) } : {});
   },
   // Public by design: it only lets a browser recognise messages from this server.
   "GET /notifications/key": async () => json({ key: pushPublicKey() }),
@@ -169,8 +169,8 @@ const api: Record<string, (request: Request, ctx: Ctx) => Promise<Response>> = {
     return "value" in answer ? (answer.value === "same" ? empty(204) : json(answer.value)) : failed();
   },
   "GET /search/meaning": async (request, ctx) => { const answer = await ask("searchMeaning", ctx, (new URL(request.url).searchParams.get("q") ?? "").slice(0, 80)); return json("value" in answer ? answer.value : []); },
-  "GET /news": async (_, ctx) => {
-    const answer = await ask("news", ctx);
+  "GET /news": async (request, ctx) => {
+    const answer = await ask("news", ctx, new URL(request.url).searchParams.get("id") ?? undefined);
     if ("refused" in answer) return signedOut(ctx, ctx.token ? "revoked" : "anonymous");
     return "value" in answer ? (answer.value ? json(answer.value) : empty(204)) : failed();
   },
@@ -189,7 +189,7 @@ const api: Record<string, (request: Request, ctx: Ctx) => Promise<Response>> = {
 };
 /** The admin area's own endpoints: the file manager, the addresses videos are uploaded to, and a student's data as a file. */
 /** What the open chat asks for; its pages lie beside it, under the id of a person. */
-const CHAT = /^\/admin\/chat\/(sync|send|older|remove|lock)$/;
+const CHAT = /^\/admin\/chat\/(sync|send|older|remove|lock|read|clear)$/;
 const admin = async (request: Request, path: string, ctx: Ctx): Promise<Response | null> => {
   const answered = <T>(answer: Answer<T>, then: (value: T) => Response) => ("value" in answer ? then(answer.value) : "refused" in answer ? (answer.refused === "student" || answer.refused === "super" ? json({ error: "forbidden" }, 403) : signedOut(ctx, answer.refused === "revoked" ? "revoked" : "anonymous")) : failed());
   const send = request.method === "POST" ? await readJson(request, 200_000) : {};
@@ -258,6 +258,7 @@ const answer = async (request: Request, path: string, ctx: Ctx): Promise<Respons
     if (flooded("beacon", ctx.ip, 60)) return empty(429);
     return path === "/csp-report" ? cspReport(request) : vitals(request);
   }
+  if (path === LIVE) return empty(426, { upgrade: "websocket" });
   const wait = flooded("all", ctx.ip, 600);
   if (wait) return json({ error: "too_many_requests" }, 429, { "retry-after": String(wait) });
   if (path.startsWith("/mail/")) {
@@ -280,6 +281,23 @@ const answer = async (request: Request, path: string, ctx: Ctx): Promise<Respons
   const busy = flooded(path, ctx.token ?? ctx.ip, PER_MINUTE[path] ?? 60);
   return busy ? json({ error: "too_many_requests" }, 429, { "retry-after": String(busy) }) : endpoint(request, ctx);
 };
+
+/**
+ * The door of the open connection (core/live.ts). Browsers send the cookie with it from any site and allow no check of their own,
+ * so the page asking must be one of ours. Whoever is let in is still asked for in the database.
+ */
+export const LIVE = "/live";
+export const liveDoor = (request: Request, ip: string): { ctx: Ctx } | { response: Response } => {
+  const refuse = (response: Response) => ({ response: withHeaders(response, LIVE) });
+  if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") return refuse(empty(426, { upgrade: "websocket" }));
+  if (!request.headers.get("origin") || !isSameSite(request)) { log.info("csrf.rejected", { path: LIVE }); return refuse(empty(403)); }
+  const ctx = contextOf(request, ip);
+  if (!ctx.token) return refuse(empty(401));
+  const wait = flooded("all", ip, 600) || flooded(LIVE, ctx.token, 40);
+  return wait ? refuse(empty(429, { "retry-after": String(wait) })) : { ctx };
+};
+/** A student who keeps using the app stays signed in: the renewed cookie comes with the connection. */
+export const liveCookie = (token: string) => cookie(COOKIE, token, WEEK, "/", env().production);
 
 export const front = async (request: Request, ip: string, development = false): Promise<Next> => {
   const { host, pathname: path, search } = new URL(request.url);

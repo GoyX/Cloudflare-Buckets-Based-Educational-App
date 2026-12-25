@@ -9,6 +9,9 @@ const { at, problems, open, phone, shot, post, eventually, features, COURSE, FIR
 
 test("private chat: sending, reading, typing, locking, taking back, and nobody else", async () => {
   const [boss, admin] = await Promise.all([open("super"), open("admin", { ...phone, locale: "ar" })]);
+  // The open connection of the admin, which this test can cut.
+  const line = { cut: false, all: [] };
+  await admin.routeWebSocket(/\/live$/, (ws) => { if (line.cut) return void ws.close(); ws.connectToServer(); line.all.push(ws); });
   await boss.goto(`${at.base}/admin/chat/${person("admin")}`);
   await boss.waitForLoadState("domcontentloaded");
   const say_ = async (page, text) => { await page.fill("#chat-text", text); await page.locator(".chat-send").click(); };
@@ -41,9 +44,12 @@ test("private chat: sending, reading, typing, locking, taking back, and nobody e
 
   // A lost connection keeps the message, and it goes on demand.
   await admin.route("**/admin/chat/send", (route) => route.abort());
+  line.cut = true;
+  await Promise.all(line.all.map((ws) => ws.close().catch(() => {})));
   await say_(admin, "بلا اتصال");
   await admin.locator(".msg[data-failed]").waitFor();
   await admin.unroute("**/admin/chat/send");
+  line.cut = false;
   await admin.locator(".msg-again .btn-quiet").click();
   await boss.locator(".msg-text", { hasText: "بلا اتصال" }).waitFor();
 
@@ -56,7 +62,7 @@ test("private chat: sending, reading, typing, locking, taking back, and nobody e
 
   // Locked: the admin reads only, whatever is sent past the page; the super admin still writes.
   await boss.locator(".chat-head .menu-button").click();
-  await boss.locator(".menu:popover-open button").click();
+  await boss.locator(".menu:popover-open button").first().click();
   await boss.locator('dialog[open] button[value="yes"]').click();
   await admin.locator(".chat-lock").waitFor();
   assert.equal(await admin.locator("#chat-text").count(), 0);
@@ -65,7 +71,7 @@ test("private chat: sending, reading, typing, locking, taking back, and nobody e
   await say_(boss, "ما زلت أكتب");
   await admin.locator(".msg-text", { hasText: "ما زلت أكتب" }).waitFor();
   await boss.locator(".chat-head .menu-button").click();
-  await boss.locator(".menu:popover-open button").click();
+  await boss.locator(".menu:popover-open button").first().click();
   await admin.locator("#chat-text").waitFor();
 
   // One's own messages only, and nobody else gets in.

@@ -1,12 +1,11 @@
-/** The id of news the server says this person has not closed yet. */
+/** The id of news the server says this person has not closed yet. There can be several; the next one comes once this one is closed. */
 let waiting: string | null = null;
 const closed = new Set<string>();
 const listeners = new Set<() => void>();
-const tell = () => { for (const listener of listeners) listener(); };
-export const announce = (id: string) => { if (waiting === id || closed.has(id)) return; waiting = id; tell(); };
+export const announce = (id: string | null) => { const next = id && !closed.has(id) ? id : null; if (waiting === next) return; waiting = next; for (const listener of listeners) listener(); };
 export const newsWaiting = {
   subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
   now: () => waiting,
   none: () => null,
-  close: () => { if (waiting) closed.add(waiting); waiting = null; tell(); },
+  close: (id: string) => { closed.add(id); if (waiting === id) announce(null); },
 };

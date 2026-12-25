@@ -7,6 +7,7 @@ import { count, fill } from "@/text/fill";
 import { type FileRecord, type Notice, type ObjectId, c, isDuplicate, isId, oid, same } from "./db";
 import { evaluate } from "./files-policy";
 import { soon } from "./later";
+import { connected, tell } from "./live";
 import { background, log } from "./log";
 import { areKeys, isPushService, sendAll } from "./push";
 import { type Ctx, type Group, type Me, inGroup, must } from "./session";
@@ -88,7 +89,17 @@ const record = async (userIds: string[], { kind, groupKey, courseId = null, subj
       if (!isDuplicate(error)) throw error; // the same event from two servers at once
     }
   }
+  background("badges", () => tellUnread(userIds, kind));
   background("push", () => pushTo(userIds, groupKey));
+};
+/** The number on the bell, for those of these people who have the app open. `about` says which sort of event it was. */
+export const tellUnread = async (userIds?: string[], about?: string) => {
+  const ids = connected(userIds);
+  for (const some of chunks(ids)) {
+    const rows = await (await c("notifications")).aggregate([{ $match: { userId: { $in: some.map(oid) }, unread: true } }, { $group: { _id: "$userId", n: { $sum: 1 } } }]).toArray();
+    const by = new Map(rows.map((row) => [String(row._id), Math.min(99, row.n as number)]));
+    for (const id of some) tell((who) => who.id === id, { t: "pulse", count: by.get(id) ?? 0, ...(about ? { about } : {}) });
+  }
 };
 const audience = async (filter: object, except?: ObjectId) => (await (await c("users")).find({ ...filter, verified: true }, { projection: { _id: 1 } }).toArray()).map((u) => String(u._id)).filter((id) => id !== String(except));
 
@@ -129,9 +140,14 @@ export const lectureAdded = async (me: Me, course: { _id: ObjectId; title: strin
   record(await audience({ courses: course._id }, me._id), { kind: "lecture", groupKey: `lecture:${course._id}`, courseId: course._id, subject: course.title, detail: lecture.title, url: `/watch/${course._id}/${lecture._id}` });
 export const statusPublished = async (me: Me, message: string) => record(await audience({}, me._id), { kind: "status", groupKey: "status", detail: message, url: "/" });
 /** Whoever joined after the news does not see its window, so they are not told about it. */
-export const newsPublished = async (me: Me, group: Group, { titleAr, titleEn, at }: { titleAr: string; titleEn: string; at: Date }) =>
-  record(await audience({ $and: [inGroup(group), { createdAt: { $lt: at } }] }, me._id), { kind: "news", groupKey: `news:${group}`, subject: titleAr, detail: titleEn, url: "/?news=1" });
-export const newsWithdrawn = async (groups: readonly Group[]) => { if (groups.length) await (await c("notifications")).deleteMany({ groupKey: { $in: groups.map((g) => `news:${g}`) } }); };
+export const newsPublished = async (me: Me, group: Group, { id, titleAr, titleEn, at }: { id: string; titleAr: string; titleEn: string; at: Date }) =>
+  record(await audience({ $and: [inGroup(group), { createdAt: { $lt: at } }] }, me._id), { kind: "news", groupKey: `news:${group}:${id}`, subject: titleAr, detail: titleEn, url: `/?news=${id}` });
+/** `first`: the line of the one announcement there used to be had no id in its name. */
+export const newsWithdrawn = async (id: string, groups: readonly Group[], first: boolean) => {
+  if (!groups.length) return;
+  await (await c("notifications")).deleteMany({ groupKey: { $in: groups.flatMap((g) => [`news:${g}:${id}`, ...(first ? [`news:${g}`] : [])]) } });
+  background("badges", () => tellUnread(undefined, "news"));
+};
 export const ticketUpdated = async (ticket: { _id: unknown; sender?: ObjectId; issueLabel?: string }, resolved: boolean) => {
   if (!ticket.sender) return; // sent by a visitor who was not signed in
   const reader = await (await c("users")).findOne({ _id: ticket.sender }, { projection: { lang: 1 } });
@@ -142,8 +158,8 @@ export const paymentAnswered = (userId: ObjectId, course: { _id: ObjectId; title
   record([String(userId)], { kind: "payment", groupKey: `payment:${course._id}`, courseId: course._id, subject: course.title, updated: active, url: active ? `/watch/${course._id}` : `/payment/${course._id}` });
 /** Only who wrote, never what: a phone shows this on its locked screen. */
 export const chatMessage = (to: string, chatId: string, from: { id: string; name: string }) => record([to], { kind: "chat", groupKey: `chat:${chatId}`, subject: from.name, url: `/admin/chat/${from.id}` });
-export const chatRead = async (userId: ObjectId, chatId: string) => { await (await c("notifications")).updateMany({ userId, groupKey: `chat:${chatId}`, unread: true }, { $set: { unread: false, readAt: new Date() } }); };
-export const courseDeleted = async (courseId: ObjectId) => { await (await c("notifications")).deleteMany({ courseId }); };
+export const chatRead = async (userId: ObjectId, chatId: string) => { await (await c("notifications")).updateMany({ userId, groupKey: `chat:${chatId}`, unread: true }, { $set: { unread: false, readAt: new Date() } }); await tellUnread([String(userId)]); };
+export const courseDeleted = async (courseId: ObjectId) => { await (await c("notifications")).deleteMany({ courseId }); await tellUnread(undefined, "course"); };
 
 export const list = async (ctx: Ctx) => {
   const me = await must(ctx);
@@ -155,9 +171,10 @@ export const unreadOf = async (me: Me) => (await c("notifications")).countDocume
 export const open = async (ctx: Ctx, id: string) => {
   const me = await must(ctx);
   const row = isId(id) ? await (await c("notifications")).findOneAndUpdate({ _id: oid(id), userId: me._id }, { $set: { unread: false, readAt: new Date() } }) : null;
+  if (row) background("badges", () => tellUnread([me.id], "read"));
   return row && /^\/(?![/\\])/.test(row.url) ? row.url : "/notifications";
 };
-export const readAll = async (ctx: Ctx) => { const me = await must(ctx); await (await c("notifications")).updateMany({ userId: me._id, unread: true }, { $set: { unread: false, readAt: new Date() } }); };
+export const readAll = async (ctx: Ctx) => { const me = await must(ctx); await (await c("notifications")).updateMany({ userId: me._id, unread: true }, { $set: { unread: false, readAt: new Date() } }); background("badges", () => tellUnread([me.id], "read")); };
 
 export const subscribe = async (ctx: Ctx, subscription: { endpoint?: unknown; keys?: unknown }) => {
   const me = await must(ctx);
