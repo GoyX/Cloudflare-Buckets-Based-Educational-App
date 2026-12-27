@@ -73,6 +73,13 @@ export function Finder({ t, signedIn, words }: { t: Text["search"]; signedIn: bo
     field.current?.focus({ preventScroll: true });
   }, []);
   useEffect(() => { open = show; return () => { open = () => {}; }; }, [show]);
+  /* What the sheet shows is fetched once the app is in use, so that the first opening moves as smoothly as the next. */
+  useEffect(() => {
+    if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+    const ahead = () => void load().catch(() => {});
+    addEventListener("click", ahead, { once: true });
+    return () => removeEventListener("click", ahead);
+  }, []);
 
   useEffect(() => {
     unflag(); // after a reload the search is shut
