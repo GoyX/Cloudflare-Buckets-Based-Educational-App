@@ -6,9 +6,10 @@ export default {
   poweredByHeader: false,
   reactStrictMode: true,
   typedRoutes: false,
-  // A page that was just seen is shown again at once, as in an installed app. Kept in the memory of the open app alone,
-  // never on the device; ui/shell.tsx asks again when something has changed meanwhile.
-  experimental: { staleTimes: { dynamic: 120, static: 120 } },
+  // A tab fetched as a finger touches it is shown again at once for two minutes. Kept in the memory of the open app
+  // alone, never on the device; ui/shell.tsx asks again when something has changed meanwhile. Not `dynamic`: with it,
+  // a screen did not show what one of its own actions had just done.
+  experimental: { staleTimes: { static: 120 } },
   images: { unoptimized: true }, // covers are made in their sizes once, when they are uploaded
   outputFileTracingRoot: import.meta.dirname,
   serverExternalPackages: ["mongodb"],
