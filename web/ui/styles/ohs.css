@@ -398,48 +398,94 @@ main {
   }
 }
 
-/* ---------- bottom tab bar (phones) ---------- */
+/* ---------- bottom tab bar (phones): two pieces of liquid glass that float over the page ---------- */
 .tabbar {
   position: fixed;
   inset-inline: 0;
-  bottom: 0;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 0.5rem);
   z-index: 70;
   display: flex;
-  justify-content: space-around;
-  padding: 0.375rem 0.5rem calc(0.375rem + env(safe-area-inset-bottom, 0px));
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
-  -webkit-backdrop-filter: saturate(1.4) blur(16px);
-  backdrop-filter: saturate(1.4) blur(16px);
-  box-shadow: 0 -1px 0 var(--line);
-}
-.tab {
-  display: flex;
-  flex: 1 1 0;
-  flex-direction: column;
   align-items: center;
-  gap: 0.125rem;
-  min-width: 3.5rem;
-  max-width: 6.5rem;
-  padding: 0.25rem 0.25rem 0.125rem;
-  color: var(--ink-3);
-  font-size: 0.75rem;
-  font-weight: 500;
-  line-height: 1.3;
+  gap: 0.5rem;
+  max-width: 28rem;
+  margin-inline: auto;
+  padding-inline: 0.5rem;
+  pointer-events: none;
+}
+.glass {
+  position: relative;
+  display: flex;
+  height: 3.625rem;
+  padding: 0.25rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+  -webkit-backdrop-filter: blur(12px) saturate(1.8);
+  backdrop-filter: blur(12px) saturate(1.8);
+  box-shadow: var(--shadow-2);
+  pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+/* The light caught by the rim: bright where it comes in, and again where it leaves. */
+.glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    inset 1px 1px 1px -0.5px color-mix(in srgb, var(--ink-3) 55%, transparent),
+    inset -1px -1px 1px -0.5px color-mix(in srgb, var(--ink-3) 40%, transparent),
+    inset 0 0 12px color-mix(in srgb, var(--surface) 45%, transparent);
+  pointer-events: none;
+}
+.tab-pill[data-refract] { background: color-mix(in srgb, var(--surface) 45%, transparent); backdrop-filter: url(#glass-pill) blur(3px) saturate(1.8); }
+.tab-round[data-refract] { background: color-mix(in srgb, var(--surface) 45%, transparent); backdrop-filter: url(#glass-round) blur(3px) saturate(1.8); }
+.glass-filters { position: absolute; width: 0; height: 0; }
+.tab-pill { flex: 1; min-width: 0; touch-action: none; }
+.tab-round { flex: none; width: 3.625rem; }
+/* left, not inline-start: it is placed by a measured distance, in both reading directions. */
+.tab-lens {
+  position: absolute;
+  top: 0.25rem;
+  bottom: 0.25rem;
+  left: 0;
+  width: var(--w, 0);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  opacity: 0;
+  transform: translateX(var(--x, 0));
+  transition: transform 0.45s cubic-bezier(0.3, 1.35, 0.5, 1), width 0.3s ease, scale 0.3s cubic-bezier(0.3, 1.6, 0.5, 1), opacity 0.2s ease;
+  pointer-events: none;
+}
+[data-lens] > .tab-lens { opacity: 1; }
+[data-held] > .tab-lens { scale: 1.08 1.14; }
+[data-drag] > .tab-lens { transition: scale 0.3s ease; }
+.tab {
+  position: relative;
+  display: grid;
+  flex: 1 1 0;
+  place-items: center;
+  min-width: 2.75rem;
+  border-radius: 999px;
+  color: var(--ink-2);
+  -webkit-user-drag: none;
 }
 .tab-icon {
   display: grid;
   place-items: center;
-  width: 3.5rem;
+  width: 2.75rem;
   height: 2rem;
-  border-radius: 999px;
-  transition: background-color 0.2s ease;
+  transition: scale 0.3s cubic-bezier(0.3, 1.6, 0.5, 1);
 }
-.tab[aria-current="page"] {
-  color: var(--brand-text);
-  font-weight: 600;
+.tab .tab-icon .i { width: 1.625rem; height: 1.625rem; }
+.tab:active .tab-icon { scale: 1.15; }
+.tab[aria-current="page"] { color: var(--brand-text); }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .glass, .glass[data-refract] { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; border: 1px solid var(--line-strong); }
 }
-.tab[aria-current="page"] .tab-icon {
-  background: var(--brand-tint);
+@media (prefers-reduced-motion: reduce) {
+  .tab-lens, .tab-icon { transition: none; }
 }
 @media (min-width: 54rem) {
   body {

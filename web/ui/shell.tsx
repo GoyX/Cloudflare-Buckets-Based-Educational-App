@@ -9,6 +9,7 @@ import { Icon, type IconName } from "./icon";
 import { diary } from "./diary";
 import { Finder, finder, useFinder } from "./finder";
 import { Menu } from "./menu";
+import { lens, refract } from "./glass";
 import { live } from "./live";
 import { announce } from "./news-store";
 import { returnTo } from "./place";
@@ -120,7 +121,23 @@ export function Shell({ icon, signedIn, admin, t, search, words }: { icon: strin
     return () => removeEventListener("keydown", press);
   }, []);
 
+  /* ---------- the glass of the bar on phones ---------- */
+  const pill = useRef<HTMLDivElement>(null);
+  const round = useRef<HTMLDivElement>(null);
+  const pillFilter = useRef<SVGFilterElement>(null);
+  const roundFilter = useRef<SVGFilterElement>(null);
+  useEffect(() => {
+    const stops = [lens(pill.current!), refract(pill.current!, pillFilter.current!), refract(round.current!, roundFilter.current!)];
+    return () => stops.forEach((stop) => stop());
+  }, []);
+
   const open = (e: React.MouseEvent) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); finder.open(); };
+  const tab = (x: Tab) => (
+    <Go key={x.key} className="tab" href={x.href} aria-current={here(x)} data-stays={x.key === "search" ? "" : undefined} onClick={(e) => leave(e, x)} onTouchStart={x.key === "search" ? finder.near : undefined}>
+      <span className="tab-icon"><Icon name={x.icon} flip={x.icon === "login"} fill={!!here(x)} />{x.key === "notices" && unread > 0 && <span className="bell-badge num" aria-hidden="true">{badge}</span>}</span>
+      <span className="sr-only">{x.label}{x.key === "notices" && unread > 0 && noticesLabel.slice(t.notifications.length)}</span>
+    </Go>
+  );
   return (
     <>
       <a className="skip-link" href="#main">{t.skip}</a>
@@ -142,13 +159,21 @@ export function Shell({ icon, signedIn, admin, t, search, words }: { icon: strin
         </div>
       </header>
       <nav className="tabbar" aria-label={t.bottomNav}>
-        {tabs.map((x) => { const link = (
-          <Go key={x.key} className="tab" href={x.href} aria-current={here(x)} data-stays={x.key === "search" ? "" : undefined} onClick={(e) => leave(e, x)} onTouchStart={x.key === "search" ? finder.near : undefined}>
-            <span className="tab-icon"><Icon name={x.icon} flip={x.icon === "login"} fill={!!here(x)} />{x.key === "notices" && unread > 0 && <span className="bell-badge num" aria-hidden="true">{badge}</span>}</span>
-            <span>{x.label}{x.key === "notices" && unread > 0 && <span className="sr-only">{noticesLabel.slice(t.notifications.length)}</span>}</span>
-          </Go>
-        ); return x.key === "account" && admin ? <More key={x.key} t={t} chats={chats} desk={desk}>{link}</More> : link; })}
+        {/* Icons alone, as on the phone's own bar: the names stay for screen readers. The search stands by itself. */}
+        <div ref={pill} className="glass tab-pill">
+          <span className="tab-lens" aria-hidden="true" />
+          {tabs.filter((x) => x.key !== "search").map((x) => (x.key === "account" && admin ? <More key={x.key} t={t} chats={chats} desk={desk}>{tab(x)}</More> : tab(x)))}
+        </div>
+        <div ref={round} className="glass tab-round">{tabs.filter((x) => x.key === "search").map(tab)}</div>
       </nav>
+      <svg className="glass-filters" aria-hidden="true" focusable="false">
+        {([["glass-pill", pillFilter], ["glass-round", roundFilter]] as const).map(([id, ref]) => (
+          <filter key={id} ref={ref} id={id} x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
+            <feImage result="map" x="0" y="0" preserveAspectRatio="none" />
+            <feDisplacementMap in="SourceGraphic" in2="map" scale="36" xChannelSelector="R" yChannelSelector="G" />
+          </filter>
+        ))}
+      </svg>
       <Finder t={search} signedIn={signedIn} words={words} />
       <Connection t={t} />
     </>
