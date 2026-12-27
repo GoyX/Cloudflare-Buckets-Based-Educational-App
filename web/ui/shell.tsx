@@ -65,6 +65,8 @@ export function Shell({ icon, signedIn, admin, t, search, words }: { icon: strin
   /* ---------- the badges, news, and noticing that this device was signed out: all of it comes over the open connection ---------- */
   const at = useRef(path);
   at.current = path;
+  /** Something changed that a page seen earlier, and still in memory, does not show yet. */
+  const old = useRef(false);
   useEffect(() => {
     if (!signedIn) return;
     let gone = false;
@@ -80,7 +82,7 @@ export function Shell({ icon, signedIn, admin, t, search, words }: { icon: strin
     };
     /** The page on the screen shows this: it is fetched again and changes in place. Not all phones at the same moment. */
     const redraw = (what: string) => {
-      if (!shows(at.current, what)) return;
+      if (!shows(at.current, what)) { old.current = true; return; }
       if (document.visibilityState === "hidden") { missed = true; return; }
       clearTimeout(timer);
       timer = setTimeout(() => router.refresh(), 200 + Math.random() * 1800);
@@ -97,6 +99,7 @@ export function Shell({ icon, signedIn, admin, t, search, words }: { icon: strin
       if (heard.t === "pulse") { take(heard); if (heard.about) redraw(heard.about); }
       else if (heard.t === "chat") { setChats(heard.chats); redraw("chats"); }
       else if (heard.t === "changed") redraw(heard.what);
+      else if (heard.t === "lost") old.current = true; // what happens now is not heard
     });
     const stop = live.start(() => void ask());
     const back = () => { if (document.visibilityState === "visible" && missed) { missed = false; router.refresh(); } };
@@ -107,6 +110,16 @@ export function Shell({ icon, signedIn, admin, t, search, words }: { icon: strin
     window.addEventListener("ohs:signed-out", out);
     return () => { gone = true; clearTimeout(timer); stop(); stopHearing(); document.removeEventListener("visibilitychange", back); window.removeEventListener("ohs:notices", pushed); window.removeEventListener("ohs:signed-out", out); };
   }, [signedIn, router]);
+  /* A page from memory is shown at once, and asked for again behind it when it may be behind: after a change, or after a lecture. */
+  const last = useRef(path);
+  useEffect(() => {
+    const from = last.current;
+    last.current = path;
+    if (under(from, "/watch")) old.current = true;
+    if (!old.current || from === path || under(path, "/watch", "/admin", "/manage")) return;
+    old.current = false;
+    router.refresh();
+  }, [path, router]);
   const noticesLabel = unread ? fill(t.unreadCount, { n: unread }) : t.notifications;
   const badge = unread > 99 ? "99+" : unread;
 
@@ -133,7 +146,7 @@ export function Shell({ icon, signedIn, admin, t, search, words }: { icon: strin
 
   const open = (e: React.MouseEvent) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); finder.open(); };
   const tab = (x: Tab) => (
-    <Go key={x.key} className="tab" href={x.href} aria-current={here(x)} data-stays={x.key === "search" ? "" : undefined} onClick={(e) => leave(e, x)} onTouchStart={x.key === "search" ? finder.near : undefined}>
+    <Go key={x.key} className="tab" whole={x.key !== "search"} href={x.href} aria-current={here(x)} data-stays={x.key === "search" ? "" : undefined} onClick={(e) => leave(e, x)} onTouchStart={x.key === "search" ? finder.near : undefined}>
       <span className="tab-icon"><Icon name={x.icon} flip={x.icon === "login"} fill={!!here(x)} />{x.key === "notices" && unread > 0 && <span className="bell-badge num" aria-hidden="true">{badge}</span>}</span>
       <span className="sr-only">{x.label}{x.key === "notices" && unread > 0 && noticesLabel.slice(t.notifications.length)}</span>
     </Go>
@@ -221,11 +234,8 @@ function Travel({ path, label }: { path: string; label: string }) {
   }, [arrived]);
   useEffect(() => { if (!saving) return setSlow(false); const timer = setTimeout(() => setSlow(true), 200); return () => clearTimeout(timer); }, [saving]);
   // The body tells the design which light is on: lectures are always watched in the dark.
-  const opened = useRef(false);
   useEffect(() => {
     arrived();
-    if (opened.current) document.documentElement.dataset.moved = ""; // from now on pages appear softly; the first one is simply there
-    opened.current = true;
     if (path.startsWith("/watch/")) document.body.dataset.mode = "theatre"; else delete document.body.dataset.mode;
     diary.note("info", `opened ${path}`);
   }, [path, arrived]);

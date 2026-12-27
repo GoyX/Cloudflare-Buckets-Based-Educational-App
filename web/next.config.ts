@@ -6,6 +6,9 @@ export default {
   poweredByHeader: false,
   reactStrictMode: true,
   typedRoutes: false,
+  // A page that was just seen is shown again at once, as in an installed app. Kept in the memory of the open app alone,
+  // never on the device; ui/shell.tsx asks again when something has changed meanwhile.
+  experimental: { staleTimes: { dynamic: 120, static: 120 } },
   images: { unoptimized: true }, // covers are made in their sizes once, when they are uploaded
   outputFileTracingRoot: import.meta.dirname,
   serverExternalPackages: ["mongodb"],

@@ -411,6 +411,7 @@ main {
   margin-inline: auto;
   padding-inline: 0.5rem;
   pointer-events: none;
+  -webkit-tap-highlight-color: transparent; /* or a phone draws a box around the icon that was tapped */
 }
 .glass {
   position: relative;

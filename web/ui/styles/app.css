@@ -85,10 +85,10 @@ main > *, .stack > *, .panel > * { min-width: 0; }
 
 /* ---------- search: over the page, with the field at the bottom by the thumb ---------- */
 /* Moved only by transitions of transform and opacity: closing it halfway through its opening turns round where it is. */
-.finder { --go: cubic-bezier(0.32, 0.72, 0, 1); position: fixed; inset-inline: 0; top: 0; z-index: 65; height: 100dvh; background: var(--bg); transform: translateY(var(--drag, 0px)); transition: opacity 0.2s ease, transform 0.32s var(--go); }
+.finder { --go: cubic-bezier(0.32, 0.72, 0, 1); position: fixed; inset-inline: 0; top: 0; z-index: 65; height: 100dvh; background: var(--bg); transform: translateY(var(--drag, 0px)); transition: opacity 0.35s ease, transform 0.5s var(--go); }
 .finder[data-held] { transition: none; }
 @starting-style { .finder { opacity: 0; transform: translateY(1.5rem); } .finder-form { transform: translateY(1.5rem); } }
-.finder[data-leaving] { opacity: 0; transform: translateY(calc(var(--drag, 0px) + 1.5rem)); transition-duration: 0.2s; pointer-events: none; }
+.finder[data-leaving] { opacity: 0; transform: translateY(calc(var(--drag, 0px) + 1.5rem)); transition-duration: 0.35s; pointer-events: none; }
 .finder[data-keys] { z-index: 75; top: var(--above, 0px); height: var(--free, 100dvh); }
 .finder-in { display: flex; flex-direction: column; height: 100%; max-width: 40rem; margin-inline: auto; }
 .finder-body { flex: 1; display: grid; align-content: start; gap: 1.25rem; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0.5rem 1rem 1rem; }
@@ -107,7 +107,7 @@ main > *, .stack > *, .panel > * { min-width: 0; }
 .finder-bones .bone { height: 3.75rem; border-radius: var(--r-lg); }
 /* Rows far down are drawn only when they come near. */
 .finder-group .list-rows > li:nth-child(n + 9) { content-visibility: auto; contain-intrinsic-size: auto 3.75rem; }
-.finder-form { display: flex; align-items: center; gap: 0.5rem; transition: transform 0.38s var(--go); }
+.finder-form { display: flex; align-items: center; gap: 0.5rem; transition: transform 0.55s var(--go); }
 .finder-form .search { flex: 1; min-width: 0; }
 .finder-form .input { padding-inline-end: 2.75rem; }
 .finder-form .input::-webkit-search-cancel-button { display: none; }
@@ -194,9 +194,6 @@ main > *, .stack > *, .panel > * { min-width: 0; }
 .menu-roomy .menu-item { min-height: 3.25rem; padding-inline: 1rem; font-size: 1rem; }
 label.menu-item { cursor: pointer; }
 
-/* ---------- from one page to the next ---------- */
-[data-moved] main { animation: page-in 0.2s ease-out; }
-@keyframes page-in { from { opacity: 0; } }
 
 @media (forced-colors: active) { .list-rows, .resume, .chapter { border: 1px solid CanvasText; } .stitch > span { background: CanvasText; } }
 @media (prefers-reduced-motion: reduce) { .bones .bone { animation: none !important; } }
@@ -211,7 +208,7 @@ main { position: relative; z-index: 0; isolation: isolate; }
 /* A layer of their own from the first frame, not one made in the middle of scrolling. */
 /* The search rises in steps: its name, then what it found. */
 @media (prefers-reduced-motion: no-preference) {
-  .finder-title, .finder-group, .finder-bones { animation: finder-rise 0.36s cubic-bezier(0.32, 0.72, 0, 1) 0.06s backwards; }
+  .finder-title, .finder-group, .finder-bones { animation: finder-rise 0.5s cubic-bezier(0.32, 0.72, 0, 1) 0.06s backwards; }
   .finder-group:nth-of-type(2) { animation-delay: 0.1s; }
   .finder-group:nth-of-type(n + 3) { animation-delay: 0.14s; }
 }

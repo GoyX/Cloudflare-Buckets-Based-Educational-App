@@ -84,7 +84,7 @@ export function Finder({ t, signedIn, words }: { t: Text["search"]; signedIn: bo
   useEffect(() => {
     if (now === "leaving") {
       if (before.current?.isConnected && document.activeElement && box.current?.contains(document.activeElement)) (before.current as HTMLElement).focus({ preventScroll: true });
-      const timer = setTimeout(() => { if (stage === "leaving") set("shut"); }, 240);
+      const timer = setTimeout(() => { if (stage === "leaving") set("shut"); }, 370);
       return () => clearTimeout(timer);
     }
     if (now !== "open") return;
