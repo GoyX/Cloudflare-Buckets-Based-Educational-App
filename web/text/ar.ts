@@ -28,7 +28,7 @@ export const ar = {
     title: "الإشعارات", readAll: "تحديد الكل كمقروء", emptyTitle: "لا توجد إشعارات بعد", emptyBody: "ستظهر هنا الملفات والمحاضرات الجديدة في دوراتك، وإعلانات المنصة.", unread: "غير مقروء: ", now: "الآن",
     latest: "{count}، آخرها: {detail}", files: { one: "ملف جديد", two: "ملفان جديدان", few: "{n} ملفات جديدة", many: "{n} ملفاً جديداً" }, lectures: { one: "محاضرة جديدة", two: "محاضرتان جديدتان", few: "{n} محاضرات جديدة", many: "{n} محاضرة جديدة" },
     chat: { one: "رسالة خاصة جديدة", two: "رسالتان خاصتان جديدتان", few: "{n} رسائل خاصة جديدة", many: "{n} رسالة خاصة جديدة" },
-    newsTitle: "ما الجديد", filesTitle: "ملفات الدورة", lecturesTitle: "محاضرات الدورة", fileNew: "ملف جديد: {detail}", fileUpdated: "تحديث ملف: {detail}", lectureNew: "محاضرة جديدة: {detail}", statusTitle: "إعلان من OHS Academy", supportTitle: "الدعم الفني", ticketResolved: "تم حل المشكلة التي أبلغت عنها: {issue}", ticketReopened: "أُعيد فتح بلاغك: {issue}",
+    newsTitle: "ما الجديد", filesTitle: "ملفات الدورة", lecturesTitle: "محاضرات الدورة", fileNew: "ملف جديد: {detail}", fileUpdated: "تحديث ملف: {detail}", lectureNew: "محاضرة جديدة: {detail}", statusTitle: "إعلان من OHS Academy", statusAlert: "إعلان", supportTitle: "الدعم الفني", ticketResolved: "تم حل المشكلة التي أبلغت عنها: {issue}", ticketReopened: "أُعيد فتح بلاغك: {issue}",
     paymentTitle: "اشتراكك", paymentActive: "فُعِّلت الدورة في حسابك. يمكنك البدء الآن.", paymentDeclined: "لم نجد دفعتك بعد. تواصل معنا عبر تيليغرام.",
   },
   push: {

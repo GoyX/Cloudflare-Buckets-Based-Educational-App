@@ -32,6 +32,17 @@ export const describe = (n: Pick<Notice, "kind" | "subject" | "detail" | "count"
   return { title: t.supportTitle, body: n.detail };
 };
 
+/**
+ * What a phone shows: only what happened, in one line. No course and no app name; the logo goes beside it.
+ * A sentence someone wrote can be long, and a title is cut off, so it goes under a word or two.
+ */
+const alert = (line: Notice, lang: "ar" | "en") => {
+  const { title, body } = describe(line, lang);
+  if (line.kind === "status") return { title: text(lang).notices.statusAlert, body };
+  if (line.kind === "support") return { title, body };
+  return { title: body, body: "" };
+};
+
 /** The unread line of one group, to every signed-in device of these people. */
 const pushTo = async (userIds: string[], groupKey: string) => {
   if (!(await settings()).pushOpen) return; // the list in the app goes on
@@ -57,7 +68,7 @@ const pushTo = async (userIds: string[], groupKey: string) => {
       const person = people.find((p) => same(p._id, device.userId));
       if (!line || !wants(person, line.kind) || isQuiet(person)) return [];
       const lang = person?.lang === "en" ? "en" : "ar";
-      return [{ id: device._id, to: { endpoint: device.endpoint, p256dh: device.p256dh, auth: device.auth }, message: { ...describe(line, lang), tag: groupKey, url: `/notifications/${line._id}/open`, unread: lines.length, lang, ...(icon ? { icon: `/site-icon/${icon}-192.png` } : {}) } }];
+      return [{ id: device._id, to: { endpoint: device.endpoint, p256dh: device.p256dh, auth: device.auth }, message: { ...alert(line, lang), tag: groupKey, url: `/notifications/${line._id}/open`, unread: lines.length, lang, ...(icon ? { icon: `/site-icon/${icon}-192.png` } : {}) } }];
     });
     const results = await sendAll(jobs.map(({ to, message }) => ({ to, message })));
     const dead = jobs.filter((_, i) => results[i] === "gone").map((job) => job.id);

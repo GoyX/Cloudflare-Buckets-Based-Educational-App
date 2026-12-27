@@ -29,7 +29,7 @@ export const en: Text = {
     title: "Notifications", readAll: "Mark all as read", emptyTitle: "No notifications yet", emptyBody: "New files and lectures in your courses, and announcements, will appear here.", unread: "Unread: ", now: "Now",
     latest: "{count}, latest: {detail}", files: { one: "New file", two: "2 new files", few: "{n} new files", many: "{n} new files" }, lectures: { one: "New lecture", two: "2 new lectures", few: "{n} new lectures", many: "{n} new lectures" },
     chat: { one: "New private message", two: "2 new private messages", few: "{n} new private messages", many: "{n} new private messages" },
-    newsTitle: "What's new", filesTitle: "Course files", lecturesTitle: "Course lectures", fileNew: "New file: {detail}", fileUpdated: "Updated file: {detail}", lectureNew: "New lecture: {detail}", statusTitle: "Announcement from OHS Academy", supportTitle: "Support", ticketResolved: "The problem you reported was solved: {issue}", ticketReopened: "Your report was reopened: {issue}",
+    newsTitle: "What's new", filesTitle: "Course files", lecturesTitle: "Course lectures", fileNew: "New file: {detail}", fileUpdated: "Updated file: {detail}", lectureNew: "New lecture: {detail}", statusTitle: "Announcement from OHS Academy", statusAlert: "Announcement", supportTitle: "Support", ticketResolved: "The problem you reported was solved: {issue}", ticketReopened: "Your report was reopened: {issue}",
     paymentTitle: "Your subscription", paymentActive: "The course is now active in your account. You can start.", paymentDeclined: "We have not found your payment yet. Contact us on Telegram.",
   },
   push: {
