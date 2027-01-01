@@ -27,7 +27,7 @@ jobs:
       # Kept between runs: a slow download server once took 16 minutes and ate the time of the tests.
       - name: MongoDB, the test lecture and the browser from earlier runs
         id: kept
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             .mongo
